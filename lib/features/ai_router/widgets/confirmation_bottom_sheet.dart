@@ -1,0 +1,619 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' hide TextDirection;
+import '../models/parsed_command_models.dart';
+
+class CategorizedConfirmationSheet extends StatefulWidget {
+  final ParsedCommandResponse initialResponse;
+  final Function(ParsedCommandResponse modifiedResponse) onConfirm;
+  final VoidCallback onCancel;
+
+  const CategorizedConfirmationSheet({
+    Key? key,
+    required this.initialResponse,
+    required this.onConfirm,
+    required this.onCancel,
+  }) : super(key: key);
+
+  static Future<bool?> show(
+    BuildContext context, {
+    required ParsedCommandResponse response,
+    required Function(ParsedCommandResponse) onConfirm,
+  }) {
+    return showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => CategorizedConfirmationSheet(
+        initialResponse: response,
+        onConfirm: (mod) {
+          Navigator.of(ctx).pop(true);
+          onConfirm(mod);
+        },
+        onCancel: () => Navigator.of(ctx).pop(false),
+      ),
+    );
+  }
+
+  @override
+  State<CategorizedConfirmationSheet> createState() => _CategorizedConfirmationSheetState();
+}
+
+class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSheet> {
+  late List<ParsedEventItem> _events;
+  late List<ParsedTransactionItem> _transactions;
+  late List<ParsedDebtItem> _debts;
+
+  @override
+  void initState() {
+    super.initState();
+    _events = List.from(widget.initialResponse.events);
+    _transactions = List.from(widget.initialResponse.transactions);
+    _debts = List.from(widget.initialResponse.debts);
+  }
+
+  int get _totalCount => _events.length + _transactions.length + _debts.length;
+
+  void _saveChanges() {
+    final modified = ParsedCommandResponse(
+      transcribedText: widget.initialResponse.transcribedText,
+      events: _events,
+      transactions: _transactions,
+      debts: _debts,
+    );
+    widget.onConfirm(modified);
+  }
+
+  String _formatDateSafe(DateTime dt) {
+    try {
+      return DateFormat('EEEE d MMMM • h:mm a', 'ar').format(dt);
+    } catch (_) {
+      try {
+        return DateFormat('yyyy/MM/dd • h:mm a').format(dt);
+      } catch (_) {
+        final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+        final ampm = dt.hour >= 12 ? 'م' : 'ص';
+        final minute = dt.minute.toString().padLeft(2, '0');
+        return '${dt.day}/${dt.month} • $hour:$minute $ampm';
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.88,
+        ),
+        child: Material(
+          color: theme.scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom + 18,
+                left: 20,
+                right: 20,
+                top: 14,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Handle Bar
+                  Center(
+                    child: Container(
+                      width: 48,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD1D5DB),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Header Title
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEEF2FF),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(CupertinoIcons.sparkles, color: Color(0xFF4F46E5), size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'مراجعة وتأكيد العمليات الذكية',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: theme.colorScheme.onSurface,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                            Text(
+                              'تم استخراج $_totalCount عناصر بنجاح • يمكنك التعديل أو الحذف بلمسة',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontFamily: 'Cairo',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Transcribed Text Banner
+                  if (widget.initialResponse.transcribedText.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: theme.colorScheme.outlineVariant),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(CupertinoIcons.mic_fill, size: 16, color: theme.colorScheme.onSurfaceVariant),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '"${widget.initialResponse.transcribedText}"',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontStyle: FontStyle.italic,
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontFamily: 'Cairo',
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+
+                  // Scrollable Categorized Cards
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 1. Events & Study Section
+                          if (_events.isNotEmpty) ...[
+                            _buildSectionHeader(
+                              title: 'المواعيد والحصص الدراسية',
+                              count: _events.length,
+                              icon: CupertinoIcons.calendar_badge_plus,
+                              color: const Color(0xFF2563EB),
+                            ),
+                            ..._events.asMap().entries.map((entry) => _buildEventCard(entry.value, entry.key)),
+                            const SizedBox(height: 12),
+                          ],
+
+                          // 2. Transactions Section
+                          if (_transactions.isNotEmpty) ...[
+                            _buildSectionHeader(
+                              title: 'المعاملات المالية (المصاريف والإيرادات)',
+                              count: _transactions.length,
+                              icon: CupertinoIcons.money_dollar_circle,
+                              color: const Color(0xFF059669),
+                            ),
+                            ..._transactions.asMap().entries.map((entry) => _buildTransactionCard(entry.value, entry.key)),
+                            const SizedBox(height: 12),
+                          ],
+
+                          // 3. Debts Section
+                          if (_debts.isNotEmpty) ...[
+                            _buildSectionHeader(
+                              title: 'دفتر المعارف والديون',
+                              count: _debts.length,
+                              icon: CupertinoIcons.person_2_fill,
+                              color: const Color(0xFFD97706),
+                            ),
+                            ..._debts.asMap().entries.map((entry) => _buildDebtCard(entry.value, entry.key)),
+                            const SizedBox(height: 12),
+                          ],
+
+                          if (_totalCount == 0)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 36),
+                              child: Center(
+                                child: Text(
+                                  'لم يتم العثور على عمليات في النص.\nيمكنك تجربة إملاء ميعاد أو مصروف بصوتك.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: Color(0xFF9CA3AF), fontFamily: 'Cairo'),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+            // Action Buttons
+            Row(
+              children: [
+                Expanded(
+                  child: CupertinoButton(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    color: const Color(0xFF4F46E5),
+                    borderRadius: BorderRadius.circular(16),
+                    onPressed: _totalCount > 0 ? _saveChanges : null,
+                    child: Text(
+                      'تأكيد وحفظ الكل ($_totalCount)',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                CupertinoButton(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  color: const Color(0xFFE5E7EB),
+                  borderRadius: BorderRadius.circular(16),
+                  onPressed: widget.onCancel,
+                  child: const Text(
+                    'إلغاء',
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF374151),
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+    ),
+  ),
+);
+  }
+
+  Widget _buildSectionHeader({
+    required String title,
+    required int count,
+    required IconData icon,
+    required Color color,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, top: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 17, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: color,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '$count',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEventCard(ParsedEventItem event, int index) {
+    final timeStr = _formatDateSafe(event.startTime);
+
+    String categoryAr = 'ميعاد عام';
+    Color catColor = const Color(0xFF6B7280);
+    if (event.category == 'class_lesson') {
+      categoryAr = 'حصة / درس';
+      catColor = const Color(0xFF2563EB);
+    } else if (event.category == 'study_session') {
+      categoryAr = 'جلسة مذاكرة';
+      catColor = const Color(0xFF7C3AED);
+    } else if (event.category == 'career_skill') {
+      categoryAr = 'مهارة وكورس';
+      catColor = const Color(0xFF0284C7);
+    } else if (event.category == 'appointment') {
+      categoryAr = 'ميعاد خارجي';
+      catColor = const Color(0xFFD97706);
+    }
+
+    final theme = Theme.of(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.2 : 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 4,
+            height: 44,
+            decoration: BoxDecoration(
+              color: catColor,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        event.title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14.5,
+                          fontFamily: 'Cairo',
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: catColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        categoryAr,
+                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: catColor, fontFamily: 'Cairo'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Icon(CupertinoIcons.time, size: 13, color: theme.colorScheme.onSurfaceVariant),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        timeStr,
+                        style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (event.durationMinutes > 0) ...[
+                      const SizedBox(width: 8),
+                      Text('(${event.durationMinutes} دقيقة)', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo')),
+                    ],
+                  ],
+                ),
+                if (event.subjectName != null || event.instructorOrPlace != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '${event.subjectName != null ? "المادة: ${event.subjectName} " : ""}${event.instructorOrPlace != null ? "• المكان/الأستاذ: ${event.instructorOrPlace}" : ""}',
+                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF4F46E5), fontFamily: 'Cairo'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
+            onPressed: () => setState(() => _events.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTransactionCard(ParsedTransactionItem tx, int index) {
+    final theme = Theme.of(context);
+    final isIncome = tx.type == 'income';
+    final color = isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.2 : 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: color.withOpacity(0.12),
+            child: Icon(
+              isIncome ? CupertinoIcons.arrow_down_left : CupertinoIcons.arrow_up_right,
+              color: color,
+              size: 16,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tx.note.isNotEmpty ? tx.note : (isIncome ? 'إيراد مالي' : 'مصروف شخصي'),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface),
+                ),
+                Text(
+                  'التصنيف: ${tx.category}',
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            '${isIncome ? "+" : "-"}${tx.amount.toStringAsFixed(0)} ${tx.currency}',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              color: color,
+              fontFamily: 'Cairo',
+            ),
+          ),
+          IconButton(
+            icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
+            onPressed: () => setState(() => _transactions.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDebtCard(ParsedDebtItem debt, int index) {
+    final theme = Theme.of(context);
+    String dirAr = 'لك عنده';
+    Color dirColor = const Color(0xFF10B981);
+
+    if (debt.direction == 'borrowed_from_them') {
+      dirAr = 'عليك له';
+      dirColor = const Color(0xFFEF4444);
+    } else if (debt.direction == 'repayment_received') {
+      dirAr = 'سداد مستلم';
+      dirColor = const Color(0xFF059669);
+    } else if (debt.direction == 'repayment_paid') {
+      dirAr = 'سداد مدفوع';
+      dirColor = const Color(0xFF2563EB);
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.2 : 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: dirColor.withOpacity(0.12),
+            child: Icon(CupertinoIcons.person_crop_circle, color: dirColor, size: 18),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        debt.personName,
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: dirColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          dirAr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: dirColor, fontFamily: 'Cairo'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (debt.note != null && debt.note!.isNotEmpty)
+                  Text(
+                    debt.note!,
+                    style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
+          ),
+          Text(
+            '${debt.amount.toStringAsFixed(0)} ج.م',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              color: dirColor,
+              fontFamily: 'Cairo',
+            ),
+          ),
+          IconButton(
+            icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
+            onPressed: () => setState(() => _debts.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+}

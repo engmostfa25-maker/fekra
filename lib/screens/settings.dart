@@ -1,0 +1,1523 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../providers/fekra_provider.dart';
+import '../features/muslim/widgets/muslim_settings_card.dart';
+import '../features/voice_call/services/voice_call_reminder_service.dart';
+import '../features/ai_router/services/smart_reminder_service.dart';
+import '../core/config/app_config.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  int _versionTapCount = 0;
+  DateTime? _lastTapTime;
+
+  void _handleVersionTap(BuildContext context) {
+    final now = DateTime.now();
+    if (_lastTapTime == null || now.difference(_lastTapTime!) > const Duration(seconds: 3)) {
+      _versionTapCount = 1;
+    } else {
+      _versionTapCount++;
+    }
+    _lastTapTime = now;
+
+    if (_versionTapCount >= 5) {
+      _versionTapCount = 0;
+      _showAdminPinDialog(context);
+    }
+  }
+
+  void _showAdminPinDialog(BuildContext context) {
+    final pinController = TextEditingController();
+    String? errorMessage;
+
+    showCupertinoDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => CupertinoAlertDialog(
+          title: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(CupertinoIcons.lock_shield_fill, color: Color(0xFF5856D6), size: 22),
+              SizedBox(width: 8),
+              Text('لوحة إدارة المالك'),
+            ],
+          ),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 12),
+                const Text(
+                  'أدخل رمز الإدارة السري (Owner PIN) للمتابعة:',
+                  style: TextStyle(fontSize: 13, fontFamily: 'Cairo'),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                CupertinoTextField(
+                  controller: pinController,
+                  placeholder: '• • • •',
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 18, letterSpacing: 4, fontWeight: FontWeight.bold),
+                  autofocus: true,
+                ),
+                if (errorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    errorMessage!,
+                    style: const TextStyle(color: CupertinoColors.destructiveRed, fontSize: 12, fontFamily: 'Cairo'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('إلغاء'),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                if (pinController.text.trim() == AppConfig.adminPin) {
+                  Navigator.pop(ctx);
+                  context.push('/admin');
+                } else {
+                  setDialogState(() {
+                    errorMessage = 'رمز PIN غير صحيح!';
+                  });
+                }
+              },
+              child: const Text('دخول'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(fekraProvider);
+    final notifier = ref.read(fekraProvider.notifier);
+    final profile = state.profile;
+    final s = state.settings;
+    final vault = state.vault;
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        title: const Text('الإعدادات'),
+        leadingWidth: 104,
+        leading: CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/dashboard');
+            }
+          },
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.back, color: Color(0xFF007AFF), size: 22),
+              Flexible(
+                child: Text(
+                  'رجوع',
+                  style: TextStyle(color: Color(0xFF007AFF), fontSize: 14, fontFamily: 'Cairo'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: ListView(
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+            children: [
+              // وضع المسلم (Muslim Mode)
+              const MuslimSettingsCard(),
+              const SizedBox(height: 8),
+
+              // 1. الملف الشخصي والروتين الوظيفي
+              const _SectionTitle('1. الملف الشخصي والروتين الوظيفي'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.person_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'تعديل البيانات الأساسية',
+                    subtitle: '${profile.fullName} • ${profile.profession} (${profile.currency})',
+                    onTap: () => _editProfileDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.money_dollar_circle_fill,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'الدخل والراتب الشهري',
+                    subtitle: profile.isFreelance
+                        ? 'عمل حر / دخل غير ثابت'
+                        : '${profile.monthlySalary.toStringAsFixed(0)} ${profile.currency} • يوم ${profile.salaryDay}',
+                    onTap: () => _configureIncomeDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.briefcase_fill,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'جدول العمل الرسمي (BR-04)',
+                    subtitle:
+                        '${profile.workDays.length} أيام • ${profile.workStartHour}:00 - ${profile.workEndHour}:00',
+                    onTap: () => _configureWorkScheduleDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.book_fill,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'تطوير الذات في الإجازات (BR-08)',
+                    subtitle: '${profile.targetSkill} • ${profile.vacationStudyMinutes} د/يوم (حد أقصى 25%)',
+                    onTap: () => _configureSkillDialog(context, ref),
+                  ),
+                ],
+              ),
+
+              // 2. إعدادات المحفظة والأتمتة المالية
+              const _SectionTitle('2. المحفظة والأتمتة المالية'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.chart_bar_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'سقف الميزانية الشهرية',
+                    subtitle: '${s.monthlyBudgetLimit.toStringAsFixed(0)} ${profile.currency}',
+                    onTap: () => _editBudgetLimitDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.tag_fill,
+                    iconBg: const Color(0xFFAF52DE),
+                    title: 'إدارة التصنيفات',
+                    subtitle: '${s.categories.length} تصنيفات نشطة',
+                    onTap: () => _manageCategoriesDialog(context, ref),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.chat_bubble_text_fill,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'قارئ رسائل البنك والمحافظ (BR-10)',
+                    subtitle: 'تحليل محلي فقط لـ (${s.allowedBanks.join("، ")})',
+                    value: s.smsAutoSync,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(smsAutoSync: v)),
+                    onTap: () => _selectBanksDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: s.smsPermissionActive
+                        ? CupertinoIcons.checkmark_shield_fill
+                        : CupertinoIcons.exclamationmark_shield_fill,
+                    iconBg: s.smsPermissionActive ? const Color(0xFF34C759) : const Color(0xFFFF9500),
+                    title: 'تشخيص صلاحيات قارئ الرسائل',
+                    subtitle: s.smsPermissionActive
+                        ?'الصلاحية مفعّلة ونشطة في الخلفية'                        : 'متوقفة لتوفير البطارية — اضغط لإعادة التفعيل',
+                    onTap: () => _smsDiagnosticsDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.rectangle_split_3x1_fill,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'تقريب تقسيم الفواتير',
+                    subtitle: s.billSplitRounding == 0
+                        ? 'بدون تقريب (أرقام دقيقة)'
+                        : 'تقريب تلقائي لأقرب ${s.billSplitRounding} ${profile.currency}',
+                    onTap: () => _billRoundingDialog(context, ref),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.antenna_radiowaves_left_right,
+                    iconBg: const Color(0xFFFF3B30),
+                    title: 'رادار الاشتراكات المنسية',
+                    subtitle: 'تنبيه قبل التجديد بـ ${s.subRadarDays} أيام',
+                    value: s.subRadarEnabled,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(subRadarEnabled: v)),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.eye_slash_fill,
+                    iconBg: const Color(0xFF636366),
+                    title: 'إخفاء الأرصدة افتراضياً (****)',
+                    subtitle: 'لحماية الخصوصية في الأماكن العامة',
+                    value: s.privacyMaskDefault,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(privacyMaskDefault: v)),
+                  ),
+                ],
+              ),
+
+              // 3. المساعد الصوتي والذكاء الاصطناعي
+              const _SectionTitle('3. المساعد الصوتي والويدجت'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.globe,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'اللهجة ولغة التفاعل',
+                    subtitle: s.voiceDialect,
+                    onTap: () => _selectVoiceDialect(context, ref),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.mic_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'الضغط المطول للتحدث (Hold-to-Speak)',
+                    subtitle: s.holdToSpeak ? 'مفعل' : 'نقرة للبدء ونقرة للإيقاف',
+                    value: s.holdToSpeak,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(holdToSpeak: v)),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.speaker_2_fill,
+                    iconBg: const Color(0xFF4F46E5),
+                    title: 'قراءة الردود صوتياً (TTS)',
+                    subtitle: s.voiceReplyTtsEnabled
+                        ? 'مفعل — قراءة ردود فكرة بالصوت تلقائياً'
+                        : 'معطل — عرض الردود كنص فقط',
+                    value: s.voiceReplyTtsEnabled,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(voiceReplyTtsEnabled: v)),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.waveform,
+                    iconBg: const Color(0xFFFF2D55),
+                    title: 'الصوت التفاعلي والاهتزاز (Haptic)',
+                    value: s.voiceHaptic,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(voiceHaptic: v)),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.square_grid_2x2_fill,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'تخصيص ويدجت الشاشة الرئيسية',
+                    subtitle: 'الرصيد المتاح • الميعاد القادم • الاختصارات',
+                    onTap: () => _configureWidgetDialog(context, ref),
+                  ),
+                ],
+              ),
+
+              // 4. الإشعارات والتنبيهات الذكية
+              const _SectionTitle('4. الإشعارات والتنبيهات الذكية'),
+              _SettingsGroup(
+                children: [
+                  _SwitchTile(
+                    icon: CupertinoIcons.moon_zzz_fill,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'وضع التركيز وكتم إشعارات العمل (BR-05)',
+                    subtitle: 'تأجيل الإشعارات غير العاجلة لما بعد العمل بـ 30 دقيقة',
+                    value: s.workFocusMode,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(workFocusMode: v)),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.moon_stars_fill,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'التذكير الليلي لمراجعة اليوم (BR-11)',
+                    subtitle: 'الساعة ${s.nightlyHour}:00: "هل دي كل مصاريفك النهاردة؟"',
+                    value: s.nightlyCheckIn,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.bell_fill,
+                    iconBg: const Color(0xFFFF3B30),
+                    title: 'تنبيهات المواعيد والأقساط',
+                    subtitle: 'قبل الميعاد بـ ${s.eventReminderMinutes} د • قبل القسط بـ ${s.dueReminderDays} يوم',
+                    onTap: () => _configureRemindersDialog(context, ref),
+                  ),
+                  StatefulBuilder(
+                    builder: (context, setLocalState) {
+                      final isVoiceCall = VoiceCallReminderService.isVoiceCallEnabled;
+                      return Column(
+                        children: [
+                          _SwitchTile(
+                            icon: CupertinoIcons.phone_fill,
+                            iconBg: const Color(0xFF34C759),
+                            title: 'تذكير كمكالمة صوتية (Voice Call)',
+                            subtitle: 'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة',
+                            value: isVoiceCall,
+                            onChanged: (v) async {
+                              await VoiceCallReminderService.setVoiceCallEnabled(v);
+                              if (v) {
+                                await SmartReminderService.ensureExactAndFullScreenPermissions();
+                              }
+                              setLocalState(() {});
+                            },
+                          ),
+                          _SettingsTile(
+                            icon: CupertinoIcons.speaker_2_fill,
+                            iconBg: const Color(0xFF007AFF),
+                            title: 'تجربة مكالمة تذكير الآن',
+                            subtitle: 'اختبار شاشة الرنين الكاملة ومحرك النطق الصوتي العربي',
+                            onTap: () {
+                              VoiceCallReminderService.testSimulateCall(context);
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+
+              // 5. الأمان والخصوصية والخزنة السرية
+              const _SectionTitle('5. الأمان والخزنة السرية'),
+              _SettingsGroup(
+                children: [
+                  _SwitchTile(
+                    icon: CupertinoIcons.lock_fill,
+                    iconBg: const Color(0xFF1C1C1E),
+                    title: 'قفل التطبيق (${s.appLockMethod})',
+                    subtitle: 'بصمة الإصبع / الوجه / رمز PIN',
+                    value: s.appLockEnabled,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(appLockEnabled: v)),
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.shield_lefthalf_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'الخزنة السرية والورثة الرقميين',
+                    subtitle: vault.enabled
+                        ? '${vault.trustedName} • بعد ${vault.inactivityDays} يوم'
+                        : 'غير مفعلة',
+                    value: vault.enabled,
+                    onChanged: (v) => notifier.updateVault(vault.copyWith(enabled: v)),
+                    onTap: () => _configureVaultDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.doc_text_viewfinder,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'اختبار التقرير المشفر',
+                    subtitle: 'معاينة التقرير الذي سيصل للشخص الموثوق',
+                    onTap: () => _previewEncryptedReport(context, ref),
+                  ),
+                ],
+              ),
+
+              // 6. المزامنة، النسخ الاحتياطي، وإدارة البيانات
+              const _SectionTitle('6. المزامنة وإدارة البيانات'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.cloud_upload_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'المزامنة السحابية الآن',
+                    subtitle:
+                        'آخر مزامنة: ${s.lastSyncTime.hour.toString().padLeft(2, '0')}:${s.lastSyncTime.minute.toString().padLeft(2, '0')}',
+                    onTap: () {
+                      notifier.syncNow();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تمت المزامنة السحابية بنجاح')),
+                      );
+                    },
+                  ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.wifi,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'المزامنة عبر الواي فاي فقط',
+                    value: s.wifiOnlySync,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(wifiOnlySync: v)),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.link,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'ربط الحسابات (Google / Facebook / الهاتف)',
+                    subtitle: 'Google: ${s.linkedGoogle ? "مربوط" : "غير مربوط"} • الهاتف: ${s.linkedPhone ? "مربوط" : "غير مربوط"}',
+                    onTap: () => _manageLinkedAccountsDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.share,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'تصدير البيانات (CSV / PDF)',
+                    subtitle: 'استخراج نسخة كاملة من المعاملات والمواعيد',
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+'تم تجهيز ملف التصدير (${state.transactions.length} معاملة، ${state.events.length} ميعاد)',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.trash_fill,
+                    iconBg: const Color(0xFFFF3B30),
+                    title: 'إعادة ضبط البيانات',
+                    subtitle: 'مسح المعاملات والبدء من جديد',
+                    titleColor: const Color(0xFFFF3B30),
+                    onTap: () => _confirmResetDialog(context, ref),
+                  ),
+                ],
+              ),
+
+              // 7. المظهر والدعم
+              const _SectionTitle('7. المظهر والدعم'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.paintbrush_fill,
+                    iconBg: const Color(0xFFAF52DE),
+                    title: 'مظهر التطبيق',
+                    subtitle: s.themeMode == 'dark'
+                        ? 'الوضع الداكن (Dark Mode)'
+                        : s.themeMode == 'system'
+                            ? 'اتباع نظام الهاتف'
+                            : 'الوضع الفاتح (Soft UI)',
+                    onTap: () => _selectThemeDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.info_circle_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'حول تطبيق فكرة وسياسة الخصوصية',
+                    subtitle: 'الإصدار 0.1.0 • البيانات مشفرة محلياً',
+                    onTap: () {
+                      _handleVersionTap(context);
+                      _aboutDialog(context);
+                    },
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.square_arrow_left,
+                    iconBg: const Color(0xFFFF3B30),
+                    title: 'تسجيل الخروج',
+                    titleColor: const Color(0xFFFF3B30),
+                    onTap: () {
+                      notifier.signOut();
+                      context.go('/login');
+                    },
+                  ),
+                ],
+              ),
+
+              // 8. إدارة الباقة والاشتراك (فكرة Pro)
+              const _SectionTitle('8. باقة فكرة Pro والاشتراك'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.star_circle_fill,
+                    iconBg: const Color(0xFFFF9500),
+                    title: s.isPro ? 'باقة فكرة Pro مفعّلة' : 'الترقية إلى باقة فكرة Pro',
+                    subtitle: s.isPro
+                        ? 'اشتراك نشط • تحليلات ومكالمات AI غير محدودة'
+                        : 'أنت على الباقة المجانية — اضغط للاشتراك أو التجديد',
+                    onTap: () => context.push('/paywall'),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'تفعيل كود أو استعادة الاشتراك',
+                    subtitle: 'لديك بروموكود أو دفعت عبر فودافون كاش / إنستاباي؟',
+                    onTap: () => context.push('/paywall'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 28),
+              Center(
+                child: GestureDetector(
+                  onTap: () => _handleVersionTap(context),
+                  behavior: HitTestBehavior.opaque,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                    child: Text(
+                      'فكرة v0.1.0 (Build 2026)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        fontFamily: 'Cairo',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- Dialogs ----
+
+  void _editProfileDialog(BuildContext context, WidgetRef ref) {
+    final p = ref.read(fekraProvider).profile;
+    final nameCtrl = TextEditingController(text: p.fullName);
+    final profCtrl = TextEditingController(text: p.profession);
+    String currency = p.currency;
+
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('تعديل الملف الشخصي'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                CupertinoTextField(controller: nameCtrl, placeholder: 'الاسم بالكامل'),
+                const SizedBox(height: 8),
+                CupertinoTextField(controller: profCtrl, placeholder: 'المسمى الوظيفي'),
+                const SizedBox(height: 10),
+                CupertinoSlidingSegmentedControl<String>(
+                  groupValue: currency,
+                  children: const {
+                    'ج.م': Text('EGP ج.م'),
+                    'ر.س': Text('SAR ر.س'),
+                    '\$': Text('USD \$'),
+                  },
+                  onValueChanged: (v) => setState(() => currency = v ?? 'ج.م'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateProfile(
+                      p.copyWith(
+                        fullName: nameCtrl.text.trim(),
+                        profession: profCtrl.text.trim(),
+                        currency: currency,
+                      ),
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _configureIncomeDialog(BuildContext context, WidgetRef ref) {
+    final p = ref.read(fekraProvider).profile;
+    final s = ref.read(fekraProvider).settings;
+    final salCtrl = TextEditingController(text: p.monthlySalary.toStringAsFixed(0));
+    int day = p.salaryDay;
+    bool freelance = p.isFreelance;
+    bool autoAdd = s.autoSalaryEnabled;
+
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('إعدادات الدخل والراتب'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                CupertinoTextField(
+                  controller: salCtrl,
+                  keyboardType: TextInputType.number,
+                  placeholder: 'قيمة الراتب الشهري',
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('عمل حر / دخل غير ثابت', style: TextStyle(fontSize: 12)),
+                    CupertinoSwitch(value: freelance, onChanged: (v) => setState(() => freelance = v)),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('نزول تلقائي للراتب (BR-03)', style: TextStyle(fontSize: 12)),
+                    CupertinoSwitch(value: autoAdd, onChanged: (v) => setState(() => autoAdd = v)),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('يوم الراتب:', style: TextStyle(fontSize: 12)),
+                    DropdownButton<int>(
+                      value: day,
+                      items: List.generate(31, (i) => i + 1)
+                          .map((d) => DropdownMenuItem(value: d, child: Text('يوم $d')))
+                          .toList(),
+                      onChanged: (v) => setState(() => day = v ?? 28),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateProfile(
+                      p.copyWith(
+                        monthlySalary: double.tryParse(salCtrl.text) ?? p.monthlySalary,
+                        salaryDay: day,
+                        isFreelance: freelance,
+                      ),
+                    );
+                ref.read(fekraProvider.notifier).updateSettings(s.copyWith(autoSalaryEnabled: autoAdd));
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _configureWorkScheduleDialog(BuildContext context, WidgetRef ref) {
+    final p = ref.read(fekraProvider).profile;
+    int startH = p.workStartHour;
+    int endH = p.workEndHour;
+
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('جدول العمل الرسمي (BR-04)'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('من الساعة:', style: TextStyle(fontSize: 13)),
+                    DropdownButton<int>(
+                      value: startH,
+                      items: List.generate(12, (i) => i + 6)
+                          .map((h) => DropdownMenuItem(value: h, child: Text('$h:00')))
+                          .toList(),
+                      onChanged: (v) => setState(() => startH = v ?? 9),
+                    ),
+                  ],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('إلى الساعة:', style: TextStyle(fontSize: 13)),
+                    DropdownButton<int>(
+                      value: endH,
+                      items: List.generate(12, (i) => i + 12)
+                          .map((h) => DropdownMenuItem(value: h, child: Text('$h:00')))
+                          .toList(),
+                      onChanged: (v) => setState(() => endH = v ?? 17),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateProfile(
+                      p.copyWith(workStartHour: startH, workEndHour: endH),
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _configureSkillDialog(BuildContext context, WidgetRef ref) {
+    final p = ref.read(fekraProvider).profile;
+    final skillCtrl = TextEditingController(text: p.targetSkill);
+    int mins = p.vacationStudyMinutes;
+
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('تطوير الذات (BR-08 Anti-Burnout)'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                CupertinoTextField(controller: skillCtrl, placeholder: 'المهارة المستهدفة'),
+                const SizedBox(height: 10),
+                Text('المدة اليومية في الإجازة: $mins دقيقة (الحد الأقصى 240 د)'),
+                CupertinoSlider(
+                  value: mins.toDouble().clamp(30, 240),
+                  min: 30,
+                  max: 240,
+                  divisions: 7,
+                  onChanged: (v) => setState(() => mins = v.round()),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateProfile(
+                      p.copyWith(targetSkill: skillCtrl.text.trim(), vacationStudyMinutes: mins),
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _editBudgetLimitDialog(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    final ctrl = TextEditingController(text: s.monthlyBudgetLimit.toStringAsFixed(0));
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('سقف الميزانية الشهرية'),
+        content: Material(
+          color: Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: CupertinoTextField(controller: ctrl, keyboardType: TextInputType.number),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              final v = double.tryParse(ctrl.text);
+              if (v != null && v > 0) {
+                ref.read(fekraProvider.notifier).updateSettings(s.copyWith(monthlyBudgetLimit: v));
+              }
+              Navigator.pop(ctx);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _manageCategoriesDialog(BuildContext context, WidgetRef ref) {
+    final ctrl = TextEditingController();
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final cats = ref.watch(fekraProvider).settings.categories;
+          return CupertinoAlertDialog(
+            title: const Text('إدارة التصنيفات'),
+            content: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: cats
+                        .map(
+                          (c) => Chip(
+                            label: Text(c, style: const TextStyle(fontSize: 11)),
+                            onDeleted: () {
+                              ref.read(fekraProvider.notifier).removeCategory(c);
+                              setState(() {});
+                            },
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 8),
+                  CupertinoTextField(controller: ctrl, placeholder: 'تصنيف جديد...'),
+                ],
+              ),
+            ),
+            actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () {
+                  ref.read(fekraProvider.notifier).addCategory(ctrl.text);
+                  ctrl.clear();
+                  setState(() {});
+                },
+                child: const Text('إضافة'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _selectBanksDialog(BuildContext context, WidgetRef ref) {
+    const banks = ['إنستاباي', 'فودافون كاش', 'البنك الأهلي', 'بنك CIB', 'بنك مصر'];
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final allowed = ref.watch(fekraProvider).settings.allowedBanks;
+          return CupertinoAlertDialog(
+            title: const Text('البنوك والمحافظ المسموحة (BR-10)'),
+            content: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: banks.map((b) {
+                  return CheckboxListTile(
+                    dense: true,
+                    title: Text(b, style: const TextStyle(fontSize: 13)),
+                    value: allowed.contains(b),
+                    onChanged: (_) {
+                      ref.read(fekraProvider.notifier).toggleBank(b);
+                      setState(() {});
+                    },
+                  );
+                }).toList(),
+              ),
+            ),
+            actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _selectVoiceDialect(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    showCupertinoModalPopup(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('اختيار لهجة المساعد الصوتي'),
+        actions: ['عامية مصرية', 'عربية فصحى', 'لهجة خليجية'].map((d) {
+          return CupertinoActionSheetAction(
+            onPressed: () {
+              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(voiceDialect: d));
+              Navigator.pop(ctx);
+            },
+            child: Text(d),
+          );
+        }).toList(),
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('إلغاء'),
+        ),
+      ),
+    );
+  }
+
+  void _configureWidgetDialog(BuildContext context, WidgetRef ref) {
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final s = ref.watch(fekraProvider).settings;
+          final n = ref.read(fekraProvider.notifier);
+          return CupertinoAlertDialog(
+            title: const Text('تخصيص الويدجت'),
+            content: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('إظهار المتاح للصرف', style: TextStyle(fontSize: 12)),
+                    value: s.widgetShowBalance,
+                    onChanged: (v) {
+                      n.updateSettings(s.copyWith(widgetShowBalance: v));
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('إظهار الميعاد القادم', style: TextStyle(fontSize: 12)),
+                    value: s.widgetShowNextEvent,
+                    onChanged: (v) {
+                      n.updateSettings(s.copyWith(widgetShowNextEvent: v));
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('أزرار الاختصار السريع', style: TextStyle(fontSize: 12)),
+                    value: s.widgetShowQuickActions,
+                    onChanged: (v) {
+                      n.updateSettings(s.copyWith(widgetShowQuickActions: v));
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _configureRemindersDialog(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    int evMins = s.eventReminderMinutes;
+    int dueDays = s.dueReminderDays;
+
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('توقيت التنبيهات'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                const Text('التذكير قبل الميعاد:', style: TextStyle(fontSize: 12)),
+                CupertinoSlidingSegmentedControl<int>(
+                  groupValue: evMins,
+                  children: const {15: Text('15 د'), 30: Text('30 د'), 60: Text('60 د')},
+                  onValueChanged: (v) => setState(() => evMins = v ?? 30),
+                ),
+                const SizedBox(height: 10),
+                const Text('التذكير قبل الأقساط والجمعيات:', style: TextStyle(fontSize: 12)),
+                CupertinoSlidingSegmentedControl<int>(
+                  groupValue: dueDays,
+                  children: const {1: Text('قبل بيوم'), 2: Text('قبل بيومين')},
+                  onValueChanged: (v) => setState(() => dueDays = v ?? 2),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateSettings(
+                      s.copyWith(eventReminderMinutes: evMins, dueReminderDays: dueDays),
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _configureVaultDialog(BuildContext context, WidgetRef ref) {
+    final v = ref.read(fekraProvider).vault;
+    final nameCtrl = TextEditingController(text: v.trustedName);
+    final phoneCtrl = TextEditingController(text: v.trustedPhone);
+    final emailCtrl = TextEditingController(text: v.trustedEmail);
+    int days = v.inactivityDays;
+
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('بيانات الشخص الموثوق'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                CupertinoTextField(controller: nameCtrl, placeholder: 'الاسم'),
+                const SizedBox(height: 6),
+                CupertinoTextField(controller: phoneCtrl, placeholder: 'رقم الهاتف / واتساب'),
+                const SizedBox(height: 6),
+                CupertinoTextField(controller: emailCtrl, placeholder: 'البريد الإلكتروني'),
+                const SizedBox(height: 10),
+                CupertinoSlidingSegmentedControl<int>(
+                  groupValue: days,
+                  children: const {30: Text('30 يوم'), 60: Text('60 يوم'), 90: Text('90 يوم')},
+                  onValueChanged: (val) => setState(() => days = val ?? 60),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateVault(
+                      v.copyWith(
+                        trustedName: nameCtrl.text.trim(),
+                        trustedPhone: phoneCtrl.text.trim(),
+                        trustedEmail: emailCtrl.text.trim(),
+                        inactivityDays: days,
+                      ),
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _previewEncryptedReport(BuildContext context, WidgetRef ref) {
+    final state = ref.read(fekraProvider);
+    final cur = state.profile.currency;
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('معاينة التقرير المشفر'),
+        content: Text(
+          'المستلم: ${state.vault.trustedName} (${state.vault.trustedPhone})\n\n'
+          '• الديون والمستحقات (${state.people.length} أشخاص): صافي ${state.peopleNetTotal.toStringAsFixed(0)} $cur\n'
+          '• الأقساط والجمعيات (${state.commitments.length}): ${state.totalCommitments.toStringAsFixed(0)} $cur/شهر\n'
+          '• الأهداف المحجوزة: ${state.totalGoalReserved.toStringAsFixed(0)} $cur',
+          textAlign: TextAlign.right,
+        ),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _manageLinkedAccountsDialog(BuildContext context, WidgetRef ref) {
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          final s = ref.watch(fekraProvider).settings;
+          final n = ref.read(fekraProvider.notifier);
+          return CupertinoAlertDialog(
+            title: const Text('ربط الحسابات'),
+            content: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Google', style: TextStyle(fontSize: 13)),
+                    value: s.linkedGoogle,
+                    onChanged: (v) {
+                      n.updateSettings(s.copyWith(linkedGoogle: v));
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Facebook', style: TextStyle(fontSize: 13)),
+                    value: s.linkedFacebook,
+                    onChanged: (v) {
+                      n.updateSettings(s.copyWith(linkedFacebook: v));
+                      setState(() {});
+                    },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('رقم الهاتف (OTP)', style: TextStyle(fontSize: 13)),
+                    value: s.linkedPhone,
+                    onChanged: (v) {
+                      n.updateSettings(s.copyWith(linkedPhone: v));
+                      setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _confirmResetDialog(BuildContext context, WidgetRef ref) {
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('تأكيد مسح البيانات'),
+        content: const Text('هل أنت متأكد من مسح كافة المعاملات والمواعيد والبدء من جديد؟'),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              ref.read(fekraProvider.notifier).resetAppData();
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('تمت إعادة ضبط البيانات بنجاح')),
+              );
+            },
+            child: const Text('مسح الكل'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _selectThemeDialog(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    showCupertinoModalPopup(
+      context: context,
+      builder: (ctx) => CupertinoActionSheet(
+        title: const Text('اختر مظهر التطبيق'),
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () {
+              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(themeMode: 'light'));
+              Navigator.pop(ctx);
+            },
+            child: const Text('الوضع الفاتح (Soft UI)'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(themeMode: 'dark'));
+              Navigator.pop(ctx);
+            },
+            child: const Text('الوضع الداكن (Dark Mode)'),
+          ),
+          CupertinoActionSheetAction(
+            onPressed: () {
+              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(themeMode: 'system'));
+              Navigator.pop(ctx);
+            },
+            child: const Text('اتباع نظام الهاتف'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('إلغاء'),
+        ),
+      ),
+    );
+  }
+
+  void _aboutDialog(BuildContext context) {
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('فكرة • Fekra OS'),
+        content: Material(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: () {
+                  _handleVersionTap(context);
+                },
+                behavior: HitTestBehavior.opaque,
+                child: const Padding(
+                  padding: EdgeInsets.all(4.0),
+                  child: Text(
+                    'الإصدار 0.1.0 (Build 2026)',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, fontFamily: 'Cairo'),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'سياسة الخصوصية: جميع بياناتك المالية ورسائل البنوك يتم تحليلها وتشفيرها محلياً على جهازك وفق قواعد BR-02 و BR-10.',
+                style: TextStyle(fontSize: 12, fontFamily: 'Cairo'),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('حسناً'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _billRoundingDialog(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    int rounding = s.billSplitRounding;
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('تقريب تقسيم الفواتير'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                const Text(
+                  'تسهيل المحاسبة مع الأصدقاء بتقريب الكسور (مثلاً 133.33 إلى 135):',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 10),
+                CupertinoSlidingSegmentedControl<int>(
+                  groupValue: rounding,
+                  children: const {
+                    0: Text('بدون'),
+                    5: Text('أقرب 5'),
+                    10: Text('أقرب 10'),
+                  },
+                  onValueChanged: (v) => setState(() => rounding = v ?? 5),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                ref.read(fekraProvider.notifier).updateSettings(s.copyWith(billSplitRounding: rounding));
+                Navigator.pop(ctx);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _smsDiagnosticsDialog(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('تشخيص صلاحيات النظام (BR-10)'),
+        content: Text(
+          s.smsPermissionActive
+              ? 'صلاحية قراءة الإشعارات المالية مفعلة وتعمل محلياً دون إرسال أي نصوص للخادم.\n\nهل تريد محاكاة إيقاف البطارية أو إعادة الفحص؟'
+              : 'تنبيه: نظام الهاتف أوقف الخدمة في الخلفية لتوفير البطارية. اضغط إعادة تفعيل لاستعادة المزامنة التلقائية.',
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () {
+              ref.read(fekraProvider.notifier).updateSettings(
+                    s.copyWith(smsPermissionActive: !s.smsPermissionActive),
+                  );
+              Navigator.pop(ctx);
+            },
+            child: Text(s.smsPermissionActive ?'محاكاة إيقاف النظام':'إعادة تفعيل الآن'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String text;
+  const _SectionTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+class _SettingsGroup extends StatelessWidget {
+  final List<Widget> children;
+  const _SettingsGroup({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
+          for (int i = 0; i < children.length; i++) ...[
+            if (i > 0) Divider(height: 1, indent: 56, color: Theme.of(context).colorScheme.outlineVariant),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final String title;
+  final String? subtitle;
+  final Color? titleColor;
+  final VoidCallback onTap;
+
+  const _SettingsTile({
+    required this.icon,
+    required this.iconBg,
+    required this.title,
+    this.subtitle,
+    this.titleColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+              child: Icon(icon, color: Colors.white, size: 17),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: titleColor ?? theme.colorScheme.onSurface),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+            Icon(CupertinoIcons.chevron_back, size: 16, color: theme.colorScheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback? onTap;
+
+  const _SwitchTile({
+    required this.icon,
+    required this.iconBg,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+              child: Icon(icon, color: Colors.white, size: 17),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+            CupertinoSwitch(
+              value: value,
+              activeTrackColor: const Color(0xFF34C759),
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

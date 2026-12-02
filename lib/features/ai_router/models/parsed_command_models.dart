@@ -1,0 +1,379 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+import '../../../database/app_database.dart';
+
+const _uuid = Uuid();
+
+class ParsedEventItem {
+  final String id;
+  final String title;
+  final String category; // 'appointment', 'class_lesson', 'study_session', 'career_skill', 'general'
+  final String? subjectName;
+  final String? instructorOrPlace;
+  final DateTime startTime;
+  final int durationMinutes;
+  final String reminderType; // 'notification', 'voice_call'
+
+  ParsedEventItem({
+    String? id,
+    required this.title,
+    required this.category,
+    this.subjectName,
+    this.instructorOrPlace,
+    required this.startTime,
+    this.durationMinutes = 60,
+    this.reminderType = 'voice_call',
+  }) : id = id ?? _uuid.v4();
+
+  DateTime get endTime => startTime.add(Duration(minutes: durationMinutes > 0 ? durationMinutes : 60));
+
+  factory ParsedEventItem.fromJson(Map<String, dynamic> json) {
+    DateTime parsedStart;
+    try {
+      parsedStart = DateTime.parse(json['start_time'].toString());
+    } catch (_) {
+      parsedStart = DateTime.now().add(const Duration(hours: 1));
+    }
+
+    final category = json['category']?.toString() ?? 'general';
+    final reminderType = json['reminder_type']?.toString() ??
+        (['class_lesson', 'appointment', 'study_session', 'career_skill'].contains(category)
+            ? 'voice_call'
+            : 'notification');
+
+    return ParsedEventItem(
+      title: json['title']?.toString() ?? 'حدث جديد',
+      category: category,
+      subjectName: json['subject_name']?.toString(),
+      instructorOrPlace: json['instructor_or_place']?.toString(),
+      startTime: parsedStart,
+      durationMinutes: json['duration_minutes'] is num ? (json['duration_minutes'] as num).toInt() : 60,
+      reminderType: reminderType,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'category': category,
+        'subject_name': subjectName,
+        'instructor_or_place': instructorOrPlace,
+        'start_time': startTime.toIso8601String(),
+        'duration_minutes': durationMinutes,
+        'reminder_type': reminderType,
+      };
+
+  EventsTableCompanion toCompanion({String? userId}) {
+    return EventsTableCompanion.insert(
+      id: id,
+      userId: Value(userId),
+      title: title,
+      category: category,
+      subjectName: Value(subjectName),
+      instructorOrPlace: Value(instructorOrPlace),
+      startTime: startTime,
+      endTime: endTime,
+      isRecurring: const Value(false),
+      reminderMinutesBefore: const Value(30),
+      reminderType: Value(reminderType),
+      isCompleted: const Value(false),
+      updatedAt: Value(DateTime.now()),
+    );
+  }
+
+  ParsedEventItem copyWith({
+    String? title,
+    String? category,
+    String? subjectName,
+    String? instructorOrPlace,
+    DateTime? startTime,
+    int? durationMinutes,
+    String? reminderType,
+  }) {
+    return ParsedEventItem(
+      id: id,
+      title: title ?? this.title,
+      category: category ?? this.category,
+      subjectName: subjectName ?? this.subjectName,
+      instructorOrPlace: instructorOrPlace ?? this.instructorOrPlace,
+      startTime: startTime ?? this.startTime,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      reminderType: reminderType ?? this.reminderType,
+    );
+  }
+}
+
+class ParsedTransactionItem {
+  final String id;
+  final String type; // 'income', 'expense'
+  final double amount;
+  final String currency;
+  final String category;
+  final String note;
+  final DateTime transactionDate;
+
+  ParsedTransactionItem({
+    String? id,
+    required this.type,
+    required this.amount,
+    this.currency = 'EGP',
+    required this.category,
+    required this.note,
+    DateTime? transactionDate,
+  })  : id = id ?? _uuid.v4(),
+        transactionDate = transactionDate ?? DateTime.now();
+
+  factory ParsedTransactionItem.fromJson(Map<String, dynamic> json) {
+    DateTime txDate;
+    try {
+      txDate = json['transaction_date'] != null ? DateTime.parse(json['transaction_date'].toString()) : DateTime.now();
+    } catch (_) {
+      txDate = DateTime.now();
+    }
+
+    return ParsedTransactionItem(
+      type: json['type']?.toString().toLowerCase() == 'income' ? 'income' : 'expense',
+      amount: (json['amount'] is num) ? (json['amount'] as num).toDouble() : 0.0,
+      currency: json['currency']?.toString() ?? 'EGP',
+      category: json['category']?.toString() ?? 'عام',
+      note: json['note']?.toString() ?? '',
+      transactionDate: txDate,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'amount': amount,
+        'currency': currency,
+        'category': category,
+        'note': note,
+        'transaction_date': transactionDate.toIso8601String(),
+      };
+
+  TransactionsTableCompanion toCompanion({String? userId}) {
+    return TransactionsTableCompanion.insert(
+      id: id,
+      userId: Value(userId),
+      type: type,
+      amount: amount,
+      currency: Value(currency),
+      category: category,
+      note: Value(note),
+      transactionDate: Value(transactionDate),
+      updatedAt: Value(DateTime.now()),
+    );
+  }
+
+  ParsedTransactionItem copyWith({
+    String? type,
+    double? amount,
+    String? currency,
+    String? category,
+    String? note,
+    DateTime? transactionDate,
+  }) {
+    return ParsedTransactionItem(
+      id: id,
+      type: type ?? this.type,
+      amount: amount ?? this.amount,
+      currency: currency ?? this.currency,
+      category: category ?? this.category,
+      note: note ?? this.note,
+      transactionDate: transactionDate ?? this.transactionDate,
+    );
+  }
+}
+
+class ParsedDebtItem {
+  final String id;
+  final String personName;
+  final String direction; // 'lent_to_them', 'borrowed_from_them', 'repayment_received', 'repayment_paid'
+  final double amount;
+  final DateTime? dueDate;
+  final String? note;
+
+  ParsedDebtItem({
+    String? id,
+    required this.personName,
+    required this.direction,
+    required this.amount,
+    this.dueDate,
+    this.note,
+  }) : id = id ?? _uuid.v4();
+
+  factory ParsedDebtItem.fromJson(Map<String, dynamic> json) {
+    DateTime? parsedDue;
+    if (json['due_date'] != null && json['due_date'].toString().isNotEmpty) {
+      try {
+        parsedDue = DateTime.parse(json['due_date'].toString());
+      } catch (_) {}
+    }
+
+    final rawDir = json['direction']?.toString().toLowerCase() ?? 'lent_to_them';
+    String validDir = 'lent_to_them';
+    if (rawDir.contains('borrow')) {
+      validDir = 'borrowed_from_them';
+    } else if (rawDir.contains('repayment_rec') || rawDir.contains('received')) {
+      validDir = 'repayment_received';
+    } else if (rawDir.contains('repayment_paid') || rawDir.contains('paid')) {
+      validDir = 'repayment_paid';
+    }
+
+    return ParsedDebtItem(
+      personName: json['person_name']?.toString() ?? 'شخص غير محدد',
+      direction: validDir,
+      amount: (json['amount'] is num) ? (json['amount'] as num).toDouble() : 0.0,
+      dueDate: parsedDue,
+      note: json['note']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'person_name': personName,
+        'direction': direction,
+        'amount': amount,
+        'due_date': dueDate?.toIso8601String(),
+        'note': note,
+      };
+
+  ParsedDebtItem copyWith({
+    String? personName,
+    String? direction,
+    double? amount,
+    DateTime? dueDate,
+    String? note,
+  }) {
+    return ParsedDebtItem(
+      id: id,
+      personName: personName ?? this.personName,
+      direction: direction ?? this.direction,
+      amount: amount ?? this.amount,
+      dueDate: dueDate ?? this.dueDate,
+      note: note ?? this.note,
+    );
+  }
+}
+
+class ParsedSkillPlanRequest {
+  final String skillTitle;
+  final int dailyMinutes;
+  final String currentLevel;
+  final String? preferredAnchor;
+
+  ParsedSkillPlanRequest({
+    required this.skillTitle,
+    this.dailyMinutes = 60,
+    this.currentLevel = 'beginner',
+    this.preferredAnchor,
+  });
+
+  factory ParsedSkillPlanRequest.fromJson(Map<String, dynamic> json) {
+    return ParsedSkillPlanRequest(
+      skillTitle: json['skill_title']?.toString() ?? 'مهارة جديدة',
+      dailyMinutes: (json['daily_minutes'] is num) ? (json['daily_minutes'] as num).toInt() : 60,
+      currentLevel: json['current_level']?.toString() ?? 'beginner',
+      preferredAnchor: json['preferred_anchor']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'skill_title': skillTitle,
+        'daily_minutes': dailyMinutes,
+        'current_level': currentLevel,
+        'preferred_anchor': preferredAnchor,
+      };
+}
+
+class ParsedCommandResponse {
+  final String transcribedText;
+  final String intentType; // 'general_command', 'skill_plan_request', or 'query_summary'
+  final String? queryScope; // 'today', 'this_week', 'debts', 'budget', 'skills', 'general'
+  final String? replyMessage;
+  final ParsedSkillPlanRequest? skillPlanRequest;
+  final List<ParsedEventItem> events;
+  final List<ParsedTransactionItem> transactions;
+  final List<ParsedDebtItem> debts;
+
+  ParsedCommandResponse({
+    required this.transcribedText,
+    this.intentType = 'general_command',
+    this.queryScope,
+    this.replyMessage,
+    this.skillPlanRequest,
+    this.events = const [],
+    this.transactions = const [],
+    this.debts = const [],
+  });
+
+  bool get isQuerySummary => intentType == 'query_summary';
+
+  bool get hasReply => replyMessage != null && replyMessage!.trim().isNotEmpty;
+
+  bool get hasAnyItems =>
+      events.isNotEmpty ||
+      transactions.isNotEmpty ||
+      debts.isNotEmpty ||
+      skillPlanRequest != null;
+
+  int get totalItemsCount =>
+      events.length + transactions.length + debts.length + (skillPlanRequest != null ? 1 : 0);
+
+  ParsedCommandResponse copyWith({
+    String? transcribedText,
+    String? intentType,
+    String? queryScope,
+    String? replyMessage,
+    ParsedSkillPlanRequest? skillPlanRequest,
+    List<ParsedEventItem>? events,
+    List<ParsedTransactionItem>? transactions,
+    List<ParsedDebtItem>? debts,
+  }) {
+    return ParsedCommandResponse(
+      transcribedText: transcribedText ?? this.transcribedText,
+      intentType: intentType ?? this.intentType,
+      queryScope: queryScope ?? this.queryScope,
+      replyMessage: replyMessage ?? this.replyMessage,
+      skillPlanRequest: skillPlanRequest ?? this.skillPlanRequest,
+      events: events ?? this.events,
+      transactions: transactions ?? this.transactions,
+      debts: debts ?? this.debts,
+    );
+  }
+
+  factory ParsedCommandResponse.fromJson(Map<String, dynamic> json) {
+    final rawEvents = json['events'] as List<dynamic>? ?? [];
+    final rawTx = json['transactions'] as List<dynamic>? ?? [];
+    final rawDebts = json['debts'] as List<dynamic>? ?? [];
+
+    final intentType = json['intent_type']?.toString() ??
+        (json['skill_plan_request'] != null ? 'skill_plan_request' : 'general_command');
+    ParsedSkillPlanRequest? skillPlan;
+    if (json['skill_plan_request'] is Map) {
+      skillPlan = ParsedSkillPlanRequest.fromJson(Map<String, dynamic>.from(json['skill_plan_request']));
+    }
+
+    return ParsedCommandResponse(
+      transcribedText: json['transcribed_text']?.toString() ?? '',
+      intentType: intentType,
+      queryScope: json['query_scope']?.toString(),
+      replyMessage: json['reply_message']?.toString(),
+      skillPlanRequest: skillPlan,
+      events: rawEvents.map((e) => ParsedEventItem.fromJson(Map<String, dynamic>.from(e))).toList(),
+      transactions: rawTx.map((t) => ParsedTransactionItem.fromJson(Map<String, dynamic>.from(t))).toList(),
+      debts: rawDebts.map((d) => ParsedDebtItem.fromJson(Map<String, dynamic>.from(d))).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'transcribed_text': transcribedText,
+        'intent_type': intentType,
+        if (queryScope != null) 'query_scope': queryScope,
+        if (replyMessage != null) 'reply_message': replyMessage,
+        'skill_plan_request': skillPlanRequest?.toJson(),
+        'events': events.map((e) => e.toJson()).toList(),
+        'transactions': transactions.map((t) => t.toJson()).toList(),
+        'debts': debts.map((d) => d.toJson()).toList(),
+      };
+}

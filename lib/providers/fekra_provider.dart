@@ -1,0 +1,860 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../database/app_database.dart';
+import '../models/fekra_models.dart';
+import '../services/auth_service.dart';
+
+class OfflineVoiceLog {
+  final String id;
+  final String rawText;
+  final DateTime createdAt;
+
+  const OfflineVoiceLog({
+    required this.id,
+    required this.rawText,
+    required this.createdAt,
+  });
+}
+
+class FekraState {
+  final UserProfile profile;
+  final AppSettings settings;
+  final EmergencyVaultConfig vault;
+  final List<FekraEvent> events;
+  final List<FekraTransaction> transactions;
+  final List<PersonAccount> people;
+  final List<CommitmentItem> commitments;
+  final List<SavingsGoal> goals;
+  final List<OfflineVoiceLog> offlineVoiceLogs;
+  final bool hideBalances;
+  final bool isGuest;
+  final String authProviderName;
+
+  const FekraState({
+    required this.profile,
+    required this.settings,
+    required this.vault,
+    this.events = const [],
+    this.transactions = const [],
+    this.people = const [],
+    this.commitments = const [],
+    this.goals = const [],
+    this.offlineVoiceLogs = const [],
+    this.hideBalances = false,
+    this.isGuest = false,
+    this.authProviderName = 'Google',
+  });
+
+  // Computed getters
+  double get totalExpenses => transactions
+      .where((t) => t.type == TransactionType.expense)
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get totalIncome => transactions
+      .where((t) => t.type == TransactionType.income)
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get availableBalance {
+    final base = profile.monthlySalary;
+    final total = base + totalIncome - totalExpenses;
+    return total >= 0 ? total : 0.0;
+  }
+
+  double get totalCommitments =>
+      commitments.fold(0.0, (sum, c) => sum + c.monthlyAmount);
+
+  double get totalGoalReserved =>
+      goals.fold(0.0, (sum, g) => sum + g.monthlyAllocation);
+
+  double get realSurplus {
+    final surplus = availableBalance - totalCommitments - totalGoalReserved;
+    return surplus > 0 ? surplus : 0.0;
+  }
+
+  int get daysUntilNextSalary {
+    final now = DateTime.now();
+    final salDay = profile.salaryDay.clamp(1, 28);
+    var target = DateTime(now.year, now.month, salDay);
+    if (target.isBefore(now)) {
+      target = DateTime(now.year, now.month + 1, salDay);
+    }
+    final diff = target.difference(now).inDays;
+    return diff > 0 ? diff : 1;
+  }
+
+  double get safeDailySpend {
+    final days = daysUntilNextSalary;
+    if (days <= 0) return realSurplus;
+    return realSurplus / days;
+  }
+
+  double get totalOwedToYou => people
+      .where((p) => p.netBalance > 0)
+      .fold(0.0, (sum, p) => sum + p.netBalance);
+
+  double get totalYouOwe => people
+      .where((p) => p.netBalance < 0)
+      .fold(0.0, (sum, p) => sum + p.netBalance.abs());
+
+  double get peopleNetTotal => totalOwedToYou - totalYouOwe;
+
+  int get owedPeopleCount => people.where((p) => p.netBalance > 0).length;
+
+  FekraState copyWith({
+    UserProfile? profile,
+    AppSettings? settings,
+    EmergencyVaultConfig? vault,
+    List<FekraEvent>? events,
+    List<FekraTransaction>? transactions,
+    List<PersonAccount>? people,
+    List<CommitmentItem>? commitments,
+    List<SavingsGoal>? goals,
+    List<OfflineVoiceLog>? offlineVoiceLogs,
+    bool? hideBalances,
+    bool? isGuest,
+    String? authProviderName,
+  }) {
+    return FekraState(
+      profile: profile ?? this.profile,
+      settings: settings ?? this.settings,
+      vault: vault ?? this.vault,
+      events: events ?? this.events,
+      transactions: transactions ?? this.transactions,
+      people: people ?? this.people,
+      commitments: commitments ?? this.commitments,
+      goals: goals ?? this.goals,
+      offlineVoiceLogs: offlineVoiceLogs ?? this.offlineVoiceLogs,
+      hideBalances: hideBalances ?? this.hideBalances,
+      isGuest: isGuest ?? this.isGuest,
+      authProviderName: authProviderName ?? this.authProviderName,
+    );
+  }
+}
+
+class FekraNotifier extends StateNotifier<FekraState> {
+  static const String _storageKey = 'fekra_app_state_v1';
+  bool _hasHydrated = false;
+
+  FekraNotifier()
+      : super(
+          FekraState(
+            profile: const UserProfile(
+              fullName: '',
+              profession: '',
+              currency: 'ج.م',
+              monthlySalary: 0,
+              salaryDay: 1,
+              isFreelance: false,
+              workDays: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'],
+              workStartHour: 9,
+              workEndHour: 17,
+              targetSkill: '',
+              vacationStudyMinutes: 90,
+            ),
+            settings: AppSettings(
+              lastSyncTime: DateTime.now(),
+            ),
+            vault: const EmergencyVaultConfig(
+              enabled: false,
+              trustedName: '',
+              trustedPhone: '',
+              trustedEmail: '',
+              inactivityDays: 60,
+            ),
+            events: const [],
+            transactions: const [],
+            people: const [],
+            commitments: const [],
+            goals: const [],
+            offlineVoiceLogs: const [],
+          ),
+        );
+
+  /// Hydrate state from SharedPreferences and merge persisted Drift DB rows on app startup.
+  Future<void> hydrateFromLocalAndDb([AppDatabase? db]) async {
+    if (_hasHydrated) return;
+    _hasHydrated = true;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawJson = prefs.getString(_storageKey);
+      if (rawJson != null && rawJson.isNotEmpty) {
+        final map = jsonDecode(rawJson) as Map<String, dynamic>;
+        state = _decodeState(map);
+      }
+    } catch (e) {
+      debugPrint('FekraNotifier SharedPreferences hydrate warning: $e');
+    }
+
+    if (db != null) {
+      try {
+        final dbEvents = await db.select(db.eventsTable).get();
+        final dbTxs = await db.select(db.transactionsTable).get();
+        final dbPeople = await db.select(db.peopleTable).get();
+
+        final existingEventIds = state.events.map((e) => e.id).toSet();
+        final mergedEvents = List<FekraEvent>.from(state.events);
+        for (final row in dbEvents) {
+          if (!existingEventIds.contains(row.id) &&
+              !mergedEvents.any((e) => e.title == row.title && e.startTime == row.startTime)) {
+            mergedEvents.add(FekraEvent(
+              id: row.id,
+              title: row.title,
+              type: row.category == 'career_skill'
+                  ? EventType.skill
+                  : (row.category == 'appointment' ? EventType.work : EventType.personal),
+              startTime: row.startTime,
+              endTime: row.endTime,
+              isCompleted: row.isCompleted,
+            ));
+          }
+        }
+
+        final existingTxIds = state.transactions.map((t) => t.id).toSet();
+        final mergedTxs = List<FekraTransaction>.from(state.transactions);
+        for (final row in dbTxs) {
+          if (!existingTxIds.contains(row.id) &&
+              !mergedTxs.any((t) => t.amount == row.amount && t.description == (row.note ?? '') && t.date == row.transactionDate)) {
+            mergedTxs.add(FekraTransaction(
+              id: row.id,
+              type: row.type == 'income' ? TransactionType.income : TransactionType.expense,
+              amount: row.amount,
+              category: row.category,
+              description: row.note ?? '',
+              date: row.transactionDate,
+            ));
+          }
+        }
+
+        final existingPeopleNames = state.people.map((p) => p.name.trim()).toSet();
+        final mergedPeople = List<PersonAccount>.from(state.people);
+        for (final row in dbPeople) {
+          if (!existingPeopleNames.contains(row.fullName.trim())) {
+            mergedPeople.add(PersonAccount(
+              id: row.id,
+              name: row.fullName,
+              phone: row.phone ?? '',
+              relationTag: 'معارف',
+              netBalance: row.netBalance,
+            ));
+          }
+        }
+
+        state = state.copyWith(
+          events: mergedEvents,
+          transactions: mergedTxs,
+          people: mergedPeople,
+        );
+      } catch (e) {
+        debugPrint('FekraNotifier Drift hydrate warning: $e');
+      }
+    }
+  }
+
+  void _setStateAndPersist(FekraState nextState) {
+    state = nextState;
+    _persistState(nextState);
+  }
+
+  Future<void> _persistState(FekraState snapshot) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(_encodeState(snapshot)));
+    } catch (_) {
+      // Safe no-op in pure unit tests without widget binding
+    }
+  }
+
+  Map<String, dynamic> _encodeState(FekraState s) => {
+        'hideBalances': s.hideBalances,
+        'isGuest': s.isGuest,
+        'authProviderName': s.authProviderName,
+        'profile': {
+          'fullName': s.profile.fullName,
+          'profession': s.profile.profession,
+          'currency': s.profile.currency,
+          'monthlySalary': s.profile.monthlySalary,
+          'salaryDay': s.profile.salaryDay,
+          'isFreelance': s.profile.isFreelance,
+          'workDays': s.profile.workDays,
+          'workStartHour': s.profile.workStartHour,
+          'workEndHour': s.profile.workEndHour,
+          'targetSkill': s.profile.targetSkill,
+          'vacationStudyMinutes': s.profile.vacationStudyMinutes,
+          'avatarUrl': s.profile.avatarUrl,
+        },
+        'settings': {
+          'autoSalaryEnabled': s.settings.autoSalaryEnabled,
+          'monthlyBudgetLimit': s.settings.monthlyBudgetLimit,
+          'categories': s.settings.categories,
+          'smsAutoSync': s.settings.smsAutoSync,
+          'smsPermissionActive': s.settings.smsPermissionActive,
+          'allowedBanks': s.settings.allowedBanks,
+          'subRadarEnabled': s.settings.subRadarEnabled,
+          'subRadarDays': s.settings.subRadarDays,
+          'privacyMaskDefault': s.settings.privacyMaskDefault,
+          'billSplitRounding': s.settings.billSplitRounding,
+          'voiceDialect': s.settings.voiceDialect,
+          'holdToSpeak': s.settings.holdToSpeak,
+          'voiceHaptic': s.settings.voiceHaptic,
+          'voiceReplyTtsEnabled': s.settings.voiceReplyTtsEnabled,
+          'widgetShowBalance': s.settings.widgetShowBalance,
+          'widgetShowNextEvent': s.settings.widgetShowNextEvent,
+          'widgetShowQuickActions': s.settings.widgetShowQuickActions,
+          'workFocusMode': s.settings.workFocusMode,
+          'nightlyCheckIn': s.settings.nightlyCheckIn,
+          'nightlyHour': s.settings.nightlyHour,
+          'eventReminderMinutes': s.settings.eventReminderMinutes,
+          'dueReminderDays': s.settings.dueReminderDays,
+          'appLockEnabled': s.settings.appLockEnabled,
+          'appLockMethod': s.settings.appLockMethod,
+          'lastSyncTime': s.settings.lastSyncTime.toIso8601String(),
+          'wifiOnlySync': s.settings.wifiOnlySync,
+          'linkedGoogle': s.settings.linkedGoogle,
+          'linkedFacebook': s.settings.linkedFacebook,
+          'linkedPhone': s.settings.linkedPhone,
+          'themeMode': s.settings.themeMode,
+          'isPro': s.settings.isPro,
+        },
+        'vault': {
+          'enabled': s.vault.enabled,
+          'trustedName': s.vault.trustedName,
+          'trustedPhone': s.vault.trustedPhone,
+          'trustedEmail': s.vault.trustedEmail,
+          'inactivityDays': s.vault.inactivityDays,
+        },
+        'events': s.events
+            .map((e) => {
+                  'id': e.id,
+                  'title': e.title,
+                  'type': e.type.name,
+                  'startTime': e.startTime.toIso8601String(),
+                  'endTime': e.endTime.toIso8601String(),
+                  'linkedAmount': e.linkedAmount,
+                  'linkedTxType': e.linkedTxType?.name,
+                  'isCompleted': e.isCompleted,
+                })
+            .toList(),
+        'transactions': s.transactions
+            .map((t) => {
+                  'id': t.id,
+                  'type': t.type.name,
+                  'amount': t.amount,
+                  'category': t.category,
+                  'description': t.description,
+                  'date': t.date.toIso8601String(),
+                  'isRecurringSub': t.isRecurringSub,
+                  'personName': t.personName,
+                })
+            .toList(),
+        'people': s.people
+            .map((p) => {
+                  'id': p.id,
+                  'name': p.name,
+                  'phone': p.phone,
+                  'relationTag': p.relationTag,
+                  'netBalance': p.netBalance,
+                  'dueDate': p.dueDate?.toIso8601String(),
+                })
+            .toList(),
+        'commitments': s.commitments
+            .map((c) => {
+                  'id': c.id,
+                  'title': c.title,
+                  'type': c.type.name,
+                  'monthlyAmount': c.monthlyAmount,
+                  'totalMonths': c.totalMonths,
+                  'remainingMonths': c.remainingMonths,
+                  'dueDay': c.dueDay,
+                })
+            .toList(),
+        'goals': s.goals
+            .map((g) => {
+                  'id': g.id,
+                  'title': g.title,
+                  'targetAmount': g.targetAmount,
+                  'savedAmount': g.savedAmount,
+                  'planType': g.planType,
+                  'monthlyAllocation': g.monthlyAllocation,
+                })
+            .toList(),
+      };
+
+  FekraState _decodeState(Map<String, dynamic> map) {
+    final prof = map['profile'] as Map<String, dynamic>? ?? {};
+    final setMap = map['settings'] as Map<String, dynamic>? ?? {};
+    final vaultMap = map['vault'] as Map<String, dynamic>? ?? {};
+
+    return FekraState(
+      hideBalances: map['hideBalances'] as bool? ?? false,
+      isGuest: map['isGuest'] as bool? ?? false,
+      authProviderName: map['authProviderName'] as String? ?? 'Google',
+      profile: UserProfile(
+        fullName: prof['fullName'] as String? ?? '',
+        profession: prof['profession'] as String? ?? '',
+        currency: prof['currency'] as String? ?? 'ج.م',
+        monthlySalary: (prof['monthlySalary'] as num?)?.toDouble() ?? 0,
+        salaryDay: (prof['salaryDay'] as num?)?.toInt() ?? 1,
+        isFreelance: prof['isFreelance'] as bool? ?? false,
+        workDays: (prof['workDays'] as List?)?.map((e) => e.toString()).toList() ??
+            const ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'],
+        workStartHour: (prof['workStartHour'] as num?)?.toInt() ?? 9,
+        workEndHour: (prof['workEndHour'] as num?)?.toInt() ?? 17,
+        targetSkill: prof['targetSkill'] as String? ?? '',
+        vacationStudyMinutes: (prof['vacationStudyMinutes'] as num?)?.toInt() ?? 90,
+        avatarUrl: prof['avatarUrl'] as String?,
+      ),
+      settings: AppSettings(
+        autoSalaryEnabled: setMap['autoSalaryEnabled'] as bool? ?? true,
+        monthlyBudgetLimit: (setMap['monthlyBudgetLimit'] as num?)?.toDouble() ?? 15000,
+        categories: (setMap['categories'] as List?)?.map((e) => e.toString()).toList() ??
+            const ['طعام', 'مواصلات', 'اشتراكات', 'صحة', 'ترفيه', 'عمل حر'],
+        smsAutoSync: setMap['smsAutoSync'] as bool? ?? true,
+        smsPermissionActive: setMap['smsPermissionActive'] as bool? ?? true,
+        allowedBanks: (setMap['allowedBanks'] as List?)?.map((e) => e.toString()).toList() ??
+            const ['إنستاباي', 'فودافون كاش', 'البنك الأهلي'],
+        subRadarEnabled: setMap['subRadarEnabled'] as bool? ?? true,
+        subRadarDays: (setMap['subRadarDays'] as num?)?.toInt() ?? 3,
+        privacyMaskDefault: setMap['privacyMaskDefault'] as bool? ?? false,
+        billSplitRounding: (setMap['billSplitRounding'] as num?)?.toInt() ?? 5,
+        voiceDialect: setMap['voiceDialect'] as String? ?? 'عامية مصرية',
+        holdToSpeak: setMap['holdToSpeak'] as bool? ?? true,
+        voiceHaptic: setMap['voiceHaptic'] as bool? ?? true,
+        voiceReplyTtsEnabled: setMap['voiceReplyTtsEnabled'] as bool? ?? false,
+        widgetShowBalance: setMap['widgetShowBalance'] as bool? ?? true,
+        widgetShowNextEvent: setMap['widgetShowNextEvent'] as bool? ?? true,
+        widgetShowQuickActions: setMap['widgetShowQuickActions'] as bool? ?? true,
+        workFocusMode: setMap['workFocusMode'] as bool? ?? true,
+        nightlyCheckIn: setMap['nightlyCheckIn'] as bool? ?? true,
+        nightlyHour: (setMap['nightlyHour'] as num?)?.toInt() ?? 21,
+        eventReminderMinutes: (setMap['eventReminderMinutes'] as num?)?.toInt() ?? 30,
+        dueReminderDays: (setMap['dueReminderDays'] as num?)?.toInt() ?? 2,
+        appLockEnabled: setMap['appLockEnabled'] as bool? ?? false,
+        appLockMethod: setMap['appLockMethod'] as String? ?? 'بصمة الوجه',
+        lastSyncTime: DateTime.tryParse(setMap['lastSyncTime'] as String? ?? '') ?? DateTime.now(),
+        wifiOnlySync: setMap['wifiOnlySync'] as bool? ?? true,
+        linkedGoogle: setMap['linkedGoogle'] as bool? ?? true,
+        linkedFacebook: setMap['linkedFacebook'] as bool? ?? false,
+        linkedPhone: setMap['linkedPhone'] as bool? ?? true,
+        themeMode: setMap['themeMode'] as String? ?? 'light',
+        isPro: setMap['isPro'] as bool? ?? false,
+      ),
+      vault: EmergencyVaultConfig(
+        enabled: vaultMap['enabled'] as bool? ?? false,
+        trustedName: vaultMap['trustedName'] as String? ?? '',
+        trustedPhone: vaultMap['trustedPhone'] as String? ?? '',
+        trustedEmail: vaultMap['trustedEmail'] as String? ?? '',
+        inactivityDays: (vaultMap['inactivityDays'] as num?)?.toInt() ?? 60,
+      ),
+      events: (map['events'] as List? ?? []).map((raw) {
+        final e = raw as Map<String, dynamic>;
+        return FekraEvent(
+          id: e['id'] as String? ?? '',
+          title: e['title'] as String? ?? '',
+          type: EventType.values.firstWhere((v) => v.name == e['type'], orElse: () => EventType.personal),
+          startTime: DateTime.tryParse(e['startTime'] as String? ?? '') ?? DateTime.now(),
+          endTime: DateTime.tryParse(e['endTime'] as String? ?? '') ?? DateTime.now().add(const Duration(hours: 1)),
+          linkedAmount: (e['linkedAmount'] as num?)?.toDouble(),
+          linkedTxType: e['linkedTxType'] != null
+              ? TransactionType.values.firstWhere((v) => v.name == e['linkedTxType'], orElse: () => TransactionType.expense)
+              : null,
+          isCompleted: e['isCompleted'] as bool? ?? false,
+        );
+      }).toList(),
+      transactions: (map['transactions'] as List? ?? []).map((raw) {
+        final t = raw as Map<String, dynamic>;
+        return FekraTransaction(
+          id: t['id'] as String? ?? '',
+          type: TransactionType.values.firstWhere((v) => v.name == t['type'], orElse: () => TransactionType.expense),
+          amount: (t['amount'] as num?)?.toDouble() ?? 0,
+          category: t['category'] as String? ?? 'عام',
+          description: t['description'] as String? ?? '',
+          date: DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now(),
+          isRecurringSub: t['isRecurringSub'] as bool? ?? false,
+          personName: t['personName'] as String?,
+        );
+      }).toList(),
+      people: (map['people'] as List? ?? []).map((raw) {
+        final p = raw as Map<String, dynamic>;
+        return PersonAccount(
+          id: p['id'] as String? ?? '',
+          name: p['name'] as String? ?? '',
+          phone: p['phone'] as String? ?? '',
+          relationTag: p['relationTag'] as String? ?? 'معارف',
+          netBalance: (p['netBalance'] as num?)?.toDouble() ?? 0,
+          dueDate: p['dueDate'] != null ? DateTime.tryParse(p['dueDate'] as String) : null,
+        );
+      }).toList(),
+      commitments: (map['commitments'] as List? ?? []).map((raw) {
+        final c = raw as Map<String, dynamic>;
+        return CommitmentItem(
+          id: c['id'] as String? ?? '',
+          title: c['title'] as String? ?? '',
+          type: CommitmentType.values.firstWhere((v) => v.name == c['type'], orElse: () => CommitmentType.installment),
+          monthlyAmount: (c['monthlyAmount'] as num?)?.toDouble() ?? 0,
+          totalMonths: (c['totalMonths'] as num?)?.toInt() ?? 6,
+          remainingMonths: (c['remainingMonths'] as num?)?.toInt() ?? 6,
+          dueDay: (c['dueDay'] as num?)?.toInt() ?? 1,
+        );
+      }).toList(),
+      goals: (map['goals'] as List? ?? []).map((raw) {
+        final g = raw as Map<String, dynamic>;
+        return SavingsGoal(
+          id: g['id'] as String? ?? '',
+          title: g['title'] as String? ?? '',
+          targetAmount: (g['targetAmount'] as num?)?.toDouble() ?? 0,
+          savedAmount: (g['savedAmount'] as num?)?.toDouble() ?? 0,
+          planType: g['planType'] as String? ?? 'خطة مريحة',
+          monthlyAllocation: (g['monthlyAllocation'] as num?)?.toDouble() ?? 0,
+        );
+      }).toList(),
+    );
+  }
+
+  void toggleHideBalances() {
+    _setStateAndPersist(state.copyWith(hideBalances: !state.hideBalances));
+  }
+
+  void updateProfile(UserProfile newProfile) {
+    _setStateAndPersist(state.copyWith(profile: newProfile));
+  }
+
+  void patchProfile({
+    String? fullName,
+    String? profession,
+    String? currency,
+    double? monthlySalary,
+    int? salaryDay,
+    bool? isFreelance,
+    List<String>? workDays,
+    int? workStartHour,
+    int? workEndHour,
+    String? targetSkill,
+    String? avatarUrl,
+    int? vacationStudyMinutes,
+  }) {
+    final updated = state.profile.copyWith(
+      fullName: fullName,
+      profession: profession,
+      currency: currency,
+      monthlySalary: monthlySalary,
+      salaryDay: salaryDay,
+      isFreelance: isFreelance,
+      workDays: workDays,
+      workStartHour: workStartHour,
+      workEndHour: workEndHour,
+      targetSkill: targetSkill,
+      avatarUrl: avatarUrl,
+      vacationStudyMinutes: vacationStudyMinutes,
+    );
+    _setStateAndPersist(state.copyWith(profile: updated));
+  }
+
+  void updateSettings(AppSettings newSettings) {
+    _setStateAndPersist(state.copyWith(settings: newSettings));
+  }
+
+  void updateVault(EmergencyVaultConfig newVault) {
+    _setStateAndPersist(state.copyWith(vault: newVault));
+  }
+
+  bool isDuringWorkHours(DateTime dt) {
+    final hour = dt.hour;
+    return hour >= state.profile.workStartHour && hour < state.profile.workEndHour;
+  }
+
+  void addEvent({
+    String? title,
+    EventType? type,
+    DateTime? startTime,
+    DateTime? endTime,
+    double? linkedAmount,
+    TransactionType? linkedTxType,
+    FekraEvent? event,
+  }) {
+    final newEv = event ??
+        FekraEvent(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          title: title ?? 'ميعاد جديد',
+          type: type ?? EventType.personal,
+          startTime: startTime ?? DateTime.now(),
+          endTime: endTime ?? DateTime.now().add(const Duration(hours: 1)),
+          linkedAmount: linkedAmount,
+          linkedTxType: linkedTxType,
+        );
+    _setStateAndPersist(state.copyWith(events: [...state.events, newEv]));
+  }
+
+  void toggleEventCompleted(String id) {
+    final updated = state.events.map((e) {
+      if (e.id == id) {
+        return e.copyWith(isCompleted: !e.isCompleted);
+      }
+      return e;
+    }).toList();
+    _setStateAndPersist(state.copyWith(events: updated));
+  }
+
+  void addTransaction({
+    TransactionType? type,
+    double? amount,
+    String? category,
+    String? description,
+    DateTime? date,
+    bool? isRecurringSub,
+    String? personName,
+    FekraTransaction? tx,
+  }) {
+    final newTx = tx ??
+        FekraTransaction(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          type: type ?? TransactionType.expense,
+          amount: amount ?? 0,
+          category: category ?? 'عام',
+          description: description ?? '',
+          date: date ?? DateTime.now(),
+          isRecurringSub: isRecurringSub ?? false,
+          personName: personName,
+        );
+    _setStateAndPersist(state.copyWith(transactions: [newTx, ...state.transactions]));
+  }
+
+  void addCommitment({
+    String? title,
+    CommitmentType? type,
+    double? monthlyAmount,
+    int? totalMonths,
+    int? dueDay,
+    CommitmentItem? commitment,
+  }) {
+    final newC = commitment ??
+        CommitmentItem(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          title: title ?? 'التزام جديد',
+          type: type ?? CommitmentType.installment,
+          monthlyAmount: monthlyAmount ?? 0,
+          totalMonths: totalMonths ?? 6,
+          remainingMonths: totalMonths ?? 6,
+          dueDay: dueDay ?? 1,
+        );
+    _setStateAndPersist(state.copyWith(commitments: [...state.commitments, newC]));
+  }
+
+  void addGoal({
+    String? title,
+    double? targetAmount,
+    String? planType,
+    double? monthlyAllocation,
+    SavingsGoal? goal,
+  }) {
+    final newG = goal ??
+        SavingsGoal(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          title: title ?? 'هدف جديد',
+          targetAmount: targetAmount ?? 0,
+          savedAmount: 0,
+          planType: planType ?? 'خطة مريحة',
+          monthlyAllocation: monthlyAllocation ?? 0,
+        );
+    _setStateAndPersist(state.copyWith(goals: [...state.goals, newG]));
+  }
+
+  void depositToGoal(String id, double amount) {
+    final updated = state.goals.map((g) {
+      if (g.id == id) {
+        return g.copyWith(savedAmount: g.savedAmount + amount);
+      }
+      return g;
+    }).toList();
+    _setStateAndPersist(state.copyWith(goals: updated));
+    addTransaction(
+      tx: FekraTransaction(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        type: TransactionType.goalDeposit,
+        amount: amount,
+        category: 'أهداف وادخار',
+        description: 'إيداع في الحصالة',
+        date: DateTime.now(),
+      ),
+    );
+  }
+
+  void addPerson({
+    String? name,
+    String? phone,
+    String? relationTag,
+    double? netBalance,
+    DateTime? dueDate,
+    PersonAccount? person,
+  }) {
+    final newP = person ??
+        PersonAccount(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          name: name ?? 'شخص جديد',
+          phone: phone ?? '',
+          relationTag: relationTag ?? 'معارف',
+          netBalance: netBalance ?? 0,
+          dueDate: dueDate,
+        );
+    _setStateAndPersist(state.copyWith(people: [...state.people, newP]));
+  }
+
+  void updatePersonBalance(String personId, double delta, [String? note]) {
+    final updated = state.people.map((p) {
+      if (p.id == personId) {
+        return p.copyWith(netBalance: p.netBalance + delta);
+      }
+      return p;
+    }).toList();
+    _setStateAndPersist(state.copyWith(people: updated));
+  }
+
+  void updatePersonBalanceByName(String name, double delta, [String? note]) {
+    final idx = state.people.indexWhere((p) => p.name == name);
+    if (idx != -1) {
+      updatePersonBalance(state.people[idx].id, delta, note);
+    } else {
+      addPerson(
+        person: PersonAccount(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          name: name,
+          phone: '',
+          relationTag: 'معارف',
+          netBalance: delta,
+        ),
+      );
+    }
+  }
+
+  void splitBill({
+    required double totalAmount,
+    required List<String> personIds,
+    String? description,
+  }) {
+    if (personIds.isEmpty || totalAmount <= 0) return;
+    final share = totalAmount / (personIds.length + 1); // User + friends
+    for (final pid in personIds) {
+      updatePersonBalance(pid, share, description ?? 'تقسيم فاتورة');
+    }
+    addTransaction(
+      tx: FekraTransaction(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        type: TransactionType.expense,
+        amount: share,
+        category: 'طعام',
+        description: 'نصيبي من فاتورة: ${description ?? "مشتركة"}',
+        date: DateTime.now(),
+      ),
+    );
+  }
+
+  void addCategory(String cat) {
+    if (cat.trim().isEmpty) return;
+    final current = state.settings.categories;
+    if (!current.contains(cat.trim())) {
+      _setStateAndPersist(
+        state.copyWith(
+          settings: state.settings.copyWith(categories: [...current, cat.trim()]),
+        ),
+      );
+    }
+  }
+
+  void removeCategory(String cat) {
+    _setStateAndPersist(
+      state.copyWith(
+        settings: state.settings.copyWith(
+          categories: state.settings.categories.where((c) => c != cat).toList(),
+        ),
+      ),
+    );
+  }
+
+  void toggleBank(String bank) {
+    final current = state.settings.allowedBanks;
+    final updated = current.contains(bank)
+        ? current.where((b) => b != bank).toList()
+        : [...current, bank];
+    _setStateAndPersist(
+      state.copyWith(
+        settings: state.settings.copyWith(allowedBanks: updated),
+      ),
+    );
+  }
+
+  void completeAuth(AuthResult result) {
+    _setStateAndPersist(
+      state.copyWith(
+        isGuest: result.provider == 'guest',
+        authProviderName: result.provider,
+        profile: result.displayName != null && result.displayName!.isNotEmpty
+            ? state.profile.copyWith(fullName: result.displayName)
+            : state.profile,
+      ),
+    );
+    _saveAuthFlag(true);
+  }
+
+  void signOut() {
+    _setStateAndPersist(state.copyWith(isGuest: false, authProviderName: 'None'));
+    _saveAuthFlag(false);
+  }
+
+  Future<void> _saveAuthFlag(bool loggedIn) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('hasLocalAuthSession', loggedIn);
+    } catch (_) {}
+  }
+
+  void syncNow() {
+    _setStateAndPersist(
+      state.copyWith(
+        settings: state.settings.copyWith(lastSyncTime: DateTime.now()),
+      ),
+    );
+  }
+
+  void resetAppData() {
+    _setStateAndPersist(
+      FekraState(
+        profile: const UserProfile(
+          fullName: '',
+          profession: '',
+          currency: 'ج.م',
+          monthlySalary: 0,
+          salaryDay: 1,
+          workDays: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'],
+          workStartHour: 9,
+          workEndHour: 17,
+          targetSkill: '',
+        ),
+        settings: AppSettings(lastSyncTime: DateTime.now()),
+        vault: const EmergencyVaultConfig(),
+      ),
+    );
+  }
+
+  void queueOfflineVoice(String rawText) {
+    final log = OfflineVoiceLog(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      rawText: rawText,
+      createdAt: DateTime.now(),
+    );
+    state = state.copyWith(
+      offlineVoiceLogs: [...state.offlineVoiceLogs, log],
+    );
+  }
+
+  void removeOfflineLog(String id) {
+    state = state.copyWith(
+      offlineVoiceLogs: state.offlineVoiceLogs.where((l) => l.id != id).toList(),
+    );
+  }
+}
+
+final fekraProvider = StateNotifierProvider<FekraNotifier, FekraState>((ref) {
+  return FekraNotifier();
+});

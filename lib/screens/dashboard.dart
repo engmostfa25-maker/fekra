@@ -1,0 +1,585 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../models/fekra_models.dart';
+import '../providers/fekra_provider.dart';
+import '../widgets/fekra_shell.dart';
+
+class DashboardScreen extends ConsumerWidget {
+  const DashboardScreen({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(fekraProvider);
+    final notifier = ref.read(fekraProvider.notifier);
+    final cur = state.profile.currency;
+
+    String fmt(double v) => state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur';
+
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      extendBody: true,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              children: [
+                const FekraTopHeader(),
+                const SizedBox(height: 14),
+
+                // Personal voice companion
+                GestureDetector(
+                  onTap: () => context.push('/companion'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: theme.brightness == Brightness.dark
+                            ? const Color(0xFF2E333D)
+                            : const Color(0xFFE5E7EB),
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Color(0xFF007AFF), Color(0xFF5856D6)],
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 17),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'احكي يومك لمساعدك الصوتي...',
+                                style: TextStyle(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'يومياتك • أهدافك • خطوتك الجاية',
+                                style: TextStyle(
+                                  color: const Color(0xFF007AFF).withValues(alpha: 0.85),
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(CupertinoIcons.arrow_left, size: 13, color: Color(0xFF007AFF)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Stitched Leather Pocket Card (Left Reference Screen)
+                StitchedLeatherWalletCard(
+                  title: 'الرصيد المتاح للصرف',
+                  amountText: fmt(state.availableBalance),
+                  subLabel: state.hideBalances
+                      ? '•••••'
+                      : 'متاح لك تصرف النهاردة: ${state.safeDailySpend.toStringAsFixed(0)} $cur (باقي ${state.daysUntilNextSalary} يوم للراتب)',
+                  cardLabel: 'محفظة فكرة',
+                  cardNumber: '3745 6987 4096 3960',
+                  hideBalance: state.hideBalances,
+                  onToggleHide: notifier.toggleHideBalances,
+                ),
+                const SizedBox(height: 14),
+
+                // Student & Study Scheduler Banner
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF4F46E5), Color(0xFF7C3AED)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF4F46E5).withValues(alpha: 0.25),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(CupertinoIcons.book_fill, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: const [
+                            Text(
+                              'منظم الطلاب والحصص والمذاكرة',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'جدولة ذكية مع تذكيرات قبل الميعاد بنصف ساعة',
+                              style: TextStyle(color: Colors.white70, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ),
+                      CupertinoButton(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        onPressed: () => context.push('/student-hub'),
+                        child: const Text(
+                          'دخول',
+                          style: TextStyle(color: Color(0xFF4F46E5), fontWeight: FontWeight.bold, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // 3 Soft White Action Cards
+                Row(
+                  children: [
+                    Expanded(
+                      child: _SoftActionCard(
+                        icon: CupertinoIcons.minus_square_fill,
+                        label: '+ مصروف',
+                        onTap: () => _showQuickTxSheet(context, ref, TransactionType.expense),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SoftActionCard(
+                        icon: CupertinoIcons.plus_square_fill,
+                        label: '+ إيراد',
+                        onTap: () => _showQuickTxSheet(context, ref, TransactionType.income),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _SoftActionCard(
+                        icon: CupertinoIcons.ellipsis_circle,
+                        label: 'الأهداف',
+                        onTap: () => context.push('/goals'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                // Striped Goal Progress Card
+                if (state.goals.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(22),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              state.goals.first.title,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: () => context.push('/goals'),
+                              child: const Text(
+                                'كل الأهداف ←',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF007AFF), fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        StripedProgressBar(progress: state.goals.first.progress),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'المدخر حتى الآن',
+                              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                            ),
+                            Text(
+                              '${fmt(state.goals.first.savedAmount)} / ${fmt(state.goals.first.targetAmount)}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 16),
+
+                // Payment & Activity History Container (matching reference bottom section)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'سجل المدفوعات والمواعيد',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => context.go('/wallet'),
+                            child: const Text(
+                              'المزيد',
+                              style: TextStyle(fontSize: 13, color: Color(0xFF007AFF)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (state.transactions.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
+                          child: Center(
+                            child: Column(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.tray,
+                                  size: 34,
+                                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'لا توجد عمليات مسجلة بعد',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'اضغط على + إيراد أو + مصروف لإضافة أول معاملة',
+                                  style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        ...state.transactions.take(3).map((tx) {
+                        final isIncome = tx.type == TransactionType.income;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: theme.colorScheme.outlineVariant),
+                          ),
+                          child: Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: theme.colorScheme.surface,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Icon(
+                                        isIncome ? CupertinoIcons.arrow_down_left : CupertinoIcons.bag_fill,
+                                        color: isIncome ? const Color(0xFF34C759) : const Color(0xFF1C1C1E),
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            tx.description,
+                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                                          ),
+                                          Text(
+                                            tx.category,
+                                            style: const TextStyle(fontSize: 12, color: Color(0xFF8E8E93)),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          '${isIncome ? '+' : '-'}${tx.amount.toStringAsFixed(0)} $cur',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14,
+                                            color: isIncome ? const Color(0xFF34C759) : theme.colorScheme.onSurface,
+                                          ),
+                                        ),
+                                        Text(
+                                          '${tx.date.day}/${tx.date.month}/${tx.date.year}',
+                                          style: const TextStyle(fontSize: 11, color: Color(0xFF8E8E93)),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.surface,
+                                  borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      tx.isRecurringSub ? 'اشتراك متكرر' : 'عملية مسجلة',
+                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                                    ),
+                                    Text(
+                                      isIncome ? 'تم الإيداع بنجاح' : 'تم الخصم بنجاح',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: Color(0xFF007AFF),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: const FekraBottomNav(currentIndex: 0),
+    );
+  }
+
+  void _showQuickTxSheet(BuildContext context, WidgetRef ref, TransactionType type) {
+    final amountCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final category = type == TransactionType.income ? 'عمل حر' : 'طعام';
+
+    showCupertinoModalPopup(
+      context: context,
+      builder: (ctx) => Material(
+        color: Colors.transparent,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            decoration: BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 5,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFC7C7CC),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                Text(
+                  type == TransactionType.income ? 'إضافة إيراد سريع' : 'إضافة مصروف سريع',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                CupertinoTextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  placeholder: 'المبلغ (ج.م)',
+                  padding: const EdgeInsets.all(14),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontFamily: 'Cairo'),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                CupertinoTextField(
+                  controller: descCtrl,
+                  placeholder: 'الوصف (مثال: غداء / بونص)',
+                  padding: const EdgeInsets.all(14),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontFamily: 'Cairo'),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                CupertinoButton(
+                  color: const Color(0xFF007AFF),
+                  borderRadius: BorderRadius.circular(14),
+                  onPressed: () {
+                    final amount = double.tryParse(amountCtrl.text) ?? 0;
+                    if (amount <= 0) return;
+                    ref.read(fekraProvider.notifier).addTransaction(
+                          type: type,
+                          amount: amount,
+                          category: category,
+                          description: descCtrl.text.trim().isEmpty
+                              ? (type == TransactionType.income ? 'إيراد' : 'مصروف')
+                              : descCtrl.text.trim(),
+                        );
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('حفظ الآن', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SoftActionCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _SoftActionCard({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: theme.colorScheme.onSurface, size: 22),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

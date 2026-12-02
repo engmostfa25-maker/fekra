@@ -1,0 +1,238 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
+import '../models/parsed_command_models.dart';
+
+class SmartReminderService {
+  static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
+  static bool _isInitialized = false;
+
+  static const String channelId = 'fekra_smart_reminders';
+  static const String channelName = 'تنبيهات فكرة الذكية';
+  static const String channelDescription = 'تنبيهات الحصص والمذاكرة والمراجعة اليومية';
+
+  /// Global callback handler for notification clicks
+  static ValueNotifier<String?> onNotificationPayload = ValueNotifier<String?>(null);
+
+  static Future<void> initialize() async {
+    if (_isInitialized) return;
+    if (kIsWeb) {
+      _isInitialized = true;
+      return;
+    }
+
+    try {
+      tz.initializeTimeZones();
+      try {
+        tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
+      } catch (_) {
+        tz.setLocalLocation(tz.local);
+      }
+
+      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinSettings = DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
+
+      const initSettings = InitializationSettings(
+        android: androidSettings,
+        iOS: darwinSettings,
+        macOS: darwinSettings,
+      );
+
+      await _notifications.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse response) {
+          if (response.payload != null) {
+            onNotificationPayload.value = response.payload;
+          }
+        },
+      );
+
+      final androidPlugin = _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin != null) {
+        await androidPlugin.requestNotificationsPermission();
+        await androidPlugin.createNotificationChannel(
+          const AndroidNotificationChannel(
+            channelId,
+            channelName,
+            description: channelDescription,
+            importance: Importance.max,
+            enableVibration: true,
+          ),
+        );
+      }
+
+      _isInitialized = true;
+      debugPrint('SmartReminderService initialized successfully');
+
+      // Automatically setup recurring 9:30 PM nightly review
+      await scheduleDailyNightlyReview();
+    } catch (e) {
+      debugPrint('Error initializing SmartReminderService: $e');
+    }
+  }
+
+  /// Request Android 14+ Exact Alarm & Full Screen Intent permissions when user enables Voice Call Reminders
+  static Future<void> ensureExactAndFullScreenPermissions() async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+
+    try {
+      final androidPlugin = _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin == null) return;
+
+      await androidPlugin.requestNotificationsPermission();
+      final canExact = await androidPlugin.canScheduleExactNotifications() ?? true;
+      if (!canExact) {
+        await androidPlugin.requestExactAlarmsPermission();
+      }
+      await androidPlugin.requestFullScreenIntentPermission();
+    } catch (e) {
+      debugPrint('Exact/FullScreen permission check warning: $e');
+    }
+  }
+
+  /// Helper that attempts exact scheduling and falls back to inexact on Android 13/14+ if denied
+  static Future<void> _zonedScheduleWithExactFallback({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required NotificationDetails notificationDetails,
+    required String payload,
+  }) async {
+    try {
+      await _notifications.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('Exact schedule failed ($e), falling back to inexactAllowWhileIdle');
+      await _notifications.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: payload,
+      );
+    }
+  }
+
+  /// Schedule notifications for an event: 30 minutes before + at start time
+  static Future<void> scheduleEventNotifications(ParsedEventItem event) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+
+    final now = DateTime.now();
+    final eventStart = event.startTime;
+
+    // 1. Notification 30 minutes before
+    final beforeTime = eventStart.subtract(Duration(minutes: event.durationMinutes > 0 ? 30 : 15));
+    if (beforeTime.isAfter(now)) {
+      final notifId = (event.id.hashCode.abs() % 100000) * 2;
+      try {
+        final tzBefore = tz.TZDateTime.from(beforeTime, tz.local);
+        await _zonedScheduleWithExactFallback(
+          id: notifId,
+          title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
+          body: 'متبقي 30 دقيقة على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
+          scheduledDate: tzBefore,
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails(
+              channelId,
+              channelName,
+              channelDescription: channelDescription,
+              importance: Importance.max,
+              priority: Priority.high,
+            ),
+            iOS: DarwinNotificationDetails(sound: 'default'),
+          ),
+          payload: 'event_reminder:${event.id}',
+        );
+      } catch (e) {
+        debugPrint('Failed to schedule 30min event reminder: $e');
+      }
+    }
+
+    // 2. Notification at exact start time (or Voice Call trigger)
+    if (eventStart.isAfter(now)) {
+      final notifId = (event.id.hashCode.abs() % 100000) * 2 + 1;
+      final isVoiceCall = event.reminderType == 'voice_call';
+      final payload = isVoiceCall
+          ? 'voice_call_trigger:${event.id}:${event.title}:${event.instructorOrPlace ?? ""}:${event.category}'
+          : 'event_start:${event.id}';
+
+      try {
+        final tzStart = tz.TZDateTime.from(eventStart, tz.local);
+        await _zonedScheduleWithExactFallback(
+          id: notifId,
+          title: isVoiceCall ? '📞 مكالمة تذكير: ${event.title}' : '🔔 حان الآن موعد: ${event.title}',
+          body: 'بدء الميعاد الآن: ${event.title} ${event.instructorOrPlace != null ? "في ${event.instructorOrPlace}" : ""}',
+          scheduledDate: tzStart,
+          notificationDetails: const NotificationDetails(
+            android: AndroidNotificationDetails(
+              channelId,
+              channelName,
+              channelDescription: channelDescription,
+              importance: Importance.max,
+              priority: Priority.high,
+              fullScreenIntent: true,
+            ),
+            iOS: DarwinNotificationDetails(sound: 'default'),
+          ),
+          payload: payload,
+        );
+      } catch (e) {
+        debugPrint('Failed to schedule exact event reminder: $e');
+      }
+    }
+  }
+
+  /// Schedule daily 9:30 PM (21:30) review reminder
+  static Future<void> scheduleDailyNightlyReview() async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+
+    try {
+      final now = tz.TZDateTime.now(tz.local);
+      var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, 21, 30);
+      if (scheduledDate.isBefore(now)) {
+        scheduledDate = scheduledDate.add(const Duration(days: 1));
+      }
+
+      const reviewNotifId = 99999;
+      await _notifications.zonedSchedule(
+        id: reviewNotifId,
+        title: '🌙 مراجعة اليوم في فكرة',
+        body: 'هل سجلت حصصك ومواعيد مذاكرتك ومصاريف النهاردة؟ اضغط للتسجيل الصوتي السريع',
+        scheduledDate: scheduledDate,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            channelDescription: channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(sound: 'default'),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'open_voice_quick_add',
+      );
+    } catch (e) {
+      debugPrint('Error scheduling nightly review notification: $e');
+    }
+  }
+}

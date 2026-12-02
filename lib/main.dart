@@ -1,0 +1,356 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'core/theme/app_theme.dart';
+import 'database/app_database.dart';
+
+import 'features/ai_router/services/smart_reminder_service.dart';
+import 'features/ai_router/widgets/voice_text_capture_sheet.dart';
+import 'features/auth/presentation/auth_screen.dart';
+import 'features/auth/presentation/onboarding_screen.dart';
+import 'features/auth/presentation/quick_setup_wizard.dart';
+import 'features/ai_companion/screens/voice_companion_screen.dart';
+import 'features/voice_call/services/voice_call_reminder_service.dart';
+import 'providers/fekra_provider.dart';
+import 'screens/dashboard.dart';
+import 'screens/calendar.dart';
+import 'screens/wallet.dart';
+import 'screens/people_ledger.dart';
+import 'screens/goal_planner.dart';
+import 'screens/settings.dart';
+import 'screens/profile.dart';
+import 'screens/student_hub.dart';
+import 'features/subscription/paywall_screen.dart';
+import 'features/admin/admin_panel_screen.dart';
+import 'features/skills/models/skill_roadmap_models.dart';
+import 'features/skills/screens/skills_list_screen.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'features/skills/screens/skill_roadmap_detail_screen.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    await initializeDateFormatting('ar', null);
+  } catch (e) {
+    debugPrint('DateFormatting init warning: $e');
+  }
+
+  try {
+    await Supabase.initialize(
+      url: 'https://sewwvdpvpmhigswidyla.supabase.co',
+      anonKey: 'sb_publishable_-vu2I635fIfrGSPzQqzsxw_kJ4EDXDv',
+    );
+  } catch (e) {
+    debugPrint('Supabase init warning: $e');
+  }
+
+  try {
+    await SmartReminderService.initialize();
+  } catch (e) {
+    debugPrint('SmartReminderService init warning: $e');
+  }
+
+  try {
+    await VoiceCallReminderService.initialize();
+  } catch (e) {
+    debugPrint('VoiceCallReminderService init warning: $e');
+  }
+
+  runApp(const ProviderScope(child: FekraApp()));
+}
+
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
+class AuthGate extends StatefulWidget {
+  const AuthGate({Key? key}) : super(key: key);
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  var _isDisposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _startRouting();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
+  }
+
+  void _startRouting() {
+    Future.microtask(() async {
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (_isDisposed || !mounted) return;
+      _checkRouting();
+    });
+  }
+
+  Future<void> _checkRouting() async {
+    if (_isDisposed || !mounted) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final hasCompletedOnboarding = prefs.getBool('hasCompletedOnboarding') ??
+          prefs.getBool('fekra_has_completed_onboarding') ??
+          false;
+      final hasCompletedProfileSetup = prefs.getBool('hasCompletedProfileSetup') ?? false;
+      final hasLocalAuthSession = prefs.getBool('hasLocalAuthSession') ?? false;
+      Session? session;
+      try {
+        session = Supabase.instance.client.auth.currentSession;
+      } catch (_) {}
+
+      if (_isDisposed || !mounted) return;
+      if (!hasCompletedOnboarding) {
+        context.go('/onboarding');
+      } else if (session == null && !hasLocalAuthSession) {
+        context.go('/auth');
+      } else if (!hasCompletedProfileSetup) {
+        context.go('/quick-setup');
+      } else {
+        context.go('/dashboard');
+      }
+    } catch (e) {
+      debugPrint('AuthGate routing warning: $e');
+      if (!_isDisposed && mounted) context.go('/onboarding');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF007AFF), Color(0xFF5856D6)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF007AFF).withValues(alpha: isDark ? 0.35 : 0.2),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const Icon(CupertinoIcons.sparkles, color: Colors.white, size: 40),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'فكرة • Fekra',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '«قولها في ريكورد، وفكرة هترتبلك حياتك»',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+            const SizedBox(height: 36),
+            const CupertinoActivityIndicator(radius: 12),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final _router = GoRouter(
+  navigatorKey: rootNavigatorKey,
+  initialLocation: '/',
+  routes: [
+    GoRoute(
+      path: '/',
+      pageBuilder: (context, state) => const CupertinoPage(child: AuthGate()),
+    ),
+    GoRoute(
+      path: '/onboarding',
+      pageBuilder: (context, state) => const CupertinoPage(child: OnboardingScreen()),
+    ),
+    GoRoute(
+      path: '/auth',
+      pageBuilder: (context, state) => const CupertinoPage(child: AuthScreen()),
+    ),
+    GoRoute(
+      path: '/quick-setup',
+      pageBuilder: (context, state) => const CupertinoPage(child: QuickSetupWizardScreen()),
+    ),
+    GoRoute(
+      path: '/login',
+      pageBuilder: (context, state) => const CupertinoPage(child: AuthScreen()),
+    ),
+    GoRoute(
+      path: '/dashboard',
+      pageBuilder: (context, state) => const CupertinoPage(child: DashboardScreen()),
+    ),
+    GoRoute(
+      path: '/companion',
+      pageBuilder: (context, state) => const CupertinoPage(child: VoiceCompanionScreen()),
+    ),
+    GoRoute(
+      path: '/calendar',
+      pageBuilder: (context, state) => const CupertinoPage(child: CalendarScreen()),
+    ),
+    GoRoute(
+      path: '/wallet',
+      pageBuilder: (context, state) => const CupertinoPage(child: WalletScreen()),
+    ),
+    GoRoute(
+      path: '/people',
+      pageBuilder: (context, state) => const CupertinoPage(child: PeopleLedgerScreen()),
+    ),
+    GoRoute(
+      path: '/goals',
+      pageBuilder: (context, state) => const CupertinoPage(child: GoalPlannerScreen()),
+    ),
+    GoRoute(
+      path: '/student-hub',
+      pageBuilder: (context, state) => const CupertinoPage(child: StudentHubScreen()),
+    ),
+    GoRoute(
+      path: '/settings',
+      pageBuilder: (context, state) => const CupertinoPage(child: SettingsScreen()),
+    ),
+    GoRoute(
+      path: '/profile',
+      pageBuilder: (context, state) => const CupertinoPage(child: ProfileScreen()),
+    ),
+    GoRoute(
+      path: '/paywall',
+      pageBuilder: (context, state) => const CupertinoPage(child: PaywallScreen()),
+    ),
+    GoRoute(
+      path: '/admin',
+      pageBuilder: (context, state) => const CupertinoPage(child: AdminPanelScreen()),
+    ),
+    GoRoute(
+      path: '/skills',
+      pageBuilder: (context, state) => const CupertinoPage(child: SkillsListScreen()),
+    ),
+    GoRoute(
+      path: '/skills/detail',
+      pageBuilder: (context, state) {
+        final roadmap = state.extra as SkillRoadmapItem;
+        return CupertinoPage(child: SkillRoadmapDetailScreen(roadmap: roadmap));
+      },
+    ),
+  ],
+);
+
+class FekraApp extends ConsumerStatefulWidget {
+  const FekraApp({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<FekraApp> createState() => _FekraAppState();
+}
+
+class _FekraAppState extends ConsumerState<FekraApp> {
+  @override
+  void initState() {
+    super.initState();
+    SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
+    Future.microtask(() {
+      if (!mounted) return;
+      final db = ref.read(appDatabaseProvider);
+      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db);
+    });
+  }
+
+  @override
+  void dispose() {
+    SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
+    super.dispose();
+  }
+
+  void _handleNotificationPayload() {
+    final payload = SmartReminderService.onNotificationPayload.value;
+    if (payload == 'open_voice_quick_add') {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        VoiceTextCaptureSheet.show(navContext);
+      }
+    } else if (payload != null && payload.startsWith('prayer_time:')) {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        navContext.go('/calendar');
+      }
+    } else if (payload != null && payload.startsWith('voice_call_trigger:')) {
+      final parts = payload.split(':');
+      final eventId = parts.length > 1 ? parts[1] : '';
+      final title = parts.length > 2 ? parts[2] : 'موعد فكرة';
+      final place = parts.length > 3 ? parts[3] : '';
+      final category = parts.length > 4 ? parts[4] : 'general';
+      VoiceCallReminderService.triggerIncomingCall(
+        id: eventId,
+        title: title,
+        instructorOrPlace: place,
+        category: category,
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final modeStr = ref.watch(fekraProvider.select((s) => s.settings.themeMode));
+    final themeMode = modeStr == 'dark'
+        ? ThemeMode.dark
+        : modeStr == 'system'
+            ? ThemeMode.system
+            : ThemeMode.light;
+
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      title: 'فكرة (Fekra) – iOS Life & Finance OS',
+      themeMode: themeMode,
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          ),
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
+      routerConfig: _router,
+    );
+  }
+}

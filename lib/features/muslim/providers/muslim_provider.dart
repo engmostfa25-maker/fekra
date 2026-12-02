@@ -1,0 +1,121 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../models/muslim_settings_model.dart';
+import '../services/prayer_time_service.dart';
+
+final muslimSettingsProvider = StateNotifierProvider<MuslimNotifier, MuslimSettings>((ref) {
+  return MuslimNotifier();
+});
+
+/// Provider for today's calculated prayer times
+final todayPrayersProvider = Provider<DailyPrayerTimes>((ref) {
+  final settings = ref.watch(muslimSettingsProvider);
+  return PrayerTimeService.calculateToday(settings);
+});
+
+/// Provider for next upcoming prayer
+final nextPrayerProvider = Provider<PrayerItem?>((ref) {
+  final settings = ref.watch(muslimSettingsProvider);
+  if (!settings.isEnabled) return null;
+  final todayPrayers = ref.watch(todayPrayersProvider);
+  return todayPrayers.getNextPrayer();
+});
+
+class MuslimNotifier extends StateNotifier<MuslimSettings> {
+  static const String _storageKey = 'fekra_muslim_settings';
+
+  MuslimNotifier() : super(const MuslimSettings()) {
+    _loadFromStorage();
+  }
+
+  Future<void> _loadFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr = prefs.getString(_storageKey);
+      if (jsonStr != null) {
+        final map = jsonDecode(jsonStr) as Map<String, dynamic>;
+        state = MuslimSettings.fromJson(map);
+      }
+    } catch (e) {
+      debugPrint('Error loading MuslimSettings from storage: $e');
+    }
+  }
+
+  Future<void> _saveToStorage(MuslimSettings newSettings) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(newSettings.toJson()));
+
+      // Try syncing to Supabase user metadata if logged in
+      try {
+        final user = Supabase.instance.client.auth.currentUser;
+        if (user != null) {
+          await Supabase.instance.client.auth.updateUser(
+            UserAttributes(
+              data: {
+                'muslim_settings': newSettings.toJson(),
+              },
+            ),
+          );
+        }
+      } catch (err) {
+        debugPrint('Notice: Supabase metadata sync skipped: $err');
+      }
+    } catch (e) {
+      debugPrint('Error saving MuslimSettings: $e');
+    }
+  }
+
+  /// Master Toggle for Muslim Mode
+  Future<void> toggleMuslimMode(bool enabled) async {
+    final updated = state.copyWith(isEnabled: enabled);
+    state = updated;
+    await _saveToStorage(updated);
+
+    try {
+      if (enabled) {
+        await PrayerTimeService.schedulePrayerNotifications(updated);
+      } else {
+        await PrayerTimeService.cancelPrayerNotifications();
+      }
+    } catch (e) {
+      debugPrint('Notice: Prayer notification schedule failed: $e');
+    }
+  }
+
+  /// Update any setting property
+  Future<void> updateSettings(MuslimSettings newSettings) async {
+    state = newSettings;
+    await _saveToStorage(newSettings);
+
+    if (newSettings.isEnabled && newSettings.enablePrayerNotifications) {
+      await PrayerTimeService.schedulePrayerNotifications(newSettings);
+    } else {
+      await PrayerTimeService.cancelPrayerNotifications();
+    }
+  }
+
+  /// Detect and apply GPS location
+  Future<bool> detectAndApplyLocation() async {
+    final detected = await PrayerTimeService.detectLocation(state);
+    if (detected != null) {
+      await updateSettings(detected);
+      return true;
+    }
+    return false;
+  }
+
+  /// Select preset city
+  Future<void> selectCity(CityPreset preset) async {
+    final updated = state.copyWith(
+      cityName: '${preset.name}، ${preset.country}',
+      latitude: preset.latitude,
+      longitude: preset.longitude,
+      calculationMethodKey: preset.defaultMethod,
+    );
+    await updateSettings(updated);
+  }
+}

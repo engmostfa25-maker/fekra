@@ -1,0 +1,1032 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+import '../../../database/app_database.dart';
+import '../../../providers/fekra_provider.dart';
+import '../models/parsed_command_models.dart';
+import 'local_context_builder.dart';
+import 'smart_reminder_service.dart';
+
+const _uuid = Uuid();
+
+class ExecutionReceipt {
+  final List<String> insertedEventIds;
+  final List<String> insertedTransactionIds;
+  final List<String> insertedDebtRecordIds;
+  final String? voiceLogId;
+
+  const ExecutionReceipt({
+    this.insertedEventIds = const [],
+    this.insertedTransactionIds = const [],
+    this.insertedDebtRecordIds = const [],
+    this.voiceLogId,
+  });
+}
+
+class VoiceTranscriptionUnavailable implements Exception {
+  const VoiceTranscriptionUnavailable();
+}
+
+class CommandExecutionRouter {
+  final SupabaseClient supabase;
+  final AppDatabase db;
+
+  CommandExecutionRouter({
+    required this.supabase,
+    required this.db,
+  });
+
+  /// Parse user input (audio or text) via Supabase Edge Function with offline fallback
+  /// Always builds a privacy-safe local snapshot from Drift + [appState] for `query_summary` answers.
+  Future<ParsedCommandResponse> parseInput({
+    Uint8List? audioBytes,
+    String? audioBase64,
+    String? text,
+    List<String> knownPeople = const [],
+    List<String> categories = const [],
+    Map<String, String>? prayerTimes,
+    FekraState? appState,
+  }) async {
+    final nowIso = DateTime.now().toIso8601String();
+    final scopeHint = (text != null && text.trim().isNotEmpty)
+        ? LocalContextBuilder.detectScope(text)
+        : 'general';
+
+    LocalAssistantSnapshot? snapshot;
+    try {
+      snapshot = await LocalContextBuilder.buildSnapshot(
+        db: db,
+        appState: appState,
+        prayerTimes: prayerTimes,
+      );
+    } catch (e) {
+      debugPrint('LocalContextBuilder snapshot warning: $e');
+    }
+
+    try {
+      // 1. Try calling the Supabase Edge Function 'parse-voice-command'
+      final Map<String, dynamic> body = {
+        'current_datetime': nowIso,
+        'timezone': 'Africa/Cairo',
+        'known_people': knownPeople,
+        'categories': categories,
+        if (prayerTimes != null) 'prayer_times': prayerTimes,
+        if (snapshot != null) 'local_context': snapshot.toCompactPayload(scopeHint),
+      };
+
+      if (text != null && text.trim().isNotEmpty) {
+        body['text'] = text.trim();
+      }
+
+      if (audioBytes != null) {
+        body['audio_base64'] = base64Encode(audioBytes);
+        body['audio_mime_type'] = 'audio/mp4';
+      } else if (audioBase64 != null) {
+        body['audio_base64'] = audioBase64;
+        body['audio_mime_type'] = 'audio/mp4';
+      }
+
+      final response = await supabase.functions.invoke(
+        'parse-voice-command',
+        body: body,
+      ).timeout(const Duration(seconds: 20));
+
+      if (response.status == 200 && response.data != null) {
+        dynamic data = response.data;
+        if (data is String) {
+          data = jsonDecode(data);
+        }
+        if (data is Map<String, dynamic>) {
+          var parsed = ParsedCommandResponse.fromJson(data);
+          if (parsed.isQuerySummary && !parsed.hasReply && snapshot != null) {
+            final resolvedScope = parsed.queryScope ?? scopeHint;
+            parsed = parsed.copyWith(
+              queryScope: resolvedScope,
+              replyMessage: LocalContextBuilder.buildGroundedReply(
+                scope: resolvedScope,
+                snapshot: snapshot,
+                rawQuery: parsed.transcribedText.isNotEmpty ? parsed.transcribedText : (text ?? ''),
+              ),
+            );
+          }
+          return parsed;
+        }
+      }
+    } catch (e) {
+      debugPrint('Supabase Edge Function failed or offline, using robust local fallback: $e');
+    }
+
+    // Audio-only input has no transcript for the local text parser to use.
+    // Do not silently parse a placeholder as if it were the user's command.
+    if (text == null || text.trim().isEmpty) {
+      throw const VoiceTranscriptionUnavailable();
+    }
+
+    // 2. Offline / Typo-Resilient Local Parser Fallback
+    return _offlineFallbackParse(
+      text,
+      nowIso,
+      prayerTimes,
+      snapshot,
+    );
+  }
+
+  /// Atomic Drift database execution of all extracted intents
+  Future<ExecutionReceipt> executeTransaction({
+    required ParsedCommandResponse response,
+    String? userId,
+  }) async {
+    final insertedEventIds = <String>[];
+    final insertedTransactionIds = <String>[];
+    final insertedDebtRecordIds = <String>[];
+    String? logId;
+
+    await db.transaction(() async {
+      // A. Insert Events & Schedule Reminders
+      for (final event in response.events) {
+        await db.into(db.eventsTable).insert(event.toCompanion(userId: userId));
+        insertedEventIds.add(event.id);
+
+        // Schedule 30-min and exact-time notifications
+        SmartReminderService.scheduleEventNotifications(event);
+      }
+
+      // B. Insert Transactions
+      for (final tx in response.transactions) {
+        await db.into(db.transactionsTable).insert(tx.toCompanion(userId: userId));
+        insertedTransactionIds.add(tx.id);
+      }
+
+      // C. Insert Debts with Fuzzy Person Matching & Net Balance Update
+      for (final debt in response.debts) {
+        var person = await db.findPersonByNameFuzzy(debt.personName);
+
+        if (person == null) {
+          final newPersonId = _uuid.v4();
+          await db.into(db.peopleTable).insert(
+                PeopleTableCompanion.insert(
+                  id: newPersonId,
+                  userId: Value(userId),
+                  fullName: debt.personName,
+                  phone: const Value(null),
+                  netBalance: const Value(0.0),
+                ),
+              );
+          person = await (db.select(db.peopleTable)..where((t) => t.id.equals(newPersonId))).getSingle();
+        }
+
+        // Calculate Balance Delta:
+        // lent_to_them: they owe user (+)
+        // borrowed_from_them: user owes them (-)
+        // repayment_received: they paid back (-)
+        // repayment_paid: user paid them back (+)
+        double balanceDelta = 0.0;
+        switch (debt.direction) {
+          case 'lent_to_them':
+            balanceDelta = debt.amount;
+            break;
+          case 'borrowed_from_them':
+            balanceDelta = -debt.amount;
+            break;
+          case 'repayment_received':
+            balanceDelta = -debt.amount;
+            break;
+          case 'repayment_paid':
+            balanceDelta = debt.amount;
+            break;
+          default:
+            balanceDelta = debt.amount;
+        }
+
+        final activePerson = person;
+
+        final debtRecordId = debt.id;
+        await db.into(db.debtRecordsTable).insert(
+              DebtRecordsTableCompanion.insert(
+                id: debtRecordId,
+                userId: Value(userId),
+                personId: activePerson.id,
+                direction: debt.direction,
+                amount: debt.amount,
+                dueDate: Value(debt.dueDate),
+                note: Value(debt.note),
+                createdAt: Value(DateTime.now()),
+              ),
+            );
+        insertedDebtRecordIds.add(debtRecordId);
+
+        // Update Person Net Balance
+        final newBalance = activePerson.netBalance + balanceDelta;
+        await (db.update(db.peopleTable)..where((t) => t.id.equals(activePerson.id))).write(
+          PeopleTableCompanion(netBalance: Value(newBalance)),
+        );
+      }
+
+      // D. Record in Voice Logs
+      logId = _uuid.v4();
+      await db.into(db.voiceLogsTable).insert(
+            VoiceLogsTableCompanion.insert(
+              id: logId!,
+              userId: Value(userId),
+              rawInput: response.transcribedText,
+              parsedJson: Value(jsonEncode(response.toJson())),
+              status: const Value('committed'),
+              createdAt: Value(DateTime.now()),
+            ),
+          );
+    });
+
+    return ExecutionReceipt(
+      insertedEventIds: insertedEventIds,
+      insertedTransactionIds: insertedTransactionIds,
+      insertedDebtRecordIds: insertedDebtRecordIds,
+      voiceLogId: logId,
+    );
+  }
+
+  /// Instant Undo Operation (Rollback of an execution)
+  Future<void> undoExecution(ExecutionReceipt receipt) async {
+    await db.transaction(() async {
+      // 1. Delete events
+      if (receipt.insertedEventIds.isNotEmpty) {
+        await (db.delete(db.eventsTable)..where((t) => t.id.isIn(receipt.insertedEventIds))).go();
+      }
+
+      // 2. Delete transactions
+      if (receipt.insertedTransactionIds.isNotEmpty) {
+        await (db.delete(db.transactionsTable)..where((t) => t.id.isIn(receipt.insertedTransactionIds))).go();
+      }
+
+      // 3. Rollback debts & balances
+      for (final debtId in receipt.insertedDebtRecordIds) {
+        final record = await (db.select(db.debtRecordsTable)..where((t) => t.id.equals(debtId))).getSingleOrNull();
+        if (record != null) {
+          final person = await (db.select(db.peopleTable)..where((t) => t.id.equals(record.personId))).getSingleOrNull();
+          if (person != null) {
+            double reverseDelta = 0.0;
+            switch (record.direction) {
+              case 'lent_to_them':
+                reverseDelta = -record.amount;
+                break;
+              case 'borrowed_from_them':
+                reverseDelta = record.amount;
+                break;
+              case 'repayment_received':
+                reverseDelta = record.amount;
+                break;
+              case 'repayment_paid':
+                reverseDelta = -record.amount;
+                break;
+            }
+            await (db.update(db.peopleTable)..where((t) => t.id.equals(person.id))).write(
+              PeopleTableCompanion(netBalance: Value(person.netBalance + reverseDelta)),
+            );
+          }
+          await (db.delete(db.debtRecordsTable)..where((t) => t.id.equals(debtId))).go();
+        }
+      }
+
+      // 4. Update log status to undone
+      if (receipt.voiceLogId != null) {
+        await (db.update(db.voiceLogsTable)..where((t) => t.id.equals(receipt.voiceLogId!))).write(
+          const VoiceLogsTableCompanion(status: Value('undone')),
+        );
+      }
+    });
+  }
+
+  /// Direct offline multi-intent parser (useful as fallback and for unit testing)
+  ParsedCommandResponse parseOffline(
+    String text, {
+    Map<String, String>? prayerTimes,
+    LocalAssistantSnapshot? snapshot,
+  }) {
+    return _offlineFallbackParse(
+      text,
+      DateTime.now().toIso8601String(),
+      prayerTimes,
+      snapshot,
+    );
+  }
+
+  /// Offline parser that automatically reads current local Drift + [appState] snapshot
+  Future<ParsedCommandResponse> parseOfflineWithDb(
+    String text, {
+    FekraState? appState,
+    Map<String, String>? prayerTimes,
+  }) async {
+    final snapshot = await LocalContextBuilder.buildSnapshot(
+      db: db,
+      appState: appState,
+      prayerTimes: prayerTimes,
+    );
+    return _offlineFallbackParse(
+      text,
+      DateTime.now().toIso8601String(),
+      prayerTimes,
+      snapshot,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Robust Egyptian Multi-Intent Offline NLU Parser
+  // ---------------------------------------------------------------------------
+  ParsedCommandResponse _offlineFallbackParse(
+    String text,
+    String nowIso, [
+    Map<String, String>? prayerTimes,
+    LocalAssistantSnapshot? snapshot,
+  ]) {
+    final effectiveSnapshot = snapshot;
+    final normalizedRaw = _normalizeDigits(text.trim());
+    final strippedBody = _stripWakeWord(normalizedRaw);
+    final normalizedFull = strippedBody.isEmpty ? normalizedRaw : strippedBody;
+    final events = <ParsedEventItem>[];
+    final txs = <ParsedTransactionItem>[];
+    final debts = <ParsedDebtItem>[];
+
+    final now = DateTime.now();
+
+    // 0. Conversational Wake / Query Intent ("هي فكرة هو أنا النهاردة عندي إيه؟", "صرفت كام النهاردة؟", "مين ليه فلوس عندي؟")
+    if (strippedBody.isEmpty || _isConversationalQuery(strippedBody, normalizedRaw)) {
+      final scope = strippedBody.isEmpty ? 'general' : LocalContextBuilder.detectScope(strippedBody);
+      final reply = effectiveSnapshot != null
+          ? LocalContextBuilder.buildGroundedReply(
+              scope: scope,
+              snapshot: effectiveSnapshot,
+              rawQuery: strippedBody,
+            )
+          : LocalContextBuilder.buildGroundedReply(
+              scope: scope,
+              snapshot: LocalAssistantSnapshot(generatedAt: now, prayerTimes: prayerTimes),
+              rawQuery: strippedBody,
+            );
+
+      return ParsedCommandResponse(
+        transcribedText: text.trim(),
+        intentType: 'query_summary',
+        queryScope: scope,
+        replyMessage: reply,
+      );
+    }
+
+    // 1. Skill Learning Intent Detection ("عايز أتعلم", "عاوز خطة", "علمني")
+    ParsedSkillPlanRequest? skillPlan;
+    if (normalizedFull.contains('عايز أتعلم') ||
+        normalizedFull.contains('عاوز اتعلم') ||
+        normalizedFull.contains('عاوز أتعلم') ||
+        normalizedFull.contains('عايز اتعلم') ||
+        normalizedFull.contains('خطة أتعلم') ||
+        normalizedFull.contains('خطة اتعلم') ||
+        normalizedFull.contains('اعمل لي خطة') ||
+        normalizedFull.contains('اعملي خطة') ||
+        normalizedFull.contains('علمني') ||
+        normalizedFull.contains('3ayez at3lem') ||
+        RegExp(r'\blearn\b', caseSensitive: false).hasMatch(normalizedFull)) {
+      String skill = 'مهارة تقنية';
+      final match = RegExp(
+        r'(?:عايز أتعلم|عاوز اتعلم|عاوز أتعلم|عايز اتعلم|خطة أتعلم|خطة اتعلم|اعمل لي خطة أتعلم فيها|اعملي خطة|علمني|learn)\s+([^\d\n،.]+)',
+        caseSensitive: false,
+      ).firstMatch(normalizedFull);
+      if (match != null) {
+        skill = match.group(1)?.replaceAll(RegExp(r'(?:ساعة|نص ساعة|ساعتين|كل يوم|يوميا).*'), '').trim() ?? skill;
+        if (skill.isEmpty) skill = 'مهارة تقنية';
+      }
+
+      int dailyMin = 60;
+      if (normalizedFull.contains('نص ساعة') || normalizedFull.contains('30 دقيقة') || normalizedFull.contains('30 د')) {
+        dailyMin = 30;
+      } else if (normalizedFull.contains('ساعتين') || normalizedFull.contains('120 دقيقة')) {
+        dailyMin = 120;
+      } else if (normalizedFull.contains('ساعة')) {
+        dailyMin = 60;
+      }
+
+      String? anchor;
+      if (normalizedFull.contains('بعد العشاء')) {
+        anchor = 'after_isha';
+      } else if (normalizedFull.contains('بعد الفجر') || normalizedFull.contains('الصبح')) {
+        anchor = 'morning';
+      } else if (normalizedFull.contains('بليل') || normalizedFull.contains('المساء')) {
+        anchor = 'evening';
+      }
+
+      skillPlan = ParsedSkillPlanRequest(
+        skillTitle: skill,
+        dailyMinutes: dailyMin,
+        currentLevel: 'beginner',
+        preferredAnchor: anchor ?? 'evening',
+      );
+    }
+
+    // 2. Split into independent semantic clauses so each intent is analyzed cleanly
+    final clauses = _splitIntoClauses(normalizedFull);
+
+    for (final clause in clauses) {
+      if (clause.isEmpty) continue;
+      _parseSingleClause(
+        clause: clause,
+        now: now,
+        prayerTimes: prayerTimes,
+        events: events,
+        txs: txs,
+        debts: debts,
+      );
+    }
+
+    return ParsedCommandResponse(
+      transcribedText: text.trim(),
+      intentType: skillPlan != null ? 'skill_plan_request' : 'general_command',
+      skillPlanRequest: skillPlan,
+      events: events,
+      transactions: txs,
+      debts: debts,
+    );
+  }
+
+  String _stripWakeWord(String normalized) {
+    return normalized
+        .replaceFirst(
+          RegExp(
+            r'^(?:هي\s+فكرة|هاي\s+فكرة|يا\s+فكرة|اهلا\s+يا\s+فكرة|أهلا\s+يا\s+فكرة|هلو\s+فكرة|فكرة|hey\s+fekra|hi\s+fekra|fekra)\b[\s،,:!؟-]*',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .trim();
+  }
+
+  bool _isConversationalQuery(String body, String rawNormalized) {
+    if (body.isEmpty) return true;
+
+    // Never hijack skill creation requests ("عايز أتعلم...", "اعمل لي خطة")
+    final isSkillCreation = body.contains('عايز أتعلم') ||
+        body.contains('عاوز اتعلم') ||
+        body.contains('عاوز أتعلم') ||
+        body.contains('عايز اتعلم') ||
+        body.contains('اعمل لي خطة') ||
+        body.contains('اعملي خطة') ||
+        body.contains('علمني');
+    if (isSkillCreation) return false;
+
+    // Never hijack commands with numeric money/time creation amounts (unless pure question like "صرفت كام النهاردة؟")
+    final hasNumber = RegExp(r'\d').hasMatch(body);
+    final hasQuestionWord = body.contains('؟') ||
+        body.contains('?') ||
+        RegExp(r'(?:^|\s)(?:كام|مين|إيه|ايه|فين|إمتى|امتى|قد إيه|قد ايه|كم|هل|قولي|قلي|عرفني|وريني|طمني|ملخص|أخبار|اخبار)(?:\s|$)').hasMatch(body);
+
+    if (hasNumber && !hasQuestionWord) {
+      return false;
+    }
+
+    if (hasQuestionWord) {
+      return true;
+    }
+
+    // Topic-only inquiry phrases without amounts/clock times (e.g. "جدولي النهاردة", "مصاريف الشهر", "ديوني")
+    const summaryPhrases = [
+      'جدولي',
+      'مواعيدي',
+      'مصاريفي',
+      'ديوني',
+      'حسابات الناس',
+      'ميزانيتي',
+      'رصيدي',
+      'مهاراتي',
+      'ملخص اليوم',
+      'تقرير اليوم',
+    ];
+    for (final p in summaryPhrases) {
+      if (body.contains(p) && !hasNumber) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  String _normalizeDigits(String input) {
+    const arabicDigits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    var out = input;
+    for (var i = 0; i < arabicDigits.length; i++) {
+      out = out.replaceAll(arabicDigits[i], '$i');
+    }
+    return out.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  List<String> _splitIntoClauses(String text) {
+    var s = text;
+    // Normalize punctuation into explicit delimiter
+    s = s.replaceAll(RegExp(r'[،,;؛\n+]+'), ' | ');
+    // Common STT misrecognition: "هو <number>" instead of "و <number>"
+    s = s.replaceAllMapped(
+      RegExp(r'(?:^|\s)هو\s+(?=\d+|عندي|في|صرفت|دفعت|اشتريت|عليا|ليا|ميعاد|موعد)'),
+      (m) => ' | ',
+    );
+    // Split on conjunctions before new intent triggers or numbers
+    s = s.replaceAllMapped(
+      RegExp(
+        r'\s+(?:و\s*|w\s+)(?=(?:\d+|عندي|معايا|انا|أنا|في|بكرة|بكره|النهاردة|النهارده|بعد\s+بكر[ةه]|صرفت|دفعت|اشتريت|قبضت|جالي|خدت|اخدت|أخدت|عليا|ليا|سلفت|سددت|رجع|ميعاد|موعد|درس|حصة|حصه|محاضرة|محاضره|سكشن|كورس|دكتور|كشف|عيادة|عياده|شغل|مذاكرة|مذاكره|هذاكر|مشوار|مقابلة|مقابله|اجتماع|تمرين|عايز|عاوز|3ali|3leya|3alaya|3andi|sarft))',
+        caseSensitive: false,
+      ),
+      (m) => ' | ',
+    );
+    // Also split when "عندي" starts a new mid-sentence event clause
+    s = s.replaceAllMapped(
+      RegExp(r'(?<=[^\s|])\s+(?=عندي\s+(?:ميعاد|موعد|درس|حصة|حصه|محاضرة|كشف|دكتور|شغل|اجتماع|مشوار|امتحان))'),
+      (m) => ' | ',
+    );
+
+    return s.split('|').map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
+  }
+
+  DateTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
+    // 1. Determine day offset
+    var dayOffset = 0;
+    if (clause.contains('بعد بكرة') || clause.contains('بعد بكره') || clause.contains('ba3d bokra')) {
+      dayOffset = 2;
+    } else if (clause.contains('بكرة') || clause.contains('بكره') || clause.contains('غدا') || clause.contains('غداً') || clause.contains('bokra')) {
+      dayOffset = 1;
+    } else {
+      // Check explicit Arabic weekday names
+      final weekdays = <String, int>{
+        'الاتنين': DateTime.monday,
+        'الإثنين': DateTime.monday,
+        'الاثنين': DateTime.monday,
+        'التلات': DateTime.tuesday,
+        'الثلاثاء': DateTime.tuesday,
+        'الاربع': DateTime.wednesday,
+        'الأربع': DateTime.wednesday,
+        'الاربعاء': DateTime.wednesday,
+        'الأربعاء': DateTime.wednesday,
+        'الخميس': DateTime.thursday,
+        'الجمعة': DateTime.friday,
+        'الجمعه': DateTime.friday,
+        'السبت': DateTime.saturday,
+        'الحد': DateTime.sunday,
+        'الأحد': DateTime.sunday,
+        'الاحد': DateTime.sunday,
+      };
+      for (final entry in weekdays.entries) {
+        if (clause.contains(entry.key)) {
+          var diff = (entry.value - now.weekday) % 7;
+          if (diff <= 0) diff += 7;
+          dayOffset = diff;
+          break;
+        }
+      }
+    }
+
+    final baseDay = DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
+
+    // 2. Check Prayer Time Anchor (use defaults if Muslim Mode is off)
+    final effectivePrayers = prayerTimes ??
+        const <String, String>{
+          'fajr': '04:55',
+          'dhuhr': '11:50',
+          'asr': '14:40',
+          'maghrib': '17:02',
+          'isha': '18:22',
+        };
+
+    DateTime? parsePrayer(String key) {
+      final raw = effectivePrayers[key];
+      if (raw == null) return null;
+      final parts = raw.split(':');
+      final h = int.tryParse(parts[0]) ?? 12;
+      final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
+      return DateTime(baseDay.year, baseDay.month, baseDay.day, h, m);
+    }
+
+    final prayerKeywords = <String, String>{
+      'الفجر': 'fajr',
+      'فجر': 'fajr',
+      'الظهر': 'dhuhr',
+      'ضهر': 'dhuhr',
+      'العصر': 'asr',
+      'عصر': 'asr',
+      'المغرب': 'maghrib',
+      'مغرب': 'maghrib',
+      'العشاء': 'isha',
+      'العشا': 'isha',
+      'عشاء': 'isha',
+    };
+
+    for (final entry in prayerKeywords.entries) {
+      if (clause.contains('قبل ${entry.key}') || clause.contains('بعد ${entry.key}')) {
+        final pTime = parsePrayer(entry.value);
+        if (pTime != null) {
+          final isBefore = clause.contains('قبل ${entry.key}');
+          var deltaMinutes = entry.value == 'fajr' ? 30 : (entry.value == 'maghrib' ? 15 : 20);
+          if (clause.contains('بساعة') || clause.contains('بساعه')) {
+            deltaMinutes = 60;
+          } else if (clause.contains('بنص ساعة') || clause.contains('بنصف ساعة')) {
+            deltaMinutes = 30;
+          }
+          return isBefore
+              ? pTime.subtract(Duration(minutes: deltaMinutes))
+              : pTime.add(Duration(minutes: deltaMinutes));
+        }
+      }
+    }
+
+    // 3. Check Explicit Clock Time ("الساعة 8:00", "الساعه 5 ونص", "sa3a 5")
+    final clockMatch = RegExp(
+      r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*(\d{1,2})(?:[:.](\d{2}))?',
+      caseSensitive: false,
+    ).firstMatch(clause);
+
+    if (clockMatch != null) {
+      final rawH = int.tryParse(clockMatch.group(1) ?? '17') ?? 17;
+      var minute = int.tryParse(clockMatch.group(2) ?? '0') ?? 0;
+
+      if (clause.contains('ونص') || clause.contains('ونصف')) minute = 30;
+      if (clause.contains('وربع')) minute = 15;
+
+      final isMorning = clause.contains('الصبح') ||
+          clause.contains('صباحا') ||
+          clause.contains('صباحاً') ||
+          clause.contains('الفجر') ||
+          RegExp(r'\bam\b', caseSensitive: false).hasMatch(clause);
+      final isExplicitNight = clause.contains('مساء') ||
+          clause.contains('مساءً') ||
+          clause.contains('بليل') ||
+          RegExp(r'\bpm\b', caseSensitive: false).hasMatch(clause);
+
+      var hour = rawH;
+      if (rawH >= 1 && rawH <= 11) {
+        if (!isMorning || isExplicitNight) {
+          hour = rawH + 12; // Default 1..11 in appointments/classes to PM (e.g. 8:00 -> 20:00)
+        }
+      } else if (rawH == 12 && isMorning) {
+        hour = 0;
+      }
+
+      if (clause.contains('الا ربع') || clause.contains('إلا ربع')) {
+        return DateTime(baseDay.year, baseDay.month, baseDay.day, hour, 0).subtract(const Duration(minutes: 15));
+      }
+
+      return DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute);
+    }
+
+    // 4. Default time when no explicit clock is mentioned
+    if (dayOffset > 0) {
+      return DateTime(baseDay.year, baseDay.month, baseDay.day, 18, 0);
+    }
+    return now.add(const Duration(hours: 2));
+  }
+
+  void _parseSingleClause({
+    required String clause,
+    required DateTime now,
+    required Map<String, String>? prayerTimes,
+    required List<ParsedEventItem> events,
+    required List<ParsedTransactionItem> txs,
+    required List<ParsedDebtItem> debts,
+  }) {
+    // -------------------------------------------------------------------------
+    // A. Event Intent Detection (Classes, Doctor, Work, Study, Appointments)
+    // -------------------------------------------------------------------------
+    final isClass = clause.contains('درس') ||
+        clause.contains('حصة') ||
+        clause.contains('حصه') ||
+        clause.contains('محاضرة') ||
+        clause.contains('محاضره') ||
+        clause.contains('سكشن') ||
+        clause.contains('كورس') ||
+        clause.contains('dars') ||
+        clause.contains('7esa');
+
+    final isDoctor = clause.contains('دكتور') ||
+        clause.contains('عيادة') ||
+        clause.contains('عياده') ||
+        clause.contains('كشف') ||
+        clause.contains('اسنان') ||
+        clause.contains('أسنان') ||
+        clause.contains('doctor');
+
+    final isWork = clause.contains('شغل') || clause.contains('شفت') || clause.contains('دوام') || clause.contains('اجتماع') || clause.contains('work');
+    final isStudy = clause.contains('مذاكرة') || clause.contains('مذاكره') || clause.contains('هذاكر') || clause.contains('مراجعة') || clause.contains('مراجعه') || clause.contains('mozakra');
+    final isGeneralAppt = clause.contains('ميعاد') ||
+        clause.contains('موعد') ||
+        clause.contains('مشوار') ||
+        clause.contains('مقابلة') ||
+        clause.contains('مقابله') ||
+        clause.contains('تمرين') ||
+        clause.contains('سفر');
+
+    if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
+      final startTime = _resolveClauseDateTime(clause, now, prayerTimes);
+
+      if (isClass) {
+        var subject = 'مادة دراسية';
+        if (clause.contains('فيزيا') || clause.contains('physics')) subject = 'فيزياء';
+        if (clause.contains('كيميا') || clause.contains('chemistry')) subject = 'كيمياء';
+        if (clause.contains('رياضة') || clause.contains('رياضه') || clause.contains('رياضيات') || clause.contains('math')) subject = 'رياضيات';
+        if (clause.contains('عربي') || clause.contains('arabic')) subject = 'لغة عربية';
+        if (clause.contains('انجليزي') || clause.contains('english')) subject = 'لغة إنجليزية';
+        if (clause.contains('برمجة') || clause.contains('برمجه') || clause.contains('coding')) subject = 'برمجة';
+        if (clause.contains('احياء') || clause.contains('أحياء')) subject = 'أحياء';
+
+        events.add(ParsedEventItem(
+          title: clause.contains('محاضرة') || clause.contains('محاضره') ? 'محاضرة $subject' : 'حصة $subject',
+          category: 'class_lesson',
+          subjectName: subject,
+          startTime: startTime,
+          durationMinutes: 90,
+          reminderType: 'voice_call',
+        ));
+      } else if (isDoctor) {
+        String specialty = '';
+        if (clause.contains('اسنان') || clause.contains('أسنان')) specialty = 'أسنان';
+        else if (clause.contains('عيون')) specialty = 'عيون';
+        else if (clause.contains('باطنة') || clause.contains('باطنه')) specialty = 'باطنة';
+        else if (clause.contains('عظام')) specialty = 'عظام';
+        else if (clause.contains('جلدية') || clause.contains('جلديه')) specialty = 'جلدية';
+        else if (clause.contains('أطفال') || clause.contains('اطفال')) specialty = 'أطفال';
+
+        final title = specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد كشف طبي وعيادة';
+        events.add(ParsedEventItem(
+          title: title,
+          category: 'appointment',
+          instructorOrPlace: specialty.isNotEmpty ? 'دكتور $specialty' : 'العيادة',
+          startTime: startTime,
+          durationMinutes: 45,
+          reminderType: 'voice_call',
+        ));
+      } else if (isWork) {
+        events.add(ParsedEventItem(
+          title: clause.contains('اجتماع') ? 'اجتماع عمل' : 'موعد عمل وشفت',
+          category: 'appointment',
+          startTime: startTime,
+          durationMinutes: 120,
+          reminderType: 'voice_call',
+        ));
+      } else if (isStudy) {
+        final isCall = clause.contains('رن') || clause.contains('كلمني') || clause.contains('مكالمة');
+        events.add(ParsedEventItem(
+          title: 'جلسة مذاكرة وتركيز',
+          category: 'study_session',
+          startTime: startTime,
+          durationMinutes: 60,
+          reminderType: isCall ? 'voice_call' : 'notification',
+        ));
+      } else {
+        events.add(ParsedEventItem(
+          title: clause.contains('تمرين') ? 'موعد تمرين ورياضة' : (clause.contains('مقابلة') || clause.contains('مقابله') ? 'مقابلة هامة' : 'مشوار وميعاد شخصي'),
+          category: 'appointment',
+          startTime: startTime,
+          durationMinutes: 60,
+          reminderType: 'voice_call',
+        ));
+      }
+
+      // Only continue to check money inside this same clause if it explicitly mentions currency ("جنيه" / "egp")
+      if (!RegExp(r'(?:جنيه|جنية|geneh|egp|ج\.م)', caseSensitive: false).hasMatch(clause)) {
+        return;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // B. Financial & Debt Patterns inside this isolated clause
+    // -------------------------------------------------------------------------
+    final amount = _extractClauseAmount(clause);
+    if (amount <= 0) return;
+
+    // 1. Repayments: "أحمد رجعلي 300 جنيه" or "سددت لمحمد 200"
+    if (clause.contains('رجعلي') || clause.contains('رجع لي') || clause.contains('سددلي') || clause.contains('سدد لي') || clause.contains('ردلي')) {
+      final name = _extractPersonBeforeOrAfter(clause, ['رجعلي', 'رجع لي', 'سددلي', 'سدد لي', 'ردلي']);
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'repayment_received',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
+    if (clause.contains('سددت') || clause.contains('رديت')) {
+      final name = _extractPersonName(clause, ['سددت لـ', 'سددت ل', 'رديت لـ', 'رديت ل', 'لـ', 'ل']);
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'repayment_paid',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
+    // 2. Borrowed from them: "عليا 500 لمحمد", "محمد ليه 500", "استلفت 500 من كريم", "سلفني"
+    final nameBeforeLeehMatch = RegExp(r'([A-Za-z0-9\u0621-\u064A]+)\s+(?:ليه|leeh)\s+(\d+(?:\.\d+)?)').firstMatch(clause);
+    final debtOweNameFirstMatch = RegExp(r'(?:عليا|3leya|3alaya)\s+(?:لـ|ل|le)\s*([A-Za-z0-9\u0621-\u064A]+)\s+(\d+(?:\.\d+)?)').firstMatch(clause);
+
+    if (nameBeforeLeehMatch != null) {
+      var rawName = nameBeforeLeehMatch.group(1)!;
+      if (rawName.startsWith('و') && rawName.length > 2) rawName = rawName.substring(1);
+      final name = (rawName == 'عليا' || rawName == '3alaya' || rawName == '3leya') ? 'معارف' : rawName;
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'borrowed_from_them',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
+    if (debtOweNameFirstMatch != null) {
+      var rawName = debtOweNameFirstMatch.group(1)!;
+      if (rawName.startsWith('و') && rawName.length > 2) rawName = rawName.substring(1);
+      debts.add(ParsedDebtItem(
+        personName: rawName,
+        direction: 'borrowed_from_them',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
+    if (clause.contains('عليا') ||
+        clause.contains('استلفت') ||
+        clause.contains('سلفني') ||
+        clause.contains('3leya') ||
+        clause.contains('3alaya') ||
+        clause.contains('3ali leeh')) {
+      final name = _extractPersonName(clause, ['من', 'لمصطفى', 'لمحمد', 'لأحمد', 'لعلي', 'عليا لـ', 'عليا ل', '3ali leeh', '3leya le', 'لـ', 'ل', 'le']);
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'borrowed_from_them',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
+    // 3. Lent to them: "سلفت كريم 500", "ليا عنده 500"
+    if (clause.contains('ليا عند') || clause.contains('سلفته') || clause.contains('سلفت')) {
+      final name = _extractPersonName(clause, ['ليا عند', 'سلفته ل', 'سلفته', 'سلفت', 'عند']);
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'lent_to_them',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
+    // 4. Income vs Expense Transactions
+    // e.g. "500 جنيه من كريم", "قبضت 2000", "جالي 500 من أحمد" -> Income
+    final hasFromPerson = RegExp(r'(?:^|\s)من\s+([A-Za-z\u0621-\u064A]{2,25})').firstMatch(clause);
+    final isExplicitExpense = clause.contains('صرفت') ||
+        clause.contains('دفعت') ||
+        clause.contains('اشتريت') ||
+        clause.contains('جمعية') ||
+        clause.contains('جمعيه') ||
+        clause.contains('إيجار') ||
+        clause.contains('ايجار') ||
+        clause.contains('قسط') ||
+        clause.contains('فاتورة') ||
+        clause.contains('فاتوره') ||
+        clause.contains('sarft');
+
+    final isExplicitIncome = clause.contains('قبضت') ||
+        clause.contains('جالي') ||
+        clause.contains('جايلي') ||
+        clause.contains('كسبت') ||
+        clause.contains('اتحولي') ||
+        clause.contains('بعتلي') ||
+        clause.contains('خدت') ||
+        clause.contains('أخدت') ||
+        clause.contains('اخدت') ||
+        clause.contains('reba7t') ||
+        (hasFromPerson != null && !isExplicitExpense);
+
+    if (isExplicitIncome) {
+      final fromName = hasFromPerson?.group(1)?.trim();
+      final note = fromName != null && fromName.isNotEmpty ? 'من $fromName' : _cleanClauseNote(clause);
+      txs.add(ParsedTransactionItem(
+        type: 'income',
+        amount: amount,
+        category: fromName != null ? 'تحصيل وإيرادات' : 'إيراد',
+        note: note,
+      ));
+      return;
+    }
+
+    // Default to Expense Transaction with clean category & short note
+    final category = _detectTransactionCategory(clause);
+    txs.add(ParsedTransactionItem(
+      type: 'expense',
+      amount: amount,
+      category: category,
+      note: _cleanClauseNote(clause),
+    ));
+  }
+
+  double _extractClauseAmount(String clause) {
+    final currMatch = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?)\s*(?:جنيه|جنية|geneh|egp|ج\.م|pound)', caseSensitive: false).firstMatch(clause);
+    if (currMatch != null) {
+      return double.tryParse(currMatch.group(1) ?? '0') ?? 0.0;
+    }
+    // Remove explicit clock numbers before falling back to bare digits
+    final withoutClock = clause.replaceAll(
+      RegExp(r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*\d{1,2}(?:[:.]\d{2})?', caseSensitive: false),
+      '',
+    );
+    final bareMatch = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)').firstMatch(withoutClock);
+    if (bareMatch != null) {
+      return double.tryParse(bareMatch.group(1) ?? '0') ?? 0.0;
+    }
+    return 0.0;
+  }
+
+  String _detectTransactionCategory(String clause) {
+    if (clause.contains('جمعية') || clause.contains('جمعيه') || clause.contains('قسط') || clause.contains('إيجار') || clause.contains('ايجار')) {
+      return 'التزامات وجمعية';
+    }
+    if (clause.contains('مواصلات') || clause.contains('اوبر') || clause.contains('أوبر') || clause.contains('تاكسي') || clause.contains('بنزين') || clause.contains('مترو')) {
+      return 'مواصلات';
+    }
+    if (clause.contains('اكل') || clause.contains('أكل') || clause.contains('غدا') || clause.contains('فطار') || clause.contains('عشا') || clause.contains('مطعم') || clause.contains('قهوة')) {
+      return 'طعام وشراب';
+    }
+    if (clause.contains('دكتور') || clause.contains('صيدلية') || clause.contains('صيدليه') || clause.contains('دوا') || clause.contains('علاج') || clause.contains('كشف')) {
+      return 'صحة وعلاج';
+    }
+    if (clause.contains('درس') || clause.contains('ملزمة') || clause.contains('ملزمه') || clause.contains('كتاب') || clause.contains('كورس') || clause.contains('مكتبة')) {
+      return 'دراسة وتعليم';
+    }
+    if (clause.contains('فاتورة') || clause.contains('فاتوره') || clause.contains('شحن') || clause.contains('نت') || clause.contains('باقة') || clause.contains('كهرباء')) {
+      return 'فواتير واتصالات';
+    }
+    return 'مصروفات عامة';
+  }
+
+  String _cleanClauseNote(String clause) {
+    if (clause.contains('جمعية') || clause.contains('جمعيه')) return 'دفع جمعية';
+    var clean = clause
+        .replaceAll(RegExp(r'\b\d+(?:\.\d+)?\s*(?:جنيه|جنية|geneh|egp|ج\.م)?\b', caseSensitive: false), '')
+        .replaceAll(RegExp(r'^(?:هو|و|صرفت|دفعت|اشتريت|على|في)\s+'), '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (clean.isEmpty) return clause;
+    return clean;
+  }
+
+  String _extractPersonBeforeOrAfter(String text, List<String> verbs) {
+    for (final v in verbs) {
+      if (text.contains(v)) {
+        final parts = text.split(v);
+        final beforeWords = parts[0].trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty && !RegExp(r'^\d').hasMatch(w)).toList();
+        if (beforeWords.isNotEmpty) {
+          return beforeWords.last;
+        }
+      }
+    }
+    return _extractPersonName(text, ['من', 'لـ', 'ل', ...verbs]);
+  }
+
+  String _extractPersonName(String text, List<String> triggers) {
+    // 1. Check explicit "من كريم"
+    final fromMatch = RegExp(r'(?:^|\s)من\s+([A-Za-z\u0621-\u064A]{2,25})').firstMatch(text);
+    if (fromMatch != null) {
+      final candidate = fromMatch.group(1)!.trim();
+      if (candidate.isNotEmpty && candidate != 'فلان') return candidate;
+    }
+
+    // 2. Check explicit "لمحمد", "لأحمد", "لـ مصطفى", "le ahmed" at word boundary
+    final prepMatch = RegExp(r'(?:^|\s)(?:لـ|ل|le\s+)\s*([A-Za-z\u0621-\u064A]{2,25})').firstMatch(text);
+    if (prepMatch != null) {
+      var candidate = prepMatch.group(1)!.trim();
+      const stopWords = {'فلان', 'الدروس', 'الشغل', 'البيت', 'جمعية', 'جمعيه', 'جنيه', 'جنية', 'geneh'};
+      if (!stopWords.contains(candidate)) {
+        if (candidate.startsWith('و') && candidate.length > 2) candidate = candidate.substring(1);
+        if (candidate.startsWith('ل') && candidate.length > 2) candidate = candidate.substring(1);
+        if (candidate.isNotEmpty) return candidate;
+      }
+    }
+
+    // 3. Check triggers
+    for (final t in triggers) {
+      if (text.contains(t)) {
+        final parts = text.split(t);
+        if (parts.length > 1) {
+          final words = parts[1].trim().split(RegExp(r'\s+'));
+          if (words.isNotEmpty && words.first.isNotEmpty && !words.first.contains(RegExp(r'\d'))) {
+            var name = words.first;
+            if (name.startsWith('و') && name.length > 2) {
+              name = name.substring(1);
+            }
+            if (name.startsWith('ل') && name.length > 2) {
+              name = name.substring(1);
+            }
+            if (name.isNotEmpty && name != 'فلان') return name;
+          }
+        }
+      }
+    }
+    return 'معارف';
+  }
+}

@@ -1,0 +1,264 @@
+import 'package:adhan/adhan.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
+import '../models/muslim_settings_model.dart';
+
+class PrayerTimeService {
+  static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
+
+  static const String prayerChannelId = 'fekra_prayer_times_channel';
+  static const String prayerChannelName = 'مواقيت الصلاة والأذان (فكرة)';
+  static const String prayerChannelDesc = 'تنبيهات ومواقيت الصلوات الخمس في تطبيق فكرة';
+
+  /// Calculate prayer times for any given date offline
+  static DailyPrayerTimes calculateForDate(DateTime date, MuslimSettings settings) {
+    final coordinates = Coordinates(settings.latitude, settings.longitude);
+    final methodOption = CalculationMethodOption.getByKey(settings.calculationMethodKey);
+    final params = methodOption.method.getParameters();
+
+    if (settings.madhab == 'hanafi') {
+      params.madhab = Madhab.hanafi;
+    } else {
+      params.madhab = Madhab.shafi;
+    }
+
+    final dateComponents = DateComponents.from(date);
+    final prayerTimes = PrayerTimes(coordinates, dateComponents, params);
+
+    return DailyPrayerTimes(
+      date: date,
+      fajr: prayerTimes.fajr.toLocal(),
+      sunrise: prayerTimes.sunrise.toLocal(),
+      dhuhr: prayerTimes.dhuhr.toLocal(),
+      asr: prayerTimes.asr.toLocal(),
+      maghrib: prayerTimes.maghrib.toLocal(),
+      isha: prayerTimes.isha.toLocal(),
+    );
+  }
+
+  /// Calculate today's prayer times offline
+  static DailyPrayerTimes calculateToday(MuslimSettings settings) {
+    return calculateForDate(DateTime.now(), settings);
+  }
+
+  /// Request GPS Location and detect closest city or coordinates
+  static Future<MuslimSettings?> detectLocation(MuslimSettings currentSettings) async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        debugPrint('Location services are disabled.');
+        return null;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+        if (permission == LocationPermission.denied) {
+          debugPrint('Location permission denied.');
+          return null;
+        }
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        debugPrint('Location permission permanently denied.');
+        return null;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+
+      // Find closest city preset to give a human readable name
+      CityPreset closestCity = CityPreset.presets.first;
+      double minDistance = double.infinity;
+
+      for (final preset in CityPreset.presets) {
+        final dist = Geolocator.distanceBetween(
+          position.latitude,
+          position.longitude,
+          preset.latitude,
+          preset.longitude,
+        );
+        if (dist < minDistance) {
+          minDistance = dist;
+          closestCity = preset;
+        }
+      }
+
+      String detectedName = closestCity.name;
+      // If within 30km, use the preset name; otherwise display coordinates
+      if (minDistance > 45000) {
+        detectedName = 'موقعي الحالي (${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)})';
+      }
+
+      return currentSettings.copyWith(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        cityName: detectedName,
+        calculationMethodKey: closestCity.defaultMethod,
+      );
+    } catch (e) {
+      debugPrint('Error detecting location: $e');
+      return null;
+    }
+  }
+
+  /// Check if an event overlaps with a prayer time window (default 15 minutes buffer)
+  static PrayerConflictResult? checkPrayerConflict({
+    required DateTime startTime,
+    required DateTime endTime,
+    required MuslimSettings settings,
+    int bufferMinutes = 15,
+  }) {
+    if (!settings.isEnabled || !settings.enableConflictProtection) return null;
+
+    final prayers = calculateForDate(startTime, settings);
+
+    for (final p in prayers.mandatoryPrayers) {
+      final prayerWindowStart = p.time.subtract(Duration(minutes: bufferMinutes));
+      final prayerWindowEnd = p.time.add(Duration(minutes: bufferMinutes));
+
+      // Overlap condition: event start is before window end, and event end is after window start
+      final isOverlapping = startTime.isBefore(prayerWindowEnd) && endTime.isAfter(prayerWindowStart);
+
+      if (isOverlapping) {
+        return PrayerConflictResult(
+          prayerName: p.arabicName,
+          prayerTime: p.time,
+          message: 'تنبيه: الموعد يتعارض مع وقت ${p.arabicName} (${p.formattedTime})',
+        );
+      }
+    }
+
+    return null;
+  }
+
+  static bool _isInitialized = false;
+
+  static Future<void> initialize() async {
+    if (_isInitialized) return;
+    try {
+      try {
+        tz.initializeTimeZones();
+        try {
+          tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
+        } catch (_) {
+          tz.setLocalLocation(tz.local);
+        }
+      } catch (tzErr) {
+        debugPrint('Timezone init notice: $tzErr');
+      }
+
+      const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinSettings = DarwinInitializationSettings(
+        requestAlertPermission: true,
+        requestBadgePermission: true,
+        requestSoundPermission: true,
+      );
+      const initSettings = InitializationSettings(
+        android: androidSettings,
+        iOS: darwinSettings,
+        macOS: darwinSettings,
+      );
+      await _notifications.initialize(settings: initSettings);
+      _isInitialized = true;
+    } catch (e) {
+      debugPrint('Prayer notification init warning: $e');
+    }
+  }
+
+  /// Schedule local notifications for today's prayers
+  static Future<void> schedulePrayerNotifications(MuslimSettings settings) async {
+    if (!settings.isEnabled || !settings.enablePrayerNotifications) {
+      await cancelPrayerNotifications();
+      return;
+    }
+
+    try {
+      await initialize();
+      final now = DateTime.now();
+      final todayPrayers = calculateToday(settings);
+      final tomorrowPrayers = calculateForDate(now.add(const Duration(days: 1)), settings);
+
+      final combinedList = [...todayPrayers.mandatoryPrayers, ...tomorrowPrayers.mandatoryPrayers];
+
+      int baseId = 50000;
+      for (final p in combinedList) {
+        baseId++;
+        final scheduledTime = p.time.subtract(Duration(minutes: settings.reminderMinutesBefore));
+
+        if (scheduledTime.isAfter(now)) {
+          tz.Location loc;
+          try {
+            loc = tz.local;
+          } catch (_) {
+            tz.initializeTimeZones();
+            loc = tz.local;
+          }
+          final tzTime = tz.TZDateTime.from(scheduledTime, loc);
+          final title = settings.reminderMinutesBefore > 0
+              ? '⏰ اقتراب موعد ${p.arabicName}'
+              : '🕌 حان الآن موعد ${p.arabicName}';
+          final body = settings.reminderMinutesBefore > 0
+              ? 'متبقي ${settings.reminderMinutesBefore} دقائق على وقت ${p.arabicName} بتوقيت ${settings.cityName}'
+              : 'الله أكبر الله أكبر.. حان الآن وقت ${p.arabicName} بتوقيت ${settings.cityName}';
+
+          await _notifications.zonedSchedule(
+            id: baseId,
+            title: title,
+            body: body,
+            scheduledDate: tzTime,
+            notificationDetails: const NotificationDetails(
+              android: AndroidNotificationDetails(
+                prayerChannelId,
+                prayerChannelName,
+                channelDescription: prayerChannelDesc,
+                importance: Importance.max,
+                priority: Priority.high,
+                enableVibration: true,
+              ),
+              iOS: DarwinNotificationDetails(
+                sound: 'default',
+              ),
+            ),
+            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            payload: 'prayer_time:${p.key}',
+          );
+        }
+      }
+      debugPrint('Scheduled prayer notifications successfully for ${settings.cityName}');
+    } catch (e) {
+      debugPrint('Failed to schedule prayer notifications: $e');
+    }
+  }
+
+  /// Cancel all scheduled prayer notifications
+  static Future<void> cancelPrayerNotifications() async {
+    try {
+      await initialize();
+      for (int i = 50000; i <= 50025; i++) {
+        await _notifications.cancel(id: i);
+      }
+    } catch (e) {
+      debugPrint('Error canceling prayer notifications: $e');
+    }
+  }
+}
+
+class PrayerConflictResult {
+  final String prayerName;
+  final DateTime prayerTime;
+  final String message;
+
+  const PrayerConflictResult({
+    required this.prayerName,
+    required this.prayerTime,
+    required this.message,
+  });
+}

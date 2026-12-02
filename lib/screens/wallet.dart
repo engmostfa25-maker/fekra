@@ -1,0 +1,428 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/fekra_models.dart';
+import '../providers/fekra_provider.dart';
+import '../widgets/fekra_shell.dart';
+
+class WalletScreen extends ConsumerWidget {
+  const WalletScreen({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(fekraProvider);
+    final notifier = ref.read(fekraProvider.notifier);
+    final cur = state.profile.currency;
+
+    String fmt(double v) => state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur';
+    final spendLimit = state.settings.monthlyBudgetLimit > 0 ? state.settings.monthlyBudgetLimit : 15000.0;
+    final limitProgress = (state.totalExpenses / spendLimit).clamp(0.05, 1.0);
+
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      extendBody: true,
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: ListView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+              children: [
+                const FekraTopHeader(),
+                const SizedBox(height: 16),
+
+                // Total Balance Card (Right Reference Screen)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('إجمالي الرصيد', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13)),
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            fmt(state.availableBalance),
+                            style: TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.5,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: notifier.toggleHideBalances,
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                state.hideBalances ? CupertinoIcons.eye_slash : CupertinoIcons.eye,
+                                size: 16,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text('الالتزامات القادمة',
+                                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    fmt(state.totalCommitments),
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text('الفائض الحقيقي',
+                                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    fmt(state.realSurplus),
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Card Limits / Spending Limits with Striped Progress Bar
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
+                        blurRadius: 14,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'حدود الصرف الشهرية',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      StripedProgressBar(progress: limitProgress),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'المصروف حتى الآن',
+                              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              '${fmt(state.totalExpenses)} / ${fmt(spendLimit)}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurface,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      GestureDetector(
+                        onTap: () => _showAddCommitmentDialog(context, ref),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'إضافة قسط أو جمعية جديدة',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13.5,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(CupertinoIcons.arrow_left, size: 17, color: theme.colorScheme.onSurface),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Transactions Section (matching "Transactions / Today / Yesterday" in reference)
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'المعاملات',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Text('الحديثة', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                          const SizedBox(width: 8),
+                          Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (state.transactions.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                          child: Center(
+                            child: Column(
+                              children: [
+                                Icon(
+                                  CupertinoIcons.creditcard,
+                                  size: 36,
+                                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'لا توجد معاملات بعد',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.onSurface,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'أضف دخلك أو مصروفاتك لتبدأ في تتبع الفائض الحقيقي',
+                                  style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      else
+                        ...state.transactions.map((tx) {
+                        final isIncome = tx.type == TransactionType.income;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: isIncome
+                                      ? const Color(0xFFE8F8EE)
+                                      : theme.colorScheme.surfaceContainerHighest,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  isIncome ? CupertinoIcons.arrow_down_left : CupertinoIcons.creditcard_fill,
+                                  size: 18,
+                                  color: isIncome ? const Color(0xFF34C759) : theme.colorScheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      tx.description,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: theme.colorScheme.onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      tx.category,
+                                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '${isIncome ? '+' : ''}${tx.amount.toStringAsFixed(0)} $cur',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: isIncome ? const Color(0xFF34C759) : theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${tx.date.day}/${tx.date.month}',
+                                    style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: const FekraBottomNav(currentIndex: 2),
+    );
+  }
+
+  void _showAddCommitmentDialog(BuildContext context, WidgetRef ref) {
+    final titleCtrl = TextEditingController();
+    final amountCtrl = TextEditingController();
+    final monthsCtrl = TextEditingController(text: '10');
+    CommitmentType type = CommitmentType.gameya;
+
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => CupertinoAlertDialog(
+          title: const Text('إضافة التزام / جمعية'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                CupertinoTextField(controller: titleCtrl, placeholder: 'الاسم'),
+                const SizedBox(height: 8),
+                CupertinoTextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  placeholder: 'القسط الشهري',
+                ),
+                const SizedBox(height: 8),
+                CupertinoTextField(
+                  controller: monthsCtrl,
+                  keyboardType: TextInputType.number,
+                  placeholder: 'عدد الشهور',
+                ),
+                const SizedBox(height: 8),
+                CupertinoSlidingSegmentedControl<CommitmentType>(
+                  groupValue: type,
+                  children: const {
+                    CommitmentType.gameya: Text('جمعية', style: TextStyle(fontSize: 12)),
+                    CommitmentType.installment: Text('قسط', style: TextStyle(fontSize: 12)),
+                    CommitmentType.fixedBill: Text('فاتورة', style: TextStyle(fontSize: 12)),
+                  },
+                  onValueChanged: (v) => setState(() => type = v ?? CommitmentType.gameya),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                final amt = double.tryParse(amountCtrl.text) ?? 0;
+                final months = int.tryParse(monthsCtrl.text) ?? 6;
+                if (titleCtrl.text.trim().isEmpty || amt <= 0) return;
+                ref.read(fekraProvider.notifier).addCommitment(
+                      title: titleCtrl.text.trim(),
+                      type: type,
+                      monthlyAmount: amt,
+                      totalMonths: months,
+                      dueDay: 1,
+                    );
+                Navigator.pop(ctx);
+              },
+              child: const Text('إضافة'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
