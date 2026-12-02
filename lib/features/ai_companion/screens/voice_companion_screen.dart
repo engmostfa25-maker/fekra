@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/aurora_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -549,14 +550,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 94,
-              height: 94,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: [Color(0xFF007AFF), Color(0xFF5856D6)]),
-              ),
-              child: const Icon(CupertinoIcons.waveform, color: Colors.white, size: 42),
+            AuroraAvatar(
+              state: _isListening ? AvatarState.listening : (_isSending ? AvatarState.thinking : AvatarState.idle),
+              size: 140,
             ),
             const SizedBox(height: 20),
             Text('أنا هنا أسمعك', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),

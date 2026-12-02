@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/aurora_avatar.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import '../services/voice_call_reminder_service.dart';
 
@@ -254,30 +255,10 @@ class _InCallScreenState extends State<InCallScreen> with SingleTickerProviderSt
                           color: const Color(0xFF10B981).withOpacity(0.12 * (1.0 - _pulseController.value)),
                         ),
                       ),
-                      // Central Glowing Circle
-                      Container(
-                        width: 110,
-                        height: 110,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF007AFF), Color(0xFF10B981)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF10B981).withOpacity(0.35),
-                              blurRadius: 30,
-                              spreadRadius: 4,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          CupertinoIcons.phone_fill,
-                          color: Colors.white,
-                          size: 48,
-                        ),
+                      // Aurora avatar
+                      AuroraAvatar(
+                        state: _isSpeaking ? AvatarState.speaking : AvatarState.happy,
+                        size: 170,
                       ),
                     ],
                   );
