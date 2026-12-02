@@ -20,6 +20,7 @@ import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
+import '../../../models/fekra_models.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
   const VoiceCompanionScreen({Key? key}) : super(key: key);
@@ -266,8 +267,20 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
 
     try {
       final state = ref.read(fekraProvider);
+      final now = DateTime.now();
+      final todaySpend = state.transactions
+          .where((t) => t.type == TransactionType.expense && t.date.year == now.year && t.date.month == now.month && t.date.day == now.day)
+          .fold<double>(0, (a, t) => a + t.amount);
       final appContext = <String, dynamic>{
         'date': DateTime.now().toIso8601String(),
+        'currency': state.profile.currency,
+        'available_balance': state.availableBalance.round(),
+        'spent_today': todaySpend.round(),
+        'monthly_budget_limit': state.settings.monthlyBudgetLimit.round(),
+        'recent_transactions': (state.transactions.toList()..sort((a, b) => b.date.compareTo(a.date)))
+            .take(5)
+            .map((t) => {'type': t.type.name, 'amount': t.amount, 'category': t.category, 'note': t.description})
+            .toList(),
         'goals': state.goals
             .map((goal) => {
                   'title': goal.title,
@@ -288,12 +301,20 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       } catch (e) {
         debugPrint('Companion context unavailable; continuing without app data: $e');
       }
-      final response = await _chatService.sendTurn(
-        recentMessages: _messages.skip(_messages.length > 12 ? _messages.length - 12 : 0).toList(),
-        memorySummary: _memorySummary,
-        appContext: appContext,
-        dialect: ref.read(fekraProvider).settings.voiceDialect,
-      );
+      Future<CompanionReply> attempt() => _chatService.sendTurn(
+            recentMessages: _messages.skip(_messages.length > 12 ? _messages.length - 12 : 0).toList(),
+            memorySummary: _memorySummary,
+            appContext: appContext,
+            dialect: ref.read(fekraProvider).settings.voiceDialect,
+          );
+      CompanionReply response;
+      try {
+        response = await attempt();
+      } catch (_) {
+        // One automatic retry before giving up.
+        await Future.delayed(const Duration(seconds: 2));
+        response = await attempt();
+      }
 
       final assistantMessage = CompanionMessage(
         role: 'assistant',
@@ -331,6 +352,24 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       });
       await _persistConversation();
       _scrollToBottom();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('تعذر الاتصال بالمساعد'),
+            duration: const Duration(seconds: 8),
+            action: SnackBarAction(
+              label: 'حاول تاني',
+              onPressed: () {
+                setState(() {
+                  _messages.removeLast(); // failure notice
+                  _messages.removeLast(); // the user message; resent below
+                });
+                _sendTurn(text);
+              },
+            ),
+          ),
+        );
+      }
     } finally {
       _isSending = false;
       if (mounted) setState(() {});
