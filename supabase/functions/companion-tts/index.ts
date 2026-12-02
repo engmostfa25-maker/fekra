@@ -8,9 +8,10 @@ const corsHeaders = {
 };
 
 const MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-const VOICE = Deno.env.get("TTS_VOICE") || "Kore";
-// Short constant style, as Google's prompting guide recommends.
-const STYLE = "casual, warm, friendly";
+const VOICE = Deno.env.get("TTS_VOICE") || "Zubenelgenubi";
+// One constant style for every reply. The user asked for a natural Cairo (Egyptian) delivery.
+const STYLE =
+  "Speak natural Egyptian Arabic in a casual Cairo dialect, warm and relaxed, like a friendly voice note between friends. Not Modern Standard Arabic, not formal.";
 const MAX_CHARS = 700;
 
 Deno.serve(async (req: Request) => {
@@ -56,6 +57,15 @@ Deno.serve(async (req: Request) => {
         const audio = findAudio(data);
         if (!audio) {
           console.error("Gemini TTS returned no audio", model, JSON.stringify(data).slice(0, 400));
+          continue;
+        }
+        // Sanity check: a real WAV starts with RIFF/WAVE and holds more than a blip of audio.
+        const head = atob(audio.data.slice(0, 16));
+        const isWav = head.startsWith("RIFF") && head.slice(8, 12) === "WAVE";
+        const approxBytes = Math.floor(audio.data.length * 0.75);
+        console.log("Gemini TTS ok", model, VOICE, "wav:", isWav, "bytes:", approxBytes);
+        if ((audio.mime ?? "").includes("wav") && !isWav || approxBytes < 2000) {
+          console.error("Gemini TTS audio failed sanity check", model, audio.mime, approxBytes);
           continue;
         }
         return json({ audio: audio.data, mime_type: audio.mime || "audio/wav", model }, 200);
