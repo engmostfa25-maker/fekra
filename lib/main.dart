@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'widgets/splash_intro.dart';
 import 'database/app_database.dart';
 
 import 'features/ai_router/services/smart_reminder_service.dart';
@@ -351,7 +352,14 @@ class _FekraAppState extends ConsumerState<FekraApp> {
           ),
           child: Directionality(
             textDirection: TextDirection.rtl,
-            child: child ?? const SizedBox.shrink(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                child ?? const SizedBox.shrink(),
+                if (!SplashIntro.shown)
+                  SplashIntro(onDone: () => setState(() => SplashIntro.shown = true)),
+              ],
+            ),
           ),
         );
       },
