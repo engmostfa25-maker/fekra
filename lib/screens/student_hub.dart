@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:drift/drift.dart' show Value;
 import '../database/app_database.dart';
+import '../features/study_planner/study_planner_sheet.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/ai_router/widgets/voice_text_capture_sheet.dart';
@@ -36,6 +37,11 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
         appBar: AppBar(
           title: const Text('منظم الطلاب والمذاكرة الذكي'),
           actions: [
+            IconButton(
+              icon: const Icon(CupertinoIcons.calendar_badge_plus, color: Color(0xFF7C3AED)),
+              tooltip: 'مخطط المذاكرة',
+              onPressed: () => StudyPlannerSheet.show(context),
+            ),
             IconButton(
               icon: const Icon(CupertinoIcons.waveform_path_badge_plus, color: Color(0xFF4F46E5)),
               tooltip: 'إملاء صوتي للحصص والمذاكرة',
