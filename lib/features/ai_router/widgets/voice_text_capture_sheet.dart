@@ -1,3 +1,4 @@
+import '../save_summary.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -541,7 +542,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
               ScaffoldMessenger.of(scContext).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'تم حفظ ${finalResponse.totalItemsCount} عملية بنجاح في الجداول المحلية والمزامنة',
+                    buildSaveSummary(finalResponse),
                     style: const TextStyle(fontFamily: 'Cairo'),
                   ),
                   backgroundColor: const Color(0xFF10B981),

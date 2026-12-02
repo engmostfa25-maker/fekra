@@ -6,6 +6,8 @@ import 'package:intl/intl.dart' hide TextDirection;
 import 'package:uuid/uuid.dart';
 
 import '../../database/app_database.dart';
+import '../ai_router/models/parsed_command_models.dart';
+import '../ai_router/services/smart_reminder_service.dart';
 import 'study_plan.dart';
 
 /// Study planner: exams + daily time -> real study_session events.
@@ -93,9 +95,10 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
     var saved = 0;
     try {
       for (final s in plan) {
+        final sid = uuid.v4();
         await db.into(db.eventsTable).insert(
               EventsTableCompanion.insert(
-                id: uuid.v4(),
+                id: sid,
                 title: '✍️ مذاكرة ${s.subject}',
                 category: 'study_session',
                 subjectName: Value(s.subject),
@@ -105,14 +108,24 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
                 reminderType: const Value('notification'),
               ),
             );
+        SmartReminderService.scheduleEventNotifications(ParsedEventItem(
+          id: sid,
+          title: '✍️ مذاكرة ${s.subject}',
+          category: 'study_session',
+          subjectName: s.subject,
+          startTime: s.start,
+          durationMinutes: s.end.difference(s.start).inMinutes,
+          reminderType: 'notification',
+        ));
         saved++;
       }
       for (final r in _rows) {
         if (r.subject.text.trim().isEmpty || r.date == null) continue;
         final d = r.date!;
+        final eid = uuid.v4();
         await db.into(db.eventsTable).insert(
               EventsTableCompanion.insert(
-                id: uuid.v4(),
+                id: eid,
                 title: '📝 امتحان ${r.subject.text.trim()}',
                 category: 'appointment',
                 subjectName: Value(r.subject.text.trim()),
@@ -122,6 +135,15 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
                 reminderType: const Value('notification'),
               ),
             );
+        SmartReminderService.scheduleEventNotifications(ParsedEventItem(
+          id: eid,
+          title: '📝 امتحان ${r.subject.text.trim()}',
+          category: 'appointment',
+          subjectName: r.subject.text.trim(),
+          startTime: DateTime(d.year, d.month, d.day, 9),
+          durationMinutes: 120,
+          reminderType: 'notification',
+        ));
       }
       if (!mounted) return;
       Navigator.pop(context);

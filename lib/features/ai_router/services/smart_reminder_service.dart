@@ -125,8 +125,10 @@ class SmartReminderService {
     required tz.TZDateTime scheduledDate,
     required NotificationDetails notificationDetails,
     required String payload,
+    bool repeatWeekly = false,
   }) async {
-    scheduledDate = _applyQuietHours(scheduledDate);
+    // Work-shift alarms keep their exact time; quiet hours would shift them.
+    if (!repeatWeekly) scheduledDate = _applyQuietHours(scheduledDate);
     try {
       await _notifications.zonedSchedule(
         id: id,
@@ -135,6 +137,7 @@ class SmartReminderService {
         scheduledDate: scheduledDate,
         notificationDetails: notificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
         payload: payload,
       );
     } catch (e) {
@@ -146,12 +149,79 @@ class SmartReminderService {
         scheduledDate: scheduledDate,
         notificationDetails: notificationDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
         payload: payload,
       );
     }
   }
 
-  /// Schedule notifications for an event: 30 minutes before + at start time
+
+  static const _weekdayByArabicName = <String, int>{
+    'الإثنين': DateTime.monday,
+    'الاثنين': DateTime.monday,
+    'الثلاثاء': DateTime.tuesday,
+    'الأربعاء': DateTime.wednesday,
+    'الخميس': DateTime.thursday,
+    'الجمعة': DateTime.friday,
+    'السبت': DateTime.saturday,
+    'الأحد': DateTime.sunday,
+  };
+
+  // Work-shift notification ids: 90000 + weekday*10 (+0 start, +1 end).
+  static int _workId(int weekday, bool isStart) => 90000 + weekday * 10 + (isStart ? 0 : 1);
+
+  /// Weekly "work starts" and "work ends" notifications for each work day.
+  /// Safe to call repeatedly: it cancels the old ones first.
+  static Future<void> scheduleWorkShifts({
+    required List<String> workDays,
+    required int startHour,
+    required int endHour,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      for (var wd = 1; wd <= 7; wd++) {
+        await _notifications.cancel(id: _workId(wd, true));
+        await _notifications.cancel(id: _workId(wd, false));
+      }
+      final now = tz.TZDateTime.now(tz.local);
+      for (final name in workDays) {
+        final wd = _weekdayByArabicName[name.trim()];
+        if (wd == null) continue;
+        for (final isStart in [true, false]) {
+          final hour = isStart ? startHour : endHour;
+          var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour);
+          while (when.weekday != wd || !when.isAfter(now)) {
+            when = when.add(const Duration(days: 1));
+          }
+          await _zonedScheduleWithExactFallback(
+            id: _workId(wd, isStart),
+            title: isStart ? '⏰ يلا على الشغل' : '🏁 خلصت ساعات الشغل',
+            body: isStart
+                ? 'ميعاد بداية الشغل دلوقتي. يوم موفق!'
+                : 'انتهى يوم الشغل. فاضي تذاكر أو تسجل مصاريف النهاردة؟',
+            scheduledDate: when,
+            notificationDetails: const NotificationDetails(
+              android: AndroidNotificationDetails(
+                channelId,
+                channelName,
+                channelDescription: channelDescription,
+                importance: Importance.max,
+                priority: Priority.high,
+              ),
+              iOS: DarwinNotificationDetails(sound: 'default'),
+            ),
+            payload: isStart ? 'work_start' : 'work_end',
+            repeatWeekly: true,
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Error scheduling work shift reminders: $e');
+    }
+  }
+
+  /// Schedule notifications for an event: 10 minutes before + at start time
   static Future<void> scheduleEventNotifications(ParsedEventItem event) async {
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();
@@ -159,8 +229,8 @@ class SmartReminderService {
     final now = DateTime.now();
     final eventStart = event.startTime;
 
-    // 1. Notification 30 minutes before
-    final beforeTime = eventStart.subtract(Duration(minutes: event.durationMinutes > 0 ? 30 : 15));
+    // 1. Notification 10 minutes before
+    final beforeTime = eventStart.subtract(const Duration(minutes: 10));
     if (beforeTime.isAfter(now)) {
       final notifId = (event.id.hashCode.abs() % 100000) * 2;
       try {
@@ -168,7 +238,7 @@ class SmartReminderService {
         await _zonedScheduleWithExactFallback(
           id: notifId,
           title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
-          body: 'متبقي 30 دقيقة على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
+          body: 'متبقي 10 دقائق على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
           scheduledDate: tzBefore,
           notificationDetails: const NotificationDetails(
             android: AndroidNotificationDetails(
@@ -183,7 +253,7 @@ class SmartReminderService {
           payload: 'event_reminder:${event.id}',
         );
       } catch (e) {
-        debugPrint('Failed to schedule 30min event reminder: $e');
+        debugPrint('Failed to schedule 10min event reminder: $e');
       }
     }
 

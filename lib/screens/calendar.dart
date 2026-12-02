@@ -48,6 +48,7 @@ class CalendarScreen extends ConsumerWidget {
                 type: EventType.skill,
                 startTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 19),
                 endTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 30),
+                scheduleReminders: true,
               );
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('تم إضافة جلسة تطوير مهارة (Anti-Burnout)')),
@@ -346,6 +347,7 @@ class CalendarScreen extends ConsumerWidget {
                         endTime: start.add(const Duration(hours: 1)),
                         linkedAmount: amt,
                         linkedTxType: amt != null ? TransactionType.expense : null,
+                        scheduleReminders: true,
                       );
                   Navigator.pop(ctx);
                 },

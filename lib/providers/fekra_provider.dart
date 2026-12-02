@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
 import '../models/fekra_models.dart';
 import '../services/auth_service.dart';
+import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 
 class OfflineVoiceLog {
@@ -252,10 +253,29 @@ class FekraNotifier extends StateNotifier<FekraState> {
         debugPrint('FekraNotifier Drift hydrate warning: $e');
       }
     }
+    _syncReminders(state);
+  }
+
+  void _syncReminders(FekraState s) {
+    SmartReminderService.setQuietHours(
+      s.settings.quietHoursEnabled ? s.settings.quietStartHour : null,
+      s.settings.quietEndHour,
+    );
+    SmartReminderService.scheduleWorkShifts(
+      workDays: s.profile.workDays,
+      startHour: s.profile.workStartHour,
+      endHour: s.profile.workEndHour,
+    );
   }
 
   void _setStateAndPersist(FekraState nextState) {
+    final p = state.profile;
+    final n = nextState.profile;
+    final workChanged = p.workStartHour != n.workStartHour ||
+        p.workEndHour != n.workEndHour ||
+        p.workDays.join(',') != n.workDays.join(',');
     state = nextState;
+    if (workChanged) _syncReminders(nextState);
     _persistState(nextState);
   }
 
@@ -584,6 +604,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     double? linkedAmount,
     TransactionType? linkedTxType,
     FekraEvent? event,
+    bool scheduleReminders = false,
   }) {
     final newEv = event ??
         FekraEvent(
@@ -596,6 +617,16 @@ class FekraNotifier extends StateNotifier<FekraState> {
           linkedTxType: linkedTxType,
         );
     _setStateAndPersist(state.copyWith(events: [...state.events, newEv]));
+    if (scheduleReminders) {
+      SmartReminderService.scheduleEventNotifications(ParsedEventItem(
+        id: newEv.id,
+        title: newEv.title,
+        category: 'general',
+        startTime: newEv.startTime,
+        durationMinutes: newEv.endTime.difference(newEv.startTime).inMinutes,
+        reminderType: 'notification',
+      ));
+    }
   }
 
   void toggleEventCompleted(String id) {
