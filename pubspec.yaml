@@ -37,6 +37,7 @@ dependencies:
   flutter_overlay_window: ^1.0.2
   android_intent_plus: ^6.1.0
   package_info_plus: ^10.2.2
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:

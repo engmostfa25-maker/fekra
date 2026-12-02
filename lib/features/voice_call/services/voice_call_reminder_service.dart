@@ -5,6 +5,7 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'gemini_tts_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../../../main.dart';
@@ -312,6 +313,13 @@ class VoiceCallReminderService {
   static Future<void> speakAssistantReply(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+    // Natural Egyptian voice from Gemini first; device voice if that fails.
+    final played = await GeminiTtsService.speak(
+      trimmed,
+      onStart: () => isSpeakingNotifier.value = true,
+      onEnd: () => isSpeakingNotifier.value = false,
+    );
+    if (played) return;
     try {
       await initialize();
       await _tts.stop();
@@ -325,6 +333,7 @@ class VoiceCallReminderService {
 
   /// Stops any active assistant TTS utterance safely.
   static Future<void> stopAssistantReply() async {
+    await GeminiTtsService.stop();
     try {
       await _tts.stop();
       isSpeakingNotifier.value = false;
