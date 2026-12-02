@@ -7,6 +7,7 @@ import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../core/config/app_config.dart';
+import '../features/account/account_deletion.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -480,6 +481,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       _handleVersionTap(context);
                       _aboutDialog(context);
                     },
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.doc_text_fill,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'سياسة الخصوصية',
+                    subtitle: 'كيف نجمع بياناتك ونستخدمها',
+                    onTap: () => context.push('/privacy'),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.delete_solid,
+                    iconBg: const Color(0xFFFF3B30),
+                    title: 'حذف الحساب',
+                    subtitle: 'حذف نهائي للحساب وكل البيانات',
+                    titleColor: const Color(0xFFFF3B30),
+                    onTap: () => confirmAndDeleteAccount(context, ref),
                   ),
                   _SettingsTile(
                     icon: CupertinoIcons.square_arrow_left,

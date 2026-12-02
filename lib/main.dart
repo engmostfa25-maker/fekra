@@ -27,6 +27,7 @@ import 'screens/profile.dart';
 import 'screens/student_hub.dart';
 import 'features/subscription/paywall_screen.dart';
 import 'features/admin/admin_panel_screen.dart';
+import 'features/legal/privacy_policy_screen.dart';
 import 'features/skills/models/skill_roadmap_models.dart';
 import 'features/skills/screens/skills_list_screen.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -244,6 +245,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/profile',
       pageBuilder: (context, state) => const CupertinoPage(child: ProfileScreen()),
+    ),
+    GoRoute(
+      path: '/privacy',
+      pageBuilder: (context, state) => const CupertinoPage(child: PrivacyPolicyScreen()),
     ),
     GoRoute(
       path: '/paywall',

@@ -34,13 +34,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
-          title: Text(
-            'منظم الطلاب والمذاكرة الذكي',
-            style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 17, color: theme.colorScheme.onSurface),
-          ),
-          backgroundColor: theme.colorScheme.surface,
-          elevation: 0.5,
-          centerTitle: true,
+          title: const Text('منظم الطلاب والمذاكرة الذكي'),
           actions: [
             IconButton(
               icon: const Icon(CupertinoIcons.waveform_path_badge_plus, color: Color(0xFF4F46E5)),
@@ -611,21 +605,21 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                         margin: const EdgeInsets.only(top: 10),
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE8F5E9),
+                          color: theme.brightness == Brightness.dark ? const Color(0xFF14301B) : const Color(0xFFE8F5E9),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: const Color(0xFFA5D6A7)),
+                          border: Border.all(color: theme.brightness == Brightness.dark ? const Color(0xFF2E7D32) : const Color(0xFFA5D6A7)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(CupertinoIcons.moon_fill, color: Color(0xFF2E7D32), size: 16),
+                            Icon(CupertinoIcons.moon_fill, color: theme.brightness == Brightness.dark ? const Color(0xFFA5D6A7) : const Color(0xFF2E7D32), size: 16),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 prayerConflict.message,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontSize: 11.5,
-                                  color: Color(0xFF1B5E20),
+                                  color: theme.brightness == Brightness.dark ? const Color(0xFFA5D6A7) : const Color(0xFF1B5E20),
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
