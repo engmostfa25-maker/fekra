@@ -27,6 +27,7 @@ class CompanionChatService {
     required List<CompanionMessage> recentMessages,
     required String memorySummary,
     required Map<String, dynamic> appContext,
+    String dialect = 'تلقائي',
   }) async {
     final response = await Supabase.instance.client.functions
         .invoke(
@@ -34,6 +35,7 @@ class CompanionChatService {
           body: {
             'current_datetime': DateTime.now().toIso8601String(),
             'timezone': 'Africa/Cairo',
+            'dialect': dialect,
             'history': recentMessages
                 .map((message) {
                   final contextLines = <String>[

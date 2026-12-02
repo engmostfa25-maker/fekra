@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
 import '../models/fekra_models.dart';
 import '../services/auth_service.dart';
+import '../features/ai_router/services/smart_reminder_service.dart';
 
 class OfflineVoiceLog {
   final String id;
@@ -308,6 +309,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'nightlyHour': s.settings.nightlyHour,
           'eventReminderMinutes': s.settings.eventReminderMinutes,
           'dueReminderDays': s.settings.dueReminderDays,
+          'quietHoursEnabled': s.settings.quietHoursEnabled,
+          'quietStartHour': s.settings.quietStartHour,
+          'quietEndHour': s.settings.quietEndHour,
           'appLockEnabled': s.settings.appLockEnabled,
           'appLockMethod': s.settings.appLockMethod,
           'lastSyncTime': s.settings.lastSyncTime.toIso8601String(),
@@ -431,6 +435,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
         nightlyHour: (setMap['nightlyHour'] as num?)?.toInt() ?? 21,
         eventReminderMinutes: (setMap['eventReminderMinutes'] as num?)?.toInt() ?? 30,
         dueReminderDays: (setMap['dueReminderDays'] as num?)?.toInt() ?? 2,
+        quietHoursEnabled: setMap['quietHoursEnabled'] as bool? ?? false,
+        quietStartHour: (setMap['quietStartHour'] as num?)?.toInt() ?? 23,
+        quietEndHour: (setMap['quietEndHour'] as num?)?.toInt() ?? 7,
         appLockEnabled: setMap['appLockEnabled'] as bool? ?? false,
         appLockMethod: setMap['appLockMethod'] as String? ?? 'بصمة الوجه',
         lastSyncTime: DateTime.tryParse(setMap['lastSyncTime'] as String? ?? '') ?? DateTime.now(),
@@ -553,6 +560,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   void updateSettings(AppSettings newSettings) {
+    SmartReminderService.setQuietHours(
+      newSettings.quietHoursEnabled ? newSettings.quietStartHour : null,
+      newSettings.quietEndHour,
+    );
     _setStateAndPersist(state.copyWith(settings: newSettings));
   }
 

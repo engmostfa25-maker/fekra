@@ -262,6 +262,9 @@ class AppSettings {
   final int nightlyHour; // 21 = 9:00 PM
   final int eventReminderMinutes; // 15 | 30 | 60
   final int dueReminderDays; // 1 | 2
+  final bool quietHoursEnabled;
+  final int quietStartHour; // 0-23
+  final int quietEndHour; // 0-23
   // 5. Security
   final bool appLockEnabled;
   final String appLockMethod; // 'بصمة الإصبع' | 'بصمة الوجه' | 'PIN'
@@ -298,6 +301,9 @@ class AppSettings {
     this.nightlyHour = 21,
     this.eventReminderMinutes = 30,
     this.dueReminderDays = 2,
+    this.quietHoursEnabled = false,
+    this.quietStartHour = 23,
+    this.quietEndHour = 7,
     this.appLockEnabled = false,
     this.appLockMethod = 'بصمة الوجه',
     required this.lastSyncTime,
@@ -332,6 +338,9 @@ class AppSettings {
     int? nightlyHour,
     int? eventReminderMinutes,
     int? dueReminderDays,
+    bool? quietHoursEnabled,
+    int? quietStartHour,
+    int? quietEndHour,
     bool? appLockEnabled,
     String? appLockMethod,
     DateTime? lastSyncTime,
@@ -365,6 +374,9 @@ class AppSettings {
       nightlyHour: nightlyHour ?? this.nightlyHour,
       eventReminderMinutes: eventReminderMinutes ?? this.eventReminderMinutes,
       dueReminderDays: dueReminderDays ?? this.dueReminderDays,
+      quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+      quietStartHour: quietStartHour ?? this.quietStartHour,
+      quietEndHour: quietEndHour ?? this.quietEndHour,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       appLockMethod: appLockMethod ?? this.appLockMethod,
       lastSyncTime: lastSyncTime ?? this.lastSyncTime,

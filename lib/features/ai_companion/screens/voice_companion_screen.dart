@@ -291,6 +291,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         recentMessages: _messages.skip(_messages.length > 12 ? _messages.length - 12 : 0).toList(),
         memorySummary: _memorySummary,
         appContext: appContext,
+        dialect: ref.read(fekraProvider).settings.voiceDialect,
       );
 
       final assistantMessage = CompanionMessage(

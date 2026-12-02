@@ -96,6 +96,27 @@ class SmartReminderService {
     }
   }
 
+  static int? _quietStart;
+  static int _quietEnd = 7;
+
+  /// Set from user settings. Pass null start to disable quiet hours.
+  static void setQuietHours(int? startHour, int endHour) {
+    _quietStart = startHour;
+    _quietEnd = endHour;
+  }
+
+  /// Moves a scheduled time out of the quiet-hours window to its end.
+  static tz.TZDateTime _applyQuietHours(tz.TZDateTime t) {
+    final start = _quietStart;
+    if (start == null || start == _quietEnd) return t;
+    final h = t.hour;
+    final inQuiet = start > _quietEnd ? (h >= start || h < _quietEnd) : (h >= start && h < _quietEnd);
+    if (!inQuiet) return t;
+    var end = tz.TZDateTime(t.location, t.year, t.month, t.day, _quietEnd);
+    if (!end.isAfter(t)) end = end.add(const Duration(days: 1));
+    return end;
+  }
+
   /// Helper that attempts exact scheduling and falls back to inexact on Android 13/14+ if denied
   static Future<void> _zonedScheduleWithExactFallback({
     required int id,
@@ -105,6 +126,7 @@ class SmartReminderService {
     required NotificationDetails notificationDetails,
     required String payload,
   }) async {
+    scheduledDate = _applyQuietHours(scheduledDate);
     try {
       await _notifications.zonedSchedule(
         id: id,

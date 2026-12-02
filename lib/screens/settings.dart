@@ -325,6 +325,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     value: s.nightlyCheckIn,
                     onChanged: (v) => notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
                   ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.moon_zzz_fill,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'ساعات الهدوء',
+                    subtitle: s.quietHoursEnabled
+                        ? 'لا تنبيهات من ${s.quietStartHour}:00 إلى ${s.quietEndHour}:00'
+                        : 'إيقاف التنبيهات خلال فترة النوم',
+                    value: s.quietHoursEnabled,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(quietHoursEnabled: v)),
+                  ),
+                  if (s.quietHoursEnabled)
+                    _SettingsTile(
+                      icon: CupertinoIcons.clock_fill,
+                      iconBg: const Color(0xFF5856D6),
+                      title: 'ضبط فترة الهدوء',
+                      subtitle: 'من ${s.quietStartHour}:00 إلى ${s.quietEndHour}:00',
+                      onTap: () => _configureQuietHours(context, ref),
+                    ),
                   _SettingsTile(
                     icon: CupertinoIcons.bell_fill,
                     iconBg: const Color(0xFFFF3B30),
@@ -564,6 +582,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final nameCtrl = TextEditingController(text: p.fullName);
     final profCtrl = TextEditingController(text: p.profession);
     String currency = p.currency;
+    const currencies = ['ج.م', 'ر.س', 'د.إ', 'د.ك', 'ر.ق', 'د.ب', 'ر.ع', 'د.أ', '\$', '€', '£'];
 
     showCupertinoDialog(
       barrierDismissible: true,
@@ -581,14 +600,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 8),
                 CupertinoTextField(controller: profCtrl, placeholder: 'المسمى الوظيفي'),
                 const SizedBox(height: 10),
-                CupertinoSlidingSegmentedControl<String>(
-                  groupValue: currency,
-                  children: const {
-                    'ج.م': Text('EGP ج.م'),
-                    'ر.س': Text('SAR ر.س'),
-                    '\$': Text('USD \$'),
-                  },
-                  onValueChanged: (v) => setState(() => currency = v ?? 'ج.م'),
+                SizedBox(
+                  height: 120,
+                  child: CupertinoPicker(
+                    itemExtent: 32,
+                    scrollController: FixedExtentScrollController(
+                      initialItem: currencies.contains(currency) ? currencies.indexOf(currency) : 0,
+                    ),
+                    onSelectedItemChanged: (i) => setState(() => currency = currencies[i]),
+                    children: const [
+                      Text('EGP ج.م'), Text('SAR ر.س'), Text('AED د.إ'), Text('KWD د.ك'), Text('QAR ر.ق'),
+                      Text('BHD د.ب'), Text('OMR ر.ع'), Text('JOD د.أ'), Text('USD \$'), Text('EUR €'), Text('GBP £'),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -929,13 +953,67 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  void _configureQuietHours(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    int start = s.quietStartHour;
+    int end = s.quietEndHour;
+    final hours = List.generate(24, (i) => Text('$i:00'));
+    showCupertinoModalPopup(
+      context: context,
+      builder: (ctx) => Container(
+        height: 300,
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('ساعات الهدوء: من (يمين) إلى (يسار)', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: CupertinoPicker(
+                        itemExtent: 32,
+                        scrollController: FixedExtentScrollController(initialItem: start),
+                        onSelectedItemChanged: (i) => start = i,
+                        children: hours,
+                      ),
+                    ),
+                    Expanded(
+                      child: CupertinoPicker(
+                        itemExtent: 32,
+                        scrollController: FixedExtentScrollController(initialItem: end),
+                        onSelectedItemChanged: (i) => end = i,
+                        children: hours,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              CupertinoButton(
+                onPressed: () {
+                  ref.read(fekraProvider.notifier).updateSettings(s.copyWith(quietStartHour: start, quietEndHour: end));
+                  Navigator.pop(ctx);
+                },
+                child: const Text('حفظ'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _selectVoiceDialect(BuildContext context, WidgetRef ref) {
     final s = ref.read(fekraProvider).settings;
     showCupertinoModalPopup(
       context: context,
       builder: (ctx) => CupertinoActionSheet(
         title: const Text('اختيار لهجة المساعد الصوتي'),
-        actions: ['عامية مصرية', 'عربية فصحى', 'لهجة خليجية'].map((d) {
+        actions: ['تلقائي (حسب كلامك)', 'عامية مصرية', 'عربية فصحى', 'لهجة خليجية'].map((d) {
           return CupertinoActionSheetAction(
             onPressed: () {
               ref.read(fekraProvider.notifier).updateSettings(s.copyWith(voiceDialect: d));
