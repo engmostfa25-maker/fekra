@@ -21,14 +21,15 @@ import '../../skills/widgets/skill_setup_wizard_sheet.dart';
 import '../../../main.dart';
 
 class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
-  const VoiceTextCaptureSheet({Key? key}) : super(key: key);
+  final String? initialText;
+  const VoiceTextCaptureSheet({Key? key, this.initialText}) : super(key: key);
 
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(BuildContext context, {String? initialText}) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => const VoiceTextCaptureSheet(),
+      builder: (ctx) => VoiceTextCaptureSheet(initialText: initialText),
     );
   }
 
@@ -68,6 +69,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   @override
   void initState() {
     super.initState();
+    if (widget.initialText != null) _textCtrl.text = widget.initialText!;
     _audioRecorder = AudioRecorder();
     _pulseController = AnimationController(
       vsync: this,

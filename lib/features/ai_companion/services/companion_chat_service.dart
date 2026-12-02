@@ -10,6 +10,7 @@ class CompanionReply {
   final String? journalEntry;
   final String? progressNote;
   final String? nextStep;
+  final String? actionText;
 
   const CompanionReply({
     required this.reply,
@@ -17,6 +18,7 @@ class CompanionReply {
     this.journalEntry,
     this.progressNote,
     this.nextStep,
+    this.actionText,
   });
 }
 
@@ -72,6 +74,7 @@ class CompanionChatService {
       journalEntry: _optionalString(decoded['journal_entry']),
       progressNote: _optionalString(decoded['progress_note']),
       nextStep: _optionalString(decoded['next_step']),
+      actionText: _optionalString(decoded['action_text']),
     );
   }
 

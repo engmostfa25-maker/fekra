@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../database/app_database.dart';
 import '../../../providers/fekra_provider.dart';
+import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../ai_router/services/local_context_builder.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
@@ -312,6 +313,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       await _persistConversation();
       _scrollToBottom();
       if (_voiceReplies) await VoiceCallReminderService.speakAssistantReply(response.reply);
+      final action = response.actionText;
+      if (action != null && action.isNotEmpty && mounted) {
+        // The command sheet parses, asks for confirmation, then saves for real.
+        await VoiceTextCaptureSheet.show(context, initialText: action);
+      }
     } catch (e) {
       debugPrint('Companion reply failed: $e');
       final failedMessage = CompanionMessage(

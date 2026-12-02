@@ -12,8 +12,9 @@ const responseSchema = {
     journal_entry: { type: "string", description: "خلاصة يومية قصيرة، أو نص فارغ" },
     progress_note: { type: "string", description: "تقدم ذكره المستخدم بوضوح، أو نص فارغ" },
     next_step: { type: "string", description: "خطوة عملية صغيرة، أو نص فارغ" },
+    action_text: { type: "string", description: "إذا طلب المستخدم صراحة تسجيل مصروف أو دخل أو موعد أو دين: أعد صياغة طلبه كأمر قصير بنفس تفاصيله، وإلا نص فارغ" },
   },
-  required: ["reply", "memory_summary", "journal_entry", "progress_note", "next_step"],
+  required: ["reply", "memory_summary", "journal_entry", "progress_note", "next_step", "action_text"],
 };
 
 Deno.serve(async (req: Request) => {
@@ -63,6 +64,7 @@ Deno.serve(async (req: Request) => {
 - next_step: اقترح خطوة صغيرة مبنية على كلامه، وإلا اتركه فارغاً. لا تدّعِ تنفيذها أو تسجيلها.
 - memory_summary: حدّث ملخص الأهداف والتفضيلات والالتزامات طويلة الأمد والتقدم الموثوق، واحذف ما يصححه المستخدم.
 - لا تنشئ مواعيد أو مصاريف أو ديوناً من تلقاء نفسك.
+- إذا طلب المستخدم تسجيل شيء، املأ action_text وقل في reply إنك جهزت الأمر وتنتظر تأكيده؛ لا تقل أبداً إنه اتسجل أو اتحفظ، لأن التطبيق هو من ينفذ بعد تأكيد المستخدم.
 `;
 
     const requestGemini = async (model: string): Promise<Response | undefined> => {
