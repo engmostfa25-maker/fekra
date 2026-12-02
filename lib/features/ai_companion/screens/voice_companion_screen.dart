@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../floating_avatar/floating_avatar_service.dart';
 import '../../../widgets/aurora_avatar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -78,6 +79,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
 
   Future<void> _loadConversation() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload(); // the floating avatar writes to the same history
     try {
       final raw = prefs.getString(_historyKey);
       if (raw != null) {
@@ -98,6 +100,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     _voiceReplies = prefs.getBool(_voiceRepliesKey) ?? true;
     if (mounted) setState(() => _isLoaded = true);
     _scrollToBottom(jump: true);
+    // An action the floating avatar handed over: confirm and save here.
+    final pending = prefs.getString(FloatingAvatarKeys.pendingAction);
+    if (pending != null && pending.isNotEmpty) {
+      await prefs.remove(FloatingAvatarKeys.pendingAction);
+      if (mounted) await VoiceTextCaptureSheet.show(context, initialText: pending);
+    }
   }
 
   Future<void> _persistConversation() async {

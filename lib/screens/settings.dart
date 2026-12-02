@@ -8,6 +8,8 @@ import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../core/config/app_config.dart';
 import '../features/account/account_deletion.dart';
+import '../features/floating_avatar/floating_avatar_service.dart';
+import 'package:android_intent_plus/android_intent.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -221,6 +223,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onChanged: (v) => notifier.updateSettings(s.copyWith(smsAutoSync: v)),
                     onTap: () => _selectBanksDialog(context, ref),
                   ),
+                  if (FloatingAvatarService.supported) const _FloatingAvatarSwitch(),
                   _SettingsTile(
                     icon: s.smsPermissionActive
                         ? CupertinoIcons.checkmark_shield_fill
@@ -1612,6 +1615,111 @@ class _SwitchTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+class _FloatingAvatarSwitch extends StatefulWidget {
+  const _FloatingAvatarSwitch();
+
+  @override
+  State<_FloatingAvatarSwitch> createState() => _FloatingAvatarSwitchState();
+}
+
+class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
+  bool _on = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FloatingAvatarService.isEnabled().then((v) {
+      if (mounted) setState(() => _on = v);
+    });
+  }
+
+  Future<void> _toggle(bool v) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (v) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('الأفاتار العائم'),
+            content: const Text(
+              'هتظهر فقاعة فيها الأفاتار فوق أي تطبيق، تدوس عليها وتدردش مع المساعد من غير ما تفتح التطبيق.\n\n'
+              'محتاج إذن «الظهور فوق التطبيقات» من إعدادات الموبايل. هنفتحهالك دلوقتي.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقًا')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تمام، كمّل')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        final r = await FloatingAvatarService.enable();
+        if (!mounted) return;
+        if (r == FloatingEnableResult.enabled) {
+          setState(() => _on = true);
+          final state = ProviderScope.containerOf(context).read(fekraProvider);
+          await FloatingAvatarService.syncContext(state);
+          if (!mounted) return;
+          await _batteryHelp();
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(r == FloatingEnableResult.permissionDenied
+                ? 'من غير إذن «الظهور فوق التطبيقات» الفقاعة مش هتشتغل.'
+                : 'معرفتش أشغّل الفقاعة. جرّب تاني.'),
+          ));
+        }
+      } else {
+        await FloatingAvatarService.disable();
+        if (mounted) setState(() => _on = false);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _batteryHelp() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('عشان الفقاعة متختفيش'),
+        content: const Text(
+          'موبايلات Infinix وأمثالها بتقفل التطبيقات في الخلفية. عشان الفقاعة تفضل شغالة:\n'
+          '١. استثني التطبيق من توفير البطارية (الزرار تحت).\n'
+          '٢. فعّل «التشغيل التلقائي / Autostart» للتطبيق من إدارة الهاتف.\n'
+          '٣. اقفل التطبيق في قائمة الأخيرة بقفل 🔒 لو متاح.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام')),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await const AndroidIntent(action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').launch();
+              } catch (_) {}
+            },
+            child: const Text('افتح إعدادات البطارية'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SwitchTile(
+      icon: CupertinoIcons.sparkles,
+      iconBg: const Color(0xFF8B5CF6),
+      title: 'الأفاتار العائم',
+      subtitle: 'فقاعة فوق أي تطبيق للدردشة مع المساعد',
+      value: _on,
+      onChanged: _toggle,
+      onTap: _on ? _batteryHelp : null,
     );
   }
 }

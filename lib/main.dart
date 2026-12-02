@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
 import 'widgets/splash_intro.dart';
+import 'features/floating_avatar/floating_avatar_service.dart';
+import 'features/floating_avatar/overlay_app.dart';
 import 'database/app_database.dart';
 
 import 'features/ai_router/services/smart_reminder_service.dart';
@@ -33,6 +36,10 @@ import 'features/skills/models/skill_roadmap_models.dart';
 import 'features/skills/screens/skills_list_screen.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'features/skills/screens/skill_roadmap_detail_screen.dart';
+
+/// Entry point of the floating-avatar overlay engine (looked up by name).
+@pragma('vm:entry-point')
+void overlayMain() => runFloatingOverlay();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -280,10 +287,16 @@ class FekraApp extends ConsumerStatefulWidget {
   ConsumerState<FekraApp> createState() => _FekraAppState();
 }
 
-class _FekraAppState extends ConsumerState<FekraApp> {
+class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
+  Timer? _overlayTimer;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _overlayTimer = Timer(const Duration(seconds: 2), () {
+      FloatingAvatarService.restoreIfEnabled();
+      _handleOverlayRequest();
+    });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
     Future.microtask(() {
       if (!mounted) return;
@@ -293,7 +306,33 @@ class _FekraAppState extends ConsumerState<FekraApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _handleOverlayRequest();
+    } else if (state == AppLifecycleState.paused) {
+      FloatingAvatarService.syncContext(ref.read(fekraProvider));
+    }
+  }
+
+  /// The floating avatar asked to continue in the full app.
+  Future<void> _handleOverlayRequest() async {
+    if (!FloatingAvatarService.supported) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      if (prefs.getBool(FloatingAvatarKeys.openCompanion) == true) {
+        await prefs.remove(FloatingAvatarKeys.openCompanion);
+        rootNavigatorKey.currentContext?.go('/companion');
+      }
+    } catch (e) {
+      debugPrint('Overlay request skipped: $e');
+    }
+  }
+
+  @override
   void dispose() {
+    _overlayTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
     super.dispose();
   }
