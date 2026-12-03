@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/app_lock_gate.dart';
+import 'features/wallet/services/bank_notification_service.dart';
+import 'features/wallet/widgets/bank_tx_confirm_sheet.dart';
 import 'features/auth/presentation/phone_activation_screen.dart';
 import 'features/auth/services/phone_activation.dart';
 import 'widgets/splash_intro.dart';
@@ -302,6 +307,7 @@ class FekraApp extends ConsumerStatefulWidget {
 
 class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
   Timer? _overlayTimer;
+  StreamSubscription<BankNotification>? _bankSub;
   @override
   void initState() {
     super.initState();
@@ -317,7 +323,41 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then(
             (_) => ref.read(fekraProvider.notifier).syncFromCloud(),
           );
+      _initBankListener();
     });
+  }
+
+  /// Bank/wallet notifications -> parsed locally -> suggestion notification.
+  /// Only runs when the user enabled the reader and picked banks.
+  Future<void> _initBankListener() async {
+    if (kIsWeb) return;
+    final s = ref.read(fekraProvider).settings;
+    if (!s.smsAutoSync) return;
+    await BankNotificationService.syncWatchedPackages(s.allowedBanks);
+    _bankSub ??= BankNotificationService.stream().listen(_onBankNotification);
+    final queued = await BankNotificationService.drainQueue();
+    for (final n in queued) {
+      _onBankNotification(n);
+    }
+  }
+
+  void _onBankNotification(BankNotification n) {
+    final parsed = BankNotificationService.parse('${n.title}\n${n.body}');
+    if (parsed == null) return;
+    final bank = BankNotificationService.bankNameFor(n.pkg);
+    SmartReminderService.showInstant(
+      title: parsed.isExpense
+          ? 'عملية خصم جديدة من $bank'
+          : 'عملية إيداع جديدة في $bank',
+      body:
+          '${parsed.amount.toStringAsFixed(0)} ج.م${parsed.counterparty.isNotEmpty ? ' • ${parsed.counterparty}' : ''} - اضغط لإضافتها للمحفظة',
+      payload: 'bank_tx:${jsonEncode({
+        'amount': parsed.amount,
+        'isExpense': parsed.isExpense,
+        'counterparty': parsed.counterparty,
+        'app': bank,
+      })}',
+    );
   }
 
   @override
@@ -347,6 +387,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
   @override
   void dispose() {
     _overlayTimer?.cancel();
+    _bankSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
     super.dispose();
@@ -354,7 +395,27 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   void _handleNotificationPayload() {
     final payload = SmartReminderService.onNotificationPayload.value;
-    if (payload == 'open_voice_quick_add') {
+    if (payload != null && payload.startsWith('bank_tx:')) {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        try {
+          final m = jsonDecode(payload.substring('bank_tx:'.length))
+              as Map<String, dynamic>;
+          BankTxConfirmSheet.show(
+            navContext,
+            ParsedBankTransaction(
+              amount: (m['amount'] as num).toDouble(),
+              isExpense: m['isExpense'] as bool? ?? true,
+              counterparty: m['counterparty'] as String? ?? '',
+              rawText: '',
+            ),
+            sourceApp: m['app'] as String? ?? '',
+          );
+        } catch (e) {
+          debugPrint('bank_tx payload parse failed: $e');
+        }
+      }
+    } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {
         VoiceTextCaptureSheet.show(navContext);
@@ -409,7 +470,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
             child: Stack(
               fit: StackFit.expand,
               children: [
-                child ?? const SizedBox.shrink(),
+                AppLockGate(child: child ?? const SizedBox.shrink()),
                 if (!SplashIntro.shown)
                   SplashIntro(onDone: () => setState(() => SplashIntro.shown = true)),
               ],

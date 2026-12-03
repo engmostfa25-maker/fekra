@@ -13,22 +13,66 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val MIC_CHANNEL = "com.example.fekra/mic_permission"
         private const val MIC_REQUEST_CODE = 9001
         private const val USAGE_CHANNEL = "com.example.fekra/usage_stats"
+        private const val BANK_CHANNEL = "com.example.fekra/bank_listener"
+        private const val BANK_EVENTS = "com.example.fekra/bank_notif_events"
     }
 
     private var pendingMicResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, BANK_EVENTS)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    BankNotificationListener.eventSink = { payload ->
+                        mainHandler.post { events?.success(payload) }
+                    }
+                }
+                override fun onCancel(arguments: Any?) {
+                    BankNotificationListener.eventSink = null
+                }
+            })
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BANK_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                val prefs = getSharedPreferences(BankNotificationListener.PREFS, Context.MODE_PRIVATE)
+                when (call.method) {
+                    "isEnabled" -> result.success(
+                        NotificationManagerCompat.getEnabledListenerPackages(this).contains(packageName)
+                    )
+                    "openSettings" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "setWatched" -> {
+                        val list = (call.arguments as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                        prefs.edit().putStringSet(BankNotificationListener.KEY_WATCHED, list.toSet()).apply()
+                        result.success(true)
+                    }
+                    "drainQueue" -> {
+                        val queued = prefs.getStringSet(BankNotificationListener.KEY_QUEUE, emptySet()) ?: emptySet()
+                        prefs.edit().remove(BankNotificationListener.KEY_QUEUE).apply()
+                        result.success(queued.toList())
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, USAGE_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

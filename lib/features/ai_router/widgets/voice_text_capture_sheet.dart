@@ -265,6 +265,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     // 1. Explicitly verify & request runtime Microphone permission first
     final hasPerm = await _ensureMicPermission();
     if (!hasPerm) return;
+    if (ref.read(fekraProvider).settings.voiceHaptic) {
+      HapticFeedback.lightImpact();
+    }
 
     if (!mounted) return;
     setState(() {
@@ -371,6 +374,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     if (_isProcessing) return;
     _isProcessing = true;
     _isStoppingForResult = true;
+    if (ref.read(fekraProvider).settings.voiceHaptic) {
+      HapticFeedback.selectionClick();
+    }
 
     _pulseController.stop();
     _pulseController.reset();
@@ -627,6 +633,10 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final holdToSpeak = ref.watch(
+        fekraProvider.select((s) => s.settings.holdToSpeak));
+    final voiceHaptic = ref.watch(
+        fekraProvider.select((s) => s.settings.voiceHaptic));
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -781,7 +791,25 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 Column(
                   children: [
                     GestureDetector(
-                      onTap: _toggleListening,
+                      onTap: holdToSpeak
+                          ? () => ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('اضغط مطولاً على الميكروفون واتكلم، وسيبه لما تخلص'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              )
+                          : _toggleListening,
+                      onLongPressStart: holdToSpeak
+                          ? (_) {
+                              if (voiceHaptic) HapticFeedback.mediumImpact();
+                              if (!_isListening) _startListening();
+                            }
+                          : null,
+                      onLongPressEnd: holdToSpeak
+                          ? (_) {
+                              if (_isListening) _stopListeningAndProcess();
+                            }
+                          : null,
                       child: AnimatedBuilder(
                         animation: _pulseController,
                         builder: (context, child) {
@@ -818,7 +846,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _isListening ? 'اضغط للإيقاف وبدء التحليل' : 'اضغط للتحدث بالصوت',
+                      _isListening
+                          ? (holdToSpeak ? 'سيب الزرار لبدء التحليل' : 'اضغط للإيقاف وبدء التحليل')
+                          : (holdToSpeak ? 'اضغط مطولاً واتكلم' : 'اضغط للتحدث بالصوت'),
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w700,

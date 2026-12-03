@@ -10,6 +10,11 @@ import '../core/config/app_config.dart';
 import '../features/account/account_deletion.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
 import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../features/auth/services/app_lock_service.dart';
+import '../features/wallet/services/bank_notification_service.dart';
+import '../core/services/data_export.dart';
+import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -217,21 +222,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SwitchTile(
                     icon: CupertinoIcons.chat_bubble_text_fill,
                     iconBg: const Color(0xFF34C759),
-                    title: 'قارئ رسائل البنك والمحافظ (BR-10)',
-                    subtitle: 'تحليل محلي فقط لـ (${s.allowedBanks.join("، ")})',
+                    title: 'قارئ إشعارات البنك والمحافظ',
+                    subtitle: 'تحليل محلي فقط لإشعارات (${s.allowedBanks.join("، ")})',
                     value: s.smsAutoSync,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(smsAutoSync: v)),
+                    onChanged: (v) => _toggleBankReader(context, ref, v),
                     onTap: () => _selectBanksDialog(context, ref),
                   ),
                   if (FloatingAvatarService.supported) const _FloatingAvatarSwitch(),
                   _SettingsTile(
-                    icon: s.smsPermissionActive
-                        ? CupertinoIcons.checkmark_shield_fill
-                        : CupertinoIcons.exclamationmark_shield_fill,
-                    iconBg: s.smsPermissionActive ? const Color(0xFF34C759) : const Color(0xFFFF9500),
-                    title: 'تشخيص صلاحيات قارئ الرسائل',
-                    subtitle: s.smsPermissionActive
-                        ?'الصلاحية مفعّلة ونشطة في الخلفية'                        : 'متوقفة لتوفير البطارية — اضغط لإعادة التفعيل',
+                    icon: CupertinoIcons.checkmark_shield_fill,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'تشخيص قارئ الإشعارات',
+                    subtitle: 'فحص إذن الوصول للإشعارات وتجربة التحليل بلصق نص',
                     onTap: () => _smsDiagnosticsDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -395,10 +397,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SwitchTile(
                     icon: CupertinoIcons.lock_fill,
                     iconBg: const Color(0xFF1C1C1E),
-                    title: 'قفل التطبيق (${s.appLockMethod})',
-                    subtitle: 'بصمة الإصبع / الوجه / رمز PIN',
+                    title: 'قفل التطبيق',
+                    subtitle: 'بصمة الهاتف أو رمز قفل الشاشة',
                     value: s.appLockEnabled,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(appLockEnabled: v)),
+                    onChanged: (v) => _toggleAppLock(context, ref, v),
                   ),
                   _SwitchTile(
                     icon: CupertinoIcons.shield_lefthalf_fill,
@@ -431,10 +433,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'المزامنة السحابية الآن',
                     subtitle:
                         'آخر مزامنة: ${s.lastSyncTime.hour.toString().padLeft(2, '0')}:${s.lastSyncTime.minute.toString().padLeft(2, '0')}',
-                    onTap: () {
-                      notifier.syncNow();
+                    onTap: () async {
+                      final ok = await notifier.syncNow();
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تمت المزامنة السحابية بنجاح')),
+                        SnackBar(
+                          content: Text(
+                            ok
+                                ? 'تمت المزامنة السحابية بنجاح'
+                                : 'فشلت المزامنة. تأكد من تسجيل الدخول والاتصال بالإنترنت',
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -462,14 +471,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsTile(
                     icon: CupertinoIcons.share,
                     iconBg: const Color(0xFFFF9500),
-                    title: 'تصدير البيانات (CSV / PDF)',
+                    title: 'تصدير البيانات (CSV)',
                     subtitle: 'استخراج نسخة كاملة من المعاملات والمواعيد',
-                    onTap: () {
+                    onTap: () async {
+                      final ok = await DataExport.exportAndShare(state);
+                      if (!context.mounted || ok) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-'تم تجهيز ملف التصدير (${state.transactions.length} معاملة، ${state.events.length} ميعاد)',
-                          ),
+                        const SnackBar(
+                          content: Text('التصدير بيشتغل على الهاتف فقط'),
                         ),
                       );
                     },
@@ -928,7 +937,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _selectBanksDialog(BuildContext context, WidgetRef ref) {
-    const banks = ['إنستاباي', 'فودافون كاش', 'البنك الأهلي', 'بنك CIB', 'بنك مصر'];
+    const banks = ['إنستاباي', 'فودافون كاش', 'البنك الأهلي', 'بنك CIB', 'بنك مصر', 'فوري'];
     showCupertinoDialog(
       barrierDismissible: true,
       context: context,
@@ -948,6 +957,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     value: allowed.contains(b),
                     onChanged: (_) {
                       ref.read(fekraProvider.notifier).toggleBank(b);
+                      final now = ref.read(fekraProvider).settings;
+                      if (now.smsAutoSync) {
+                        BankNotificationService.syncWatchedPackages(now.allowedBanks);
+                      }
                       setState(() {});
                     },
                   );
@@ -1142,6 +1155,68 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  /// App lock follows the phone itself: fingerprint or face when available,
+  /// with the device PIN/pattern/password as fallback. Enabling requires the
+  /// phone to actually have a screen lock and one successful unlock.
+  Future<void> _toggleAppLock(BuildContext context, WidgetRef ref, bool enable) async {
+    final notifier = ref.read(fekraProvider.notifier);
+    final s = ref.read(fekraProvider).settings;
+    if (!enable) {
+      notifier.updateSettings(s.copyWith(appLockEnabled: false));
+      return;
+    }
+    if (kIsWeb) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('قفل التطبيق بيشتغل على الهاتف فقط')),
+        );
+      }
+      return;
+    }
+    final canLock = await AppLockService.deviceCanLock();
+    if (!context.mounted) return;
+    if (!canLock) {
+      showCupertinoDialog(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: const Text('مفيش قفل شاشة على الهاتف'),
+          content: const Text(
+            'فكرة بيستخدم قفل الهاتف نفسه. فعّل بصمة أو رمز قفل شاشة من إعدادات الهاتف الأول، وبعدين ارجع فعّل قفل التطبيق.',
+          ),
+          actions: [
+            CupertinoDialogAction(
+              child: const Text('إلغاء'),
+              onPressed: () => Navigator.pop(ctx),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              child: const Text('فتح إعدادات الهاتف'),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                try {
+                  await const AndroidIntent(
+                    action: 'android.settings.SECURITY_SETTINGS',
+                  ).launch();
+                } catch (_) {}
+              },
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    // Prove the unlock works before turning the lock on.
+    final ok = await AppLockService.unlock();
+    if (!context.mounted) return;
+    if (ok) {
+      notifier.updateSettings(s.copyWith(appLockEnabled: true));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لم يتم تفعيل القفل')),
+      );
+    }
   }
 
   void _configureVaultDialog(BuildContext context, WidgetRef ref) {
@@ -1365,7 +1440,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'سياسة الخصوصية: جميع بياناتك المالية ورسائل البنوك يتم تحليلها وتشفيرها محلياً على جهازك وفق قواعد BR-02 و BR-10.',
+                'سياسة الخصوصية: بياناتك المالية وإشعارات البنوك التي تختارها يتم تحليلها محلياً على جهازك، ولا يصل لخوادمنا سوى ما تزامنه أنت سحابياً.',
                 style: TextStyle(fontSize: 12, fontFamily: 'Cairo'),
                 textAlign: TextAlign.center,
               ),
@@ -1431,34 +1506,124 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _smsDiagnosticsDialog(BuildContext context, WidgetRef ref) {
+  /// Enable/disable the bank notification reader. Enabling shows the
+  /// prominent disclosure (required by Play) and opens the system's
+  /// notification-access screen when the listener is not granted yet.
+  Future<void> _toggleBankReader(BuildContext context, WidgetRef ref, bool enable) async {
+    final notifier = ref.read(fekraProvider.notifier);
     final s = ref.read(fekraProvider).settings;
+    if (!enable) {
+      notifier.updateSettings(s.copyWith(smsAutoSync: false));
+      await BankNotificationService.syncWatchedPackages(const []);
+      return;
+    }
     showCupertinoDialog(
-      barrierDismissible: true,
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('تشخيص صلاحيات النظام (BR-10)'),
-        content: Text(
-          s.smsPermissionActive
-              ? 'صلاحية قراءة الإشعارات المالية مفعلة وتعمل محلياً دون إرسال أي نصوص للخادم.\n\nهل تريد محاكاة إيقاف البطارية أو إعادة الفحص؟'
-              : 'تنبيه: نظام الهاتف أوقف الخدمة في الخلفية لتوفير البطارية. اضغط إعادة تفعيل لاستعادة المزامنة التلقائية.',
+        title: const Text('قارئ إشعارات البنك والمحافظ'),
+        content: const Text(
+          'فكرة هيقرأ إشعارات تطبيقات البنوك والمحافظ اللي بتختارها بس، وهيحللها على جهازك محلياً عشان يقترح عليك تسجيل العمليات. النص الخام مش بيطلع من تليفونك أبداً، ومفيش عملية بتتسجل غير بعد ما تؤكدها بنفسك.',
         ),
         actions: [
           CupertinoDialogAction(
-            onPressed: () {
-              ref.read(fekraProvider.notifier).updateSettings(
-                    s.copyWith(smsPermissionActive: !s.smsPermissionActive),
-                  );
-              Navigator.pop(ctx);
-            },
-            child: Text(s.smsPermissionActive ?'محاكاة إيقاف النظام':'إعادة تفعيل الآن'),
+            child: const Text('إلغاء'),
+            onPressed: () => Navigator.pop(ctx),
           ),
           CupertinoDialogAction(
             isDefaultAction: true,
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إغلاق'),
+            child: const Text('موافق'),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              notifier.updateSettings(s.copyWith(smsAutoSync: true));
+              await BankNotificationService.syncWatchedPackages(s.allowedBanks);
+              final granted = await BankNotificationService.isListenerEnabled();
+              if (!granted) {
+                await BankNotificationService.openListenerSettings();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('فعّل فكرة من قائمة الوصول للإشعارات اللي هتفتح دلوقتي'),
+                    ),
+                  );
+                }
+              }
+            },
           ),
         ],
+      ),
+    );
+  }
+
+  void _smsDiagnosticsDialog(BuildContext context, WidgetRef ref) {
+    final pasteCtrl = TextEditingController();
+    bool? listenerOn;
+    var requested = false;
+    showCupertinoDialog(
+      barrierDismissible: true,
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) {
+          if (!requested) {
+            requested = true;
+            BankNotificationService.isListenerEnabled().then((v) {
+              if (ctx.mounted) setState(() => listenerOn = v);
+            });
+          }
+          final s = ref.watch(fekraProvider).settings;
+          return CupertinoAlertDialog(
+            title: const Text('تشخيص قارئ الإشعارات'),
+            content: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    listenerOn == null
+                        ? 'بيفحص حالة الإذن...'
+                        : listenerOn == true
+                            ? 'إذن الوصول للإشعارات: مفعّل ✅\nالبنوك المختارة: ${s.allowedBanks.join("، ")}'
+                            : 'إذن الوصول للإشعارات: غير مفعّل ⚠️\nافتح إعدادات الهاتف وفعّل فكرة من قائمة الوصول للإشعارات.',
+                    style: const TextStyle(fontSize: 13, height: 1.5),
+                  ),
+                  const SizedBox(height: 10),
+                  CupertinoTextField(
+                    controller: pasteCtrl,
+                    placeholder: 'الصق نص إشعار بنكي هنا للتجربة',
+                    maxLines: 3,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              if (listenerOn == false)
+                CupertinoDialogAction(
+                  onPressed: () async {
+                    await BankNotificationService.openListenerSettings();
+                  },
+                  child: const Text('فتح إعدادات الإشعارات'),
+                ),
+              CupertinoDialogAction(
+                onPressed: () {
+                  final parsed = BankNotificationService.parse(pasteCtrl.text);
+                  if (parsed == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('النص ده مش شبه إشعار عملية بنكية')),
+                    );
+                  } else {
+                    Navigator.pop(ctx);
+                    BankTxConfirmSheet.show(context, parsed, sourceApp: 'نص ملصوق');
+                  }
+                },
+                child: const Text('تحليل النص'),
+              ),
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إغلاق'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

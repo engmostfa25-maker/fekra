@@ -69,8 +69,7 @@ class SmartReminderService {
       _isInitialized = true;
       debugPrint('SmartReminderService initialized successfully');
 
-      // Automatically setup recurring 9:30 PM nightly review
-      await scheduleDailyNightlyReview();
+      // The nightly review is scheduled from settings (see syncNightlyReview).
     } catch (e) {
       debugPrint('Error initializing SmartReminderService: $e');
     }
@@ -221,7 +220,14 @@ class SmartReminderService {
     }
   }
 
-  /// Schedule notifications for an event: 10 minutes before + at start time
+  static int _eventLeadMinutes = 15;
+
+  /// Lead time of the "before" reminder, from the user's setting.
+  static void setEventLeadMinutes(int minutes) {
+    if (minutes > 0) _eventLeadMinutes = minutes;
+  }
+
+  /// Schedule notifications for an event: [_eventLeadMinutes] before + at start time
   static Future<void> scheduleEventNotifications(ParsedEventItem event) async {
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();
@@ -229,8 +235,9 @@ class SmartReminderService {
     final now = DateTime.now();
     final eventStart = event.startTime;
 
-    // 1. Notification 10 minutes before
-    final beforeTime = eventStart.subtract(const Duration(minutes: 10));
+    // 1. Notification before the event (user-set lead time)
+    final lead = _eventLeadMinutes;
+    final beforeTime = eventStart.subtract(Duration(minutes: lead));
     if (beforeTime.isAfter(now)) {
       final notifId = (event.id.hashCode.abs() % 100000) * 2;
       try {
@@ -238,7 +245,7 @@ class SmartReminderService {
         await _zonedScheduleWithExactFallback(
           id: notifId,
           title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
-          body: 'متبقي 10 دقائق على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
+          body: 'متبقي $lead دقيقة على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
           scheduledDate: tzBefore,
           notificationDetails: const NotificationDetails(
             android: AndroidNotificationDetails(
@@ -253,7 +260,7 @@ class SmartReminderService {
           payload: 'event_reminder:${event.id}',
         );
       } catch (e) {
-        debugPrint('Failed to schedule 10min event reminder: $e');
+        debugPrint('Failed to schedule event lead reminder: $e');
       }
     }
 
@@ -291,19 +298,54 @@ class SmartReminderService {
     }
   }
 
-  /// Schedule daily 9:30 PM (21:30) review reminder
-  static Future<void> scheduleDailyNightlyReview() async {
+  static int _instantNotifId = 70000;
+
+  /// Show an immediate local notification (used for bank-transaction
+  /// suggestions). Never throws.
+  static Future<void> showInstant({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.show(
+        id: _instantNotifId++,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            channelDescription: channelDescription,
+            importance: Importance.max,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(sound: 'default'),
+        ),
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('showInstant failed: $e');
+    }
+  }
+
+  /// Schedules the daily review reminder at [hour]:00, or cancels it when
+  /// [enabled] is false. Safe to call repeatedly.
+  static Future<void> syncNightlyReview({required bool enabled, required int hour}) async {
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();
 
+    const reviewNotifId = 99999;
     try {
+      await _notifications.cancel(id: reviewNotifId);
+      if (!enabled) return;
       final now = tz.TZDateTime.now(tz.local);
-      var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, 21, 30);
-      if (scheduledDate.isBefore(now)) {
+      var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour.clamp(0, 23), 0);
+      if (!scheduledDate.isAfter(now)) {
         scheduledDate = scheduledDate.add(const Duration(days: 1));
       }
-
-      const reviewNotifId = 99999;
       await _notifications.zonedSchedule(
         id: reviewNotifId,
         title: '🌙 مراجعة اليوم في فكرة',

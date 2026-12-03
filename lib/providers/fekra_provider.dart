@@ -188,6 +188,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       if (rawJson != null && rawJson.isNotEmpty) {
         final map = jsonDecode(rawJson) as Map<String, dynamic>;
         state = _decodeState(map);
+        // "Hide balances by default": start every launch with balances hidden.
+        if (state.settings.privacyMaskDefault) state = state.copyWith(hideBalances: true);
       }
     } catch (e) {
       debugPrint('FekraNotifier SharedPreferences hydrate warning: $e');
@@ -281,6 +283,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
       workDays: s.profile.workDays,
       startHour: s.profile.workStartHour,
       endHour: s.profile.workEndHour,
+    );
+    SmartReminderService.setEventLeadMinutes(s.settings.eventReminderMinutes);
+    SmartReminderService.syncNightlyReview(
+      enabled: s.settings.nightlyCheckIn,
+      hour: s.settings.nightlyHour,
     );
   }
 
@@ -604,7 +611,20 @@ class FekraNotifier extends StateNotifier<FekraState> {
       newSettings.quietHoursEnabled ? newSettings.quietStartHour : null,
       newSettings.quietEndHour,
     );
-    _setStateAndPersist(state.copyWith(settings: newSettings));
+    final old = state.settings;
+    SmartReminderService.setEventLeadMinutes(newSettings.eventReminderMinutes);
+    if (old.nightlyCheckIn != newSettings.nightlyCheckIn || old.nightlyHour != newSettings.nightlyHour) {
+      SmartReminderService.syncNightlyReview(
+        enabled: newSettings.nightlyCheckIn,
+        hour: newSettings.nightlyHour,
+      );
+    }
+    final maskOn = newSettings.privacyMaskDefault && !old.privacyMaskDefault;
+    _setStateAndPersist(
+      maskOn
+          ? state.copyWith(settings: newSettings, hideBalances: true)
+          : state.copyWith(settings: newSettings),
+    );
   }
 
   void updateVault(EmergencyVaultConfig newVault) {
@@ -889,12 +909,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     });
   }
 
-  void syncNow() {
-    _setStateAndPersist(
-      state.copyWith(
-        settings: state.settings.copyWith(lastSyncTime: DateTime.now()),
-      ),
-    );
+  /// Real manual sync: pushes the full local snapshot to the cloud.
+  /// Returns true on success.
+  Future<bool> syncNow() async {
+    if (!kEnableCloudSync) return false;
+    final ok = await CloudSync.pushNow(() => _encodeState(state));
+    if (ok) {
+      _setStateAndPersist(
+        state.copyWith(
+          settings: state.settings.copyWith(lastSyncTime: DateTime.now()),
+        ),
+      );
+    }
+    return ok;
   }
 
   void resetAppData() {

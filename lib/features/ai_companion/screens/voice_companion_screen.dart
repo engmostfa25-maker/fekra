@@ -615,6 +615,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final holdToSpeak = ref.watch(
+        fekraProvider.select((s) => s.settings.holdToSpeak));
+    final voiceHaptic = ref.watch(
+        fekraProvider.select((s) => s.settings.voiceHaptic));
     return Scaffold(
       appBar: AppBar(
         title: const Column(
@@ -746,17 +750,37 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed:
-                          _isSending || !_isLoaded ? null : _toggleListening,
-                      icon: Icon(_isListening
-                          ? CupertinoIcons.stop_fill
-                          : CupertinoIcons.mic_fill),
-                      label: Text(_isSending
-                          ? 'فكرة بترد عليك...'
-                          : _isListening
-                              ? 'خلصت كلامي'
-                              : 'اتكلم مع فكرة'),
+                    child: GestureDetector(
+                      onLongPressStart: holdToSpeak && !_isSending && _isLoaded
+                          ? (_) {
+                              if (voiceHaptic) HapticFeedback.mediumImpact();
+                              if (!_isListening) _toggleListening();
+                            }
+                          : null,
+                      onLongPressEnd: holdToSpeak
+                          ? (_) {
+                              if (_isListening) _toggleListening();
+                            }
+                          : null,
+                      child: FilledButton.icon(
+                        onPressed: _isSending || !_isLoaded
+                            ? null
+                            : (holdToSpeak
+                                ? () => ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('اضغط مطولاً على الزرار واتكلم، وسيبه لما تخلص'),
+                                        duration: Duration(seconds: 2),
+                                      ),
+                                    )
+                                : _toggleListening),
+                        icon: Icon(_isListening
+                            ? CupertinoIcons.stop_fill
+                            : CupertinoIcons.mic_fill),
+                        label: Text(_isSending
+                            ? 'فكرة بترد عليك...'
+                            : _isListening
+                                ? (holdToSpeak ? 'سيب الزرار لما تخلص' : 'خلصت كلامي')
+                                : (holdToSpeak ? 'اضغط مطولاً واتكلم' : 'اتكلم مع فكرة')),
                       style: FilledButton.styleFrom(
                         backgroundColor: _isListening
                             ? const Color(0xFFDC2626)
@@ -766,6 +790,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                             borderRadius: BorderRadius.circular(18)),
                       ),
                     ),
+                  ),
                   ),
                   const SizedBox(height: 6),
                   Text(_status,

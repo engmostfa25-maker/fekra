@@ -54,6 +54,31 @@ class CloudSync {
     });
   }
 
+  /// Push the current snapshot right now. Returns true on success, false
+  /// when sync is unavailable (signed out, first pull not done, empty state)
+  /// or the request failed. Never throws.
+  static Future<bool> pushNow(Map<String, dynamic> Function() snapshot) async {
+    if (_applying || !_pulled) return false;
+    final uid = _userId;
+    if (uid == null) return false;
+    final s = snapshot();
+    if (isEmptySnapshot(s)) return false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final at = DateTime.now().toUtc().toIso8601String();
+      await p.setString(_localAtKey, at);
+      await Supabase.instance.client.from('user_state').upsert({
+        'user_id': uid,
+        'state': stripForUpload(s),
+        'updated_at': at,
+      });
+      return true;
+    } catch (e) {
+      debugPrint('CloudSync pushNow failed: $e');
+      return false;
+    }
+  }
+
   static Future<void> _push(Map<String, dynamic> snapshot) async {
     final uid = _userId;
     if (uid == null) return;

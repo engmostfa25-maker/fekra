@@ -121,8 +121,15 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           ),
         );
       } else {
+        final err = res is Map ? res['error'] as String? : null;
         setState(() {
-          _redeemError = 'الكود غير صالح أو تم استخدامه مسبقاً، يرجى التأكد وإعادة المحاولة';
+          _redeemError = switch (err) {
+            'already_redeemed' => 'استخدمت الكود ده قبل كده',
+            'expired_code' => 'الكود ده منتهي الصلاحية',
+            'code_fully_used' => 'الكود ده استُخدم لأقصى عدد ممكن',
+            'not_authenticated' => 'سجّل دخولك الأول وبعدين جرّب الكود',
+            _ => 'الكود غير صالح، تأكد منه وحاول تاني',
+          };
         });
       }
     } catch (e) {
