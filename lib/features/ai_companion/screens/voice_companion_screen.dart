@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../floating_avatar/floating_avatar_service.dart';
 import '../../../widgets/aurora_avatar.dart';
+import '../widgets/live_avatar_stage.dart';
+import '../../voice_call/services/gemini_tts_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,7 +29,8 @@ class VoiceCompanionScreen extends ConsumerStatefulWidget {
   const VoiceCompanionScreen({Key? key}) : super(key: key);
 
   @override
-  ConsumerState<VoiceCompanionScreen> createState() => _VoiceCompanionScreenState();
+  ConsumerState<VoiceCompanionScreen> createState() =>
+      _VoiceCompanionScreenState();
 }
 
 class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
@@ -50,6 +53,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   bool _isSending = false;
   bool _isFinalizingSpeech = false;
   bool _voiceReplies = true;
+  bool _liveMode = false;
+  bool _resumeListening = false;
+  final ValueNotifier<double> _micLevel = ValueNotifier<double>(-1);
+  final ValueNotifier<double> _avatarLevel = ValueNotifier<double>(-1);
 
   String get _storageScope {
     try {
@@ -58,6 +65,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       return 'local';
     }
   }
+
   String get _historyKey => '${_historyKeyPrefix}_$_storageScope';
   String get _memoryKey => '${_memoryKeyPrefix}_$_storageScope';
   String get _voiceRepliesKey => '${_voiceRepliesKeyPrefix}_$_storageScope';
@@ -66,10 +74,107 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   void initState() {
     super.initState();
     _loadConversation();
+    GeminiTtsService.level.addListener(_syncAvatarLevel);
+    _micLevel.addListener(_syncAvatarLevel);
+  }
+
+  void _syncAvatarLevel() {
+    // While the avatar speaks it follows the reply audio; while it listens, the mic.
+    if (VoiceCallReminderService.isSpeakingNotifier.value) {
+      _avatarLevel.value = GeminiTtsService.level.value;
+    } else if (_isListening) {
+      _avatarLevel.value = _micLevel.value;
+    } else {
+      _avatarLevel.value = -1;
+    }
+  }
+
+  AvatarState get _liveAvatarState {
+    if (VoiceCallReminderService.isSpeakingNotifier.value)
+      return AvatarState.speaking;
+    if (_isListening) return AvatarState.listening;
+    if (_isSending) return AvatarState.thinking;
+    return AvatarState.idle;
+  }
+
+  String get _liveHint {
+    switch (_liveAvatarState) {
+      case AvatarState.speaking:
+        return 'بتكلم...';
+      case AvatarState.listening:
+        return 'سامعك...';
+      case AvatarState.thinking:
+        return 'بفكر...';
+      default:
+        return _liveMode && _messages.isEmpty
+            ? 'اضغط عليا واحكيلي'
+            : 'أنا معاك';
+    }
+  }
+
+  String get _liveCaption {
+    if (_isListening && _liveTranscript.isNotEmpty) return _liveTranscript;
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      if (_messages[i].role == 'assistant') return _messages[i].text;
+    }
+    return 'احكيلي يومك زي ما هو، وأنا هسمعك وأرد عليك.';
+  }
+
+  Future<void> _toggleLiveMode() async {
+    final next = !_liveMode;
+    if (!next) {
+      _resumeListening = false;
+      if (_isListening) {
+        try {
+          await _speech.stop();
+        } catch (_) {}
+      }
+      await VoiceCallReminderService.stopAssistantReply();
+      if (mounted) setState(() => _isListening = false);
+    }
+    if (!mounted) return;
+    setState(() => _liveMode = next);
+    if (next) await _toggleListening();
+  }
+
+  /// Tap on the avatar: interrupt it if it is talking, otherwise start listening.
+  Future<void> _onAvatarTap() async {
+    if (VoiceCallReminderService.isSpeakingNotifier.value) {
+      await VoiceCallReminderService.stopAssistantReply();
+      if (mounted) setState(() {});
+    }
+    if (!_isListening && !_isSending) await _toggleListening();
+  }
+
+  /// Hands-free loop: when the reply has finished, listen again.
+  Future<void> _continueConversation() async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (mounted &&
+        VoiceCallReminderService.isSpeakingNotifier.value &&
+        DateTime.now().isBefore(deadline)) {
+      await Future.delayed(const Duration(milliseconds: 200));
+    }
+    if (!mounted ||
+        !_liveMode ||
+        !_resumeListening ||
+        _isListening ||
+        _isSending) return;
+    await Future.delayed(const Duration(milliseconds: 250));
+    if (mounted &&
+        _liveMode &&
+        _resumeListening &&
+        !_isListening &&
+        !_isSending) {
+      await _toggleListening();
+    }
   }
 
   @override
   void dispose() {
+    GeminiTtsService.level.removeListener(_syncAvatarLevel);
+    _micLevel.dispose();
+    _avatarLevel.dispose();
     _speech.stop();
     _textController.dispose();
     _scrollController.dispose();
@@ -88,7 +193,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           _messages.addAll(
             decoded
                 .whereType<Map>()
-                .map((item) => CompanionMessage.fromJson(Map<String, dynamic>.from(item)))
+                .map((item) =>
+                    CompanionMessage.fromJson(Map<String, dynamic>.from(item)))
                 .where((message) => message.text.isNotEmpty),
           );
         }
@@ -104,13 +210,16 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     final pending = prefs.getString(FloatingAvatarKeys.pendingAction);
     if (pending != null && pending.isNotEmpty) {
       await prefs.remove(FloatingAvatarKeys.pendingAction);
-      if (mounted) await VoiceTextCaptureSheet.show(context, initialText: pending);
+      if (mounted)
+        await VoiceTextCaptureSheet.show(context, initialText: pending);
     }
   }
 
   Future<void> _persistConversation() async {
     final prefs = await SharedPreferences.getInstance();
-    final retained = _messages.length > 80 ? _messages.sublist(_messages.length - 80) : _messages;
+    final retained = _messages.length > 80
+        ? _messages.sublist(_messages.length - 80)
+        : _messages;
     if (!identical(retained, _messages)) {
       _messages
         ..clear()
@@ -142,7 +251,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   Future<bool> _requestMicrophonePermission() async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
-        final result = await _micChannel.invokeMethod<String>('requestMicPermission');
+        final result =
+            await _micChannel.invokeMethod<String>('requestMicPermission');
         if (result == 'granted') return true;
         if (mounted) {
           setState(() {
@@ -173,12 +283,16 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     final available = await _speech.initialize(
       onStatus: _handleSpeechStatus,
       onError: (error) {
-        if (mounted) setState(() => _status = 'مش قادر أسمعك دلوقتي. جرّب تاني أو اكتبلي.');
+        if (mounted)
+          setState(
+              () => _status = 'مش قادر أسمعك دلوقتي. جرّب تاني أو اكتبلي.');
         debugPrint('Companion speech recognition error: ${error.errorMsg}');
       },
     );
     if (!available) {
-      if (mounted) setState(() => _status = 'التعرف على الصوت مش متاح على الجهاز. تقدر تكتبلي هنا.');
+      if (mounted)
+        setState(() =>
+            _status = 'التعرف على الصوت مش متاح على الجهاز. تقدر تكتبلي هنا.');
       return;
     }
 
@@ -195,6 +309,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         pauseFor: const Duration(seconds: 8),
         partialResults: true,
         listenMode: stt.ListenMode.dictation,
+        onSoundLevelChange: (l) =>
+            _micLevel.value = ((l + 2) / 12).clamp(0.0, 1.0),
         onResult: (result) {
           if (!mounted) return;
           setState(() => _liveTranscript = result.recognizedWords);
@@ -205,7 +321,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       );
     } catch (e) {
       debugPrint('Companion could not start listening: $e');
-      if (mounted) setState(() => _status = 'حصلت مشكلة في تشغيل الميكروفون. جرّب تاني.');
+      if (mounted)
+        setState(() => _status = 'حصلت مشكلة في تشغيل الميكروفون. جرّب تاني.');
     }
   }
 
@@ -277,7 +394,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final state = ref.read(fekraProvider);
       final now = DateTime.now();
       final todaySpend = state.transactions
-          .where((t) => t.type == TransactionType.expense && t.date.year == now.year && t.date.month == now.month && t.date.day == now.day)
+          .where((t) =>
+              t.type == TransactionType.expense &&
+              t.date.year == now.year &&
+              t.date.month == now.month &&
+              t.date.day == now.day)
           .fold<double>(0, (a, t) => a + t.amount);
       final appContext = <String, dynamic>{
         'date': DateTime.now().toIso8601String(),
@@ -285,9 +406,15 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         'available_balance': state.availableBalance.round(),
         'spent_today': todaySpend.round(),
         'monthly_budget_limit': state.settings.monthlyBudgetLimit.round(),
-        'recent_transactions': (state.transactions.toList()..sort((a, b) => b.date.compareTo(a.date)))
+        'recent_transactions': (state.transactions.toList()
+              ..sort((a, b) => b.date.compareTo(a.date)))
             .take(5)
-            .map((t) => {'type': t.type.name, 'amount': t.amount, 'category': t.category, 'note': t.description})
+            .map((t) => {
+                  'type': t.type.name,
+                  'amount': t.amount,
+                  'category': t.category,
+                  'note': t.description
+                })
             .toList(),
         'goals': state.goals
             .map((goal) => {
@@ -302,15 +429,27 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           appState: state,
         );
         appContext.addAll({
-          'today_events': snapshot.todayEvents.take(8).map((event) => event.toJson()).toList(),
-          'tomorrow_events': snapshot.tomorrowEvents.take(5).map((event) => event.toJson()).toList(),
-          'active_skills': snapshot.activeSkills.take(5).map((skill) => skill.toJson()).toList(),
+          'today_events': snapshot.todayEvents
+              .take(8)
+              .map((event) => event.toJson())
+              .toList(),
+          'tomorrow_events': snapshot.tomorrowEvents
+              .take(5)
+              .map((event) => event.toJson())
+              .toList(),
+          'active_skills': snapshot.activeSkills
+              .take(5)
+              .map((skill) => skill.toJson())
+              .toList(),
         });
       } catch (e) {
-        debugPrint('Companion context unavailable; continuing without app data: $e');
+        debugPrint(
+            'Companion context unavailable; continuing without app data: $e');
       }
       Future<CompanionReply> attempt() => _chatService.sendTurn(
-            recentMessages: _messages.skip(_messages.length > 12 ? _messages.length - 12 : 0).toList(),
+            recentMessages: _messages
+                .skip(_messages.length > 12 ? _messages.length - 12 : 0)
+                .toList(),
             memorySummary: _memorySummary,
             appContext: appContext,
             dialect: ref.read(fekraProvider).settings.voiceDialect,
@@ -341,8 +480,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       });
       await _persistConversation();
       _scrollToBottom();
-      if (_voiceReplies) await VoiceCallReminderService.speakAssistantReply(response.reply);
+      if (_voiceReplies || _liveMode)
+        await VoiceCallReminderService.speakAssistantReply(response.reply);
       final action = response.actionText;
+      _resumeListening = _liveMode && (action == null || action.isEmpty);
       if (action != null && action.isNotEmpty && mounted) {
         // The command sheet parses, asks for confirmation, then saves for real.
         await VoiceTextCaptureSheet.show(context, initialText: action);
@@ -351,7 +492,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       debugPrint('Companion reply failed: $e');
       final failedMessage = CompanionMessage(
         role: 'assistant',
-        text: 'مش قادر أوصل لخدمة فكرة دلوقتي. كلامك محفوظ هنا؛ جرّب تبعتلي تاني لما الاتصال يرجع.',
+        text:
+            'مش قادر أوصل لخدمة فكرة دلوقتي. كلامك محفوظ هنا؛ جرّب تبعتلي تاني لما الاتصال يرجع.',
         createdAt: DateTime.now(),
       );
       setState(() {
@@ -381,6 +523,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     } finally {
       _isSending = false;
       if (mounted) setState(() {});
+      if (_resumeListening && _liveMode) unawaited(_continueConversation());
     }
   }
 
@@ -415,7 +558,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('يوميات النهارده', style: Theme.of(context).textTheme.titleLarge),
+                Text('يوميات النهارده',
+                    style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 12),
                 if (entries.isEmpty)
                   const Text('لما تحكيلي عن يومك، هجمعلك خلاصة هنا.')
@@ -442,10 +586,15 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('مسح المحادثة والذاكرة؟'),
-        content: const Text('هيتم مسح سجل الحوار وملخص الذاكرة المحفوظين على الجهاز.'),
+        content: const Text(
+            'هيتم مسح سجل الحوار وملخص الذاكرة المحفوظين على الجهاز.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('مسح')),
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('مسح')),
         ],
       ),
     );
@@ -470,10 +619,18 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('فكرة معاك'),
-            Text('مساعدك الصوتي', style: TextStyle(fontSize: 11, color: Colors.grey)),
+            Text('مساعدك الصوتي',
+                style: TextStyle(fontSize: 11, color: Colors.grey)),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: _liveMode ? 'خروج من الوضع الحي' : 'الوضع الحي',
+            onPressed: _toggleLiveMode,
+            icon: Icon(_liveMode
+                ? CupertinoIcons.chat_bubble_text
+                : CupertinoIcons.waveform_circle_fill),
+          ),
           IconButton(
             tooltip: 'يومياتي النهارده',
             onPressed: _showJournal,
@@ -482,7 +639,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           IconButton(
             tooltip: _voiceReplies ? 'إيقاف الرد الصوتي' : 'تشغيل الرد الصوتي',
             onPressed: _toggleVoiceReplies,
-            icon: Icon(_voiceReplies ? CupertinoIcons.speaker_2_fill : CupertinoIcons.speaker_slash),
+            icon: Icon(_voiceReplies
+                ? CupertinoIcons.speaker_2_fill
+                : CupertinoIcons.speaker_slash),
           ),
           PopupMenuButton<String>(
             tooltip: 'خيارات المساعد',
@@ -491,8 +650,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
               if (value == 'clear') _clearConversation();
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(value: 'quick_add', child: Text('إضافة موعد أو مصروف')),
-              PopupMenuItem(value: 'clear', child: Text('مسح المحادثة والذاكرة')),
+              PopupMenuItem(
+                  value: 'quick_add', child: Text('إضافة موعد أو مصروف')),
+              PopupMenuItem(
+                  value: 'clear', child: Text('مسح المحادثة والذاكرة')),
             ],
             icon: const Icon(CupertinoIcons.ellipsis),
           ),
@@ -505,17 +666,32 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
             Expanded(
               child: !_isLoaded
                   ? const Center(child: CircularProgressIndicator())
-                  : _messages.isEmpty
-                      ? _buildWelcome(theme)
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                          itemCount: _messages.length + (_isSending ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index == _messages.length) return _buildThinking(theme);
-                            return _buildMessage(_messages[index], theme);
-                          },
-                        ),
+                  : _liveMode
+                      ? ListenableBuilder(
+                          listenable: Listenable.merge(
+                              [VoiceCallReminderService.isSpeakingNotifier]),
+                          builder: (context, _) => LiveAvatarStage(
+                            state: _liveAvatarState,
+                            level: _avatarLevel,
+                            caption: _liveCaption,
+                            hint: _liveHint,
+                            onAvatarTap: _onAvatarTap,
+                          ),
+                        )
+                      : _messages.isEmpty
+                          ? _buildWelcome(theme)
+                          : ListView.builder(
+                              controller: _scrollController,
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                              itemCount:
+                                  _messages.length + (_isSending ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index == _messages.length)
+                                  return _buildThinking(theme);
+                                return _buildMessage(_messages[index], theme);
+                              },
+                            ),
             ),
             if (_isListening && _liveTranscript.isNotEmpty)
               Container(
@@ -545,8 +721,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                           decoration: InputDecoration(
                             hintText: 'أو اكتبلي لو حابب...',
                             filled: true,
-                            fillColor: theme.colorScheme.surfaceContainerHighest,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            fillColor:
+                                theme.colorScheme.surfaceContainerHighest,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(24),
                               borderSide: BorderSide.none,
@@ -557,7 +735,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                       const SizedBox(width: 8),
                       IconButton.filled(
                         tooltip: 'إرسال',
-                        onPressed: _isSending || !_isLoaded ? null : _sendTypedMessage,
+                        onPressed:
+                            _isSending || !_isLoaded ? null : _sendTypedMessage,
                         icon: const Icon(CupertinoIcons.arrow_up),
                       ),
                     ],
@@ -566,26 +745,35 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton.icon(
-                      onPressed: _isSending || !_isLoaded ? null : _toggleListening,
-                      icon: Icon(_isListening ? CupertinoIcons.stop_fill : CupertinoIcons.mic_fill),
+                      onPressed:
+                          _isSending || !_isLoaded ? null : _toggleListening,
+                      icon: Icon(_isListening
+                          ? CupertinoIcons.stop_fill
+                          : CupertinoIcons.mic_fill),
                       label: Text(_isSending
                           ? 'فكرة بترد عليك...'
                           : _isListening
                               ? 'خلصت كلامي'
                               : 'اتكلم مع فكرة'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: _isListening ? const Color(0xFFDC2626) : const Color(0xFF2563EB),
+                        backgroundColor: _isListening
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF2563EB),
                         padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18)),
                       ),
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(_status, style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+                  Text(_status,
+                      style: theme.textTheme.bodySmall,
+                      textAlign: TextAlign.center),
                   const SizedBox(height: 4),
                   Text(
                     'تفريغ كلامك وملخص مواعيدك وأهدافك يُرسلان إلى Gemini؛ المحادثة وملخص الذاكرة يُحفظان على الجهاز.',
-                    style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    style: theme.textTheme.labelSmall
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -605,16 +793,21 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             AuroraAvatar(
-              state: _isListening ? AvatarState.listening : (_isSending ? AvatarState.thinking : AvatarState.idle),
+              state: _isListening
+                  ? AvatarState.listening
+                  : (_isSending ? AvatarState.thinking : AvatarState.idle),
               size: 140,
             ),
             const SizedBox(height: 20),
-            Text('أنا هنا أسمعك', style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+            Text('أنا هنا أسمعك',
+                style: theme.textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             Text(
               'احكيلي يومك زي ما هو. أقدر أفتكر أهدافك وتقدمك، وأساعدك تختار خطوة مناسبة من غير ضغط.',
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.5),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant, height: 1.5),
             ),
             const SizedBox(height: 18),
             Wrap(
@@ -640,9 +833,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         : theme.colorScheme.primary;
     final foreground = isAssistant ? theme.colorScheme.onSurface : Colors.white;
     return Align(
-      alignment: isAssistant ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+      alignment: isAssistant
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
       child: Container(
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.84),
+        constraints:
+            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.84),
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -657,8 +853,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(message.text, style: TextStyle(color: foreground, height: 1.45, fontSize: 15)),
-            if (message.journalEntry != null || message.progressNote != null || message.nextStep != null) ...[
+            Text(message.text,
+                style:
+                    TextStyle(color: foreground, height: 1.45, fontSize: 15)),
+            if (message.journalEntry != null ||
+                message.progressNote != null ||
+                message.nextStep != null) ...[
               const SizedBox(height: 12),
               if (message.journalEntry != null)
                 _CompanionNote(
@@ -698,7 +898,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           color: theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(18),
         ),
-        child: const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+        child: const SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2)),
       ),
     );
   }
@@ -710,7 +913,11 @@ class _CompanionNote extends StatelessWidget {
   final String value;
   final Color color;
 
-  const _CompanionNote({required this.icon, required this.label, required this.value, required this.color});
+  const _CompanionNote(
+      {required this.icon,
+      required this.label,
+      required this.value,
+      required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -725,11 +932,15 @@ class _CompanionNote extends StatelessWidget {
             child: Text.rich(
               TextSpan(
                 children: [
-                  TextSpan(text: '$label: ', style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+                  TextSpan(
+                      text: '$label: ',
+                      style:
+                          TextStyle(color: color, fontWeight: FontWeight.w700)),
                   TextSpan(text: value),
                 ],
               ),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35),
+              style:
+                  Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35),
             ),
           ),
         ],
@@ -747,7 +958,8 @@ class _PromptChip extends StatelessWidget {
     return ActionChip(
       label: Text(text),
       onPressed: () {
-        final state = context.findAncestorStateOfType<_VoiceCompanionScreenState>();
+        final state =
+            context.findAncestorStateOfType<_VoiceCompanionScreenState>();
         state?._sendTurn(text);
       },
     );
