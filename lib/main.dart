@@ -309,7 +309,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     Future.microtask(() {
       if (!mounted) return;
       final db = ref.read(appDatabaseProvider);
-      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db);
+      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then(
+            (_) => ref.read(fekraProvider.notifier).syncFromCloud(),
+          );
     });
   }
 

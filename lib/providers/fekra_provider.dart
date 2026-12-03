@@ -1,3 +1,4 @@
+import '../features/sync/cloud_sync.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -283,6 +284,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(_encodeState(snapshot)));
+      if (kEnableCloudSync) {
+        await CloudSync.markLocalChange();
+        CloudSync.schedulePush(() => _encodeState(snapshot));
+      }
     } catch (_) {
       // Safe no-op in pure unit tests without widget binding
     }
@@ -837,11 +842,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
       ),
     );
     _saveAuthFlag(true);
+    if (kEnableCloudSync) syncFromCloud();
   }
 
   void signOut() {
     _setStateAndPersist(state.copyWith(isGuest: false, authProviderName: 'None'));
     _saveAuthFlag(false);
+    CloudSync.reset();
   }
 
   Future<void> _saveAuthFlag(bool loggedIn) async {
@@ -849,6 +856,21 @@ class FekraNotifier extends StateNotifier<FekraState> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('hasLocalAuthSession', loggedIn);
     } catch (_) {}
+  }
+
+  /// Pull the cloud copy for the signed-in user and merge it in.
+  /// No-op while [kEnableCloudSync] is false.
+  Future<void> syncFromCloud() async {
+    if (!kEnableCloudSync) return;
+    final merged = await CloudSync.pullAndMerge(_encodeState(state));
+    if (merged == null) {
+      return;
+    }
+    await CloudSync.applyMerged(merged, (m) async {
+      state = _decodeState(m);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(_encodeState(state)));
+    });
   }
 
   void syncNow() {
@@ -860,6 +882,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   void resetAppData() {
+    if (kEnableCloudSync) CloudSync.deleteRemote();
     _setStateAndPersist(
       FekraState(
         profile: const UserProfile(
