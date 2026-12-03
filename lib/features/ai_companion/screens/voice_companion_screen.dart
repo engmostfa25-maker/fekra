@@ -11,7 +11,6 @@ import '../widgets/live_avatar_stage.dart';
 import '../../voice_call/services/gemini_tts_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -20,11 +19,10 @@ import '../../../database/app_database.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../ai_router/services/local_context_builder.dart';
-import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
+import '../services/companion_context.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
-import '../../../models/fekra_models.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
   const VoiceCompanionScreen({Key? key}) : super(key: key);
@@ -396,36 +394,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     try {
       final state = ref.read(fekraProvider);
       final now = DateTime.now();
-      final todaySpend = state.transactions
-          .where((t) =>
-              t.type == TransactionType.expense &&
-              t.date.year == now.year &&
-              t.date.month == now.month &&
-              t.date.day == now.day)
-          .fold<double>(0, (a, t) => a + t.amount);
-      final appContext = <String, dynamic>{
-        'date': DateTime.now().toIso8601String(),
-        'currency': state.profile.currency,
-        'available_balance': state.availableBalance.round(),
-        'spent_today': todaySpend.round(),
-        'monthly_budget_limit': state.settings.monthlyBudgetLimit.round(),
-        'recent_transactions': (state.transactions.toList()
-              ..sort((a, b) => b.date.compareTo(a.date)))
-            .take(5)
-            .map((t) => {
-                  'type': t.type.name,
-                  'amount': t.amount,
-                  'category': t.category,
-                  'note': t.description
-                })
-            .toList(),
-        'goals': state.goals
-            .map((goal) => {
-                  'title': goal.title,
-                  'progress_percent': (goal.progress * 100).round(),
-                })
-            .toList(),
-      };
+      final appContext = buildCompanionContext(state, now);
       try {
         final snapshot = await LocalContextBuilder.buildSnapshot(
           db: ref.read(appDatabaseProvider),
