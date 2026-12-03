@@ -192,6 +192,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
 
     if (db != null) {
+      await _mergeDriftRows(db);
+    }
+    _syncReminders(state);
+  }
+
+  /// Merge rows that only exist in the local Drift database into [state].
+  Future<void> _mergeDriftRows(AppDatabase db) async {
       try {
         final dbEvents = await db.select(db.eventsTable).get();
         final dbTxs = await db.select(db.transactionsTable).get();
@@ -253,8 +260,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
       } catch (e) {
         debugPrint('FekraNotifier Drift hydrate warning: $e');
       }
-    }
-    _syncReminders(state);
+  }
+
+  /// Re-read Drift after a flow wrote events directly to the database, so
+  /// they show in state and are included in the next cloud push.
+  Future<void> refreshFromDb(AppDatabase db) async {
+    final before = state;
+    await _mergeDriftRows(db);
+    if (!identical(before, state)) _setStateAndPersist(state);
   }
 
   void _syncReminders(FekraState s) {

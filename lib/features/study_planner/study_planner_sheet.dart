@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:uuid/uuid.dart';
 
+import '../../providers/fekra_provider.dart';
 import '../../database/app_database.dart';
 import '../ai_router/models/parsed_command_models.dart';
 import '../ai_router/services/smart_reminder_service.dart';
@@ -145,6 +146,7 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
           reminderType: 'notification',
         ));
       }
+      await ref.read(fekraProvider.notifier).refreshFromDb(db);
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('اتحفظ $saved جلسة مذاكرة في المواعيد')));

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../providers/fekra_provider.dart';
 import '../../../database/app_database.dart';
 import '../../muslim/providers/muslim_provider.dart';
 import '../models/skill_roadmap_models.dart';
@@ -130,6 +131,8 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
         roadmap: roadmap,
         prayerTimes: prayerTimes,
       );
+
+      await ref.read(fekraProvider.notifier).refreshFromDb(db);
 
       HapticFeedback.heavyImpact();
 
