@@ -31,16 +31,6 @@ subprojects {
     // Java/Kotlin target mismatch inside plugin modules is downgraded to a
     // warning via kotlin.jvm.target.validation.mode in gradle.properties:
     // the build JDK is 17, so javac can read Kotlin's v17 bytecode fine.
-    // Some plugins compile against an older SDK than the app (37); bump them
-    // so their AAR metadata check passes (runs after their own evaluation).
-    listOf("com.android.library", "com.android.application").forEach { pluginId ->
-        plugins.withId(pluginId) {
-            val bump: () -> Unit = {
-                (extensions.getByName("android") as com.android.build.gradle.BaseExtension).compileSdkVersion(37)
-            }
-            if (state.executed) bump() else afterEvaluate { bump() }
-        }
-    }
 }
 
 tasks.register<Delete>("clean") {
