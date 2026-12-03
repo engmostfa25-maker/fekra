@@ -453,6 +453,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => _manageLinkedAccountsDialog(context, ref),
                   ),
                   _SettingsTile(
+                    icon: CupertinoIcons.device_phone_portrait,
+                    iconBg: const Color(0xFF30B0C7),
+                    title: 'وقت استخدام الموبايل',
+                    subtitle: 'خلّي فكرة تشوف وقتك على الموبايل (اختياري)',
+                    onTap: () => context.push('/usage-access'),
+                  ),
+                  _SettingsTile(
                     icon: CupertinoIcons.share,
                     iconBg: const Color(0xFFFF9500),
                     title: 'تصدير البيانات (CSV / PDF)',

@@ -16,10 +16,13 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../database/app_database.dart';
+import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../ai_router/services/local_context_builder.dart';
 import '../services/companion_study_loader.dart';
+import '../services/companion_usage_context.dart';
+import '../services/usage_service.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../services/companion_context.dart';
 import '../models/companion_message.dart';
@@ -397,10 +400,29 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final now = DateTime.now();
       final appContext = buildCompanionContext(state, now);
       try {
-        appContext['study'] =
-            await loadStudyContext(ref.read(appDatabaseProvider), now);
+        final study = await loadStudyContext(ref.read(appDatabaseProvider), now);
+        appContext['study'] = study;
+        final usage = buildUsageContext(
+          usage: await UsageService.today(),
+          studySessionsDoneToday: (study['sessions_today_done'] as int?) ?? 0,
+          eventsCompletedToday: state.events
+              .where((e) =>
+                  e.isCompleted &&
+                  e.startTime.year == now.year &&
+                  e.startTime.month == now.month &&
+                  e.startTime.day == now.day)
+              .length,
+          expensesLoggedToday: state.transactions
+              .where((t) =>
+                  t.type == TransactionType.expense &&
+                  t.date.year == now.year &&
+                  t.date.month == now.month &&
+                  t.date.day == now.day)
+              .length,
+        );
+        if (usage != null) appContext['phone'] = usage;
       } catch (e) {
-        debugPrint('Study context unavailable; continuing without it: $e');
+        debugPrint('Study/usage context unavailable; continuing without it: $e');
       }
       try {
         final snapshot = await LocalContextBuilder.buildSnapshot(

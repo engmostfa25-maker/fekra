@@ -1,6 +1,13 @@
 package com.example.fekra
 
 import android.Manifest
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.os.Build
+import android.os.Process
+import java.util.Calendar
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,12 +22,39 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val MIC_CHANNEL = "com.example.fekra/mic_permission"
         private const val MIC_REQUEST_CODE = 9001
+        private const val USAGE_CHANNEL = "com.example.fekra/usage_stats"
     }
 
     private var pendingMicResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, USAGE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "hasUsageAccess" -> result.success(hasUsageAccess())
+                    "openUsageAccessSettings" -> {
+                        try {
+                            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "getTodayUsage" -> {
+                        if (!hasUsageAccess()) {
+                            result.success(null)
+                        } else {
+                            try {
+                                result.success(readTodayUsage())
+                            } catch (e: Exception) {
+                                result.success(null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MIC_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -89,5 +123,64 @@ class MainActivity : FlutterActivity() {
             }
         }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /// Foreground time since local midnight, summed from resume/pause events.
+    /// Returns only the total and the top few app names with minutes.
+    private fun readTodayUsage(): Map<String, Any> {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val start = cal.timeInMillis
+        val end = System.currentTimeMillis()
+        val homePkg = packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
+        )?.activityInfo?.packageName
+        val skip = setOf(packageName, homePkg, "com.android.systemui")
+
+        val events = usm.queryEvents(start, end)
+        val e = UsageEvents.Event()
+        val open = HashMap<String, Long>()
+        val totals = HashMap<String, Long>()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            val pkg = e.packageName ?: continue
+            when (e.eventType) {
+                1 -> open[pkg] = e.timeStamp // ACTIVITY_RESUMED / MOVE_TO_FOREGROUND
+                2 -> open.remove(pkg)?.let { totals[pkg] = (totals[pkg] ?: 0L) + (e.timeStamp - it) } // PAUSED / BACKGROUND
+            }
+        }
+        // An app still in front right now: count up to now, capped at 3 hours
+        // so a stuck "resumed" event cannot inflate the total.
+        for ((pkg, since) in open) {
+            val span = minOf(end - since, 3L * 60 * 60 * 1000)
+            totals[pkg] = (totals[pkg] ?: 0L) + span
+        }
+        val counted = totals.filterKeys { it !in skip }
+        val totalMinutes = counted.values.sum() / 60000
+        val top = counted.entries.sortedByDescending { it.value }.take(3)
+            .filter { it.value >= 60000 }
+            .map {
+                val label = try {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(it.key, 0)).toString()
+                } catch (ex: Exception) {
+                    it.key
+                }
+                mapOf("name" to label, "minutes" to (it.value / 60000).toInt())
+            }
+        return mapOf("totalMinutes" to totalMinutes.toInt(), "topApps" to top)
     }
 }
