@@ -1,3 +1,4 @@
+import '../features/ai_companion/companion_nav.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,7 +41,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (result.isNewUser) {
         context.go('/onboarding');
       } else {
-        context.go('/dashboard');
+        context.go(kHomeRoute);
       }
     } catch (e) {
       setState(() {

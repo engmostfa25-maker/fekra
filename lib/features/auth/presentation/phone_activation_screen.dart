@@ -1,3 +1,4 @@
+import '../../ai_companion/companion_nav.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -89,7 +90,7 @@ class _PhoneActivationScreenState extends State<PhoneActivationScreen> {
       final prefs = await SharedPreferences.getInstance();
       final done = prefs.getBool('hasCompletedProfileSetup') ?? false;
       if (!mounted) return;
-      context.go(done ? '/dashboard' : '/quick-setup');
+      context.go(done ? kHomeRoute : '/quick-setup');
     } on AuthException {
       setState(() => _error = 'الكود غلط أو انتهت صلاحيته.');
     } catch (_) {

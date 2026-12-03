@@ -1,3 +1,4 @@
+import '../../ai_companion/companion_nav.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -87,7 +88,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     if (!hasCompletedProfileSetup) {
       context.go('/quick-setup');
     } else {
-      context.go('/dashboard');
+      context.go(kHomeRoute);
     }
   }
 

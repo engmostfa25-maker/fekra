@@ -1,3 +1,4 @@
+import '../features/ai_companion/companion_nav.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,7 +46,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 : _skillCtrl.text.trim(),
           ),
         );
-    context.go('/dashboard');
+    context.go(kHomeRoute);
   }
 
   @override
@@ -255,7 +256,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   color: isDark ? theme.colorScheme.surfaceContainerHighest : Colors.white,
                   borderRadius: BorderRadius.circular(14),
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  onPressed: () => context.go('/dashboard'),
+                  onPressed: () => context.go(kHomeRoute),
                   child: const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

@@ -1,3 +1,4 @@
+import 'features/ai_companion/companion_nav.dart';
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -132,7 +133,7 @@ class _AuthGateState extends State<AuthGate> {
       } else if (!hasCompletedProfileSetup) {
         context.go('/quick-setup');
       } else {
-        context.go('/dashboard');
+        context.go(kHomeRoute);
       }
     } catch (e) {
       debugPrint('AuthGate routing warning: $e');

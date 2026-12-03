@@ -20,8 +20,8 @@ import '../../../database/app_database.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../ai_router/services/local_context_builder.dart';
-import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
+import '../companion_nav.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
 import '../../../models/fekra_models.dart';
@@ -376,8 +376,86 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _sendTurn(text);
   }
 
+  /// "افتح المحفظة": open a tool by sentence, no AI round trip.
+  Future<bool> _tryOpenTool(String text) async {
+    final tool = matchCompanionNav(text);
+    if (tool == null) return false;
+    if (_isListening) {
+      try {
+        await _speech.stop();
+      } catch (_) {}
+    }
+    final now = DateTime.now();
+    setState(() {
+      _isListening = false;
+      _liveTranscript = '';
+      _messages.add(CompanionMessage(role: 'user', text: text.trim(), createdAt: now));
+      _messages.add(CompanionMessage(
+          role: 'assistant',
+          text: 'تمام، فتحتلك ${tool.label}.',
+          createdAt: now.add(const Duration(milliseconds: 1))));
+    });
+    await _persistConversation();
+    if (mounted) context.push(tool.route);
+    return true;
+  }
+
+  /// Starter chip: the companion asks one simple question, then listens.
+  Future<void> _startGuided(String question) async {
+    if (_isSending || _isListening) return;
+    setState(() {
+      _messages.add(CompanionMessage(
+          role: 'assistant', text: question, createdAt: DateTime.now()));
+    });
+    await _persistConversation();
+    _scrollToBottom();
+    await _toggleListening();
+  }
+
+  void _showTools() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('أدواتك', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text('أو قولّي: "افتح المحفظة"',
+                    style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final t in kCompanionTools)
+                      ActionChip(
+                        avatar: Icon(t.icon, size: 18),
+                        label: Text(t.label),
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          context.push(t.route);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _sendTurn(String text) async {
     if (_isSending || text.trim().isEmpty) return;
+    if (await _tryOpenTool(text)) return;
     _isSending = true;
     final userMessage = CompanionMessage(
       role: 'user',
@@ -619,6 +697,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'أدواتك',
+          onPressed: _showTools,
+          icon: const Icon(CupertinoIcons.square_grid_2x2),
+        ),
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -714,6 +797,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: TextField(
@@ -723,51 +807,49 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _sendTypedMessage(),
                           decoration: InputDecoration(
-                            hintText: 'أو اكتبلي لو حابب...',
+                            hintText: 'أو اكتبلي هنا...',
                             filled: true,
                             fillColor:
                                 theme.colorScheme.surfaceContainerHighest,
                             contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 12),
+                                horizontal: 16, vertical: 14),
+                            suffixIcon: IconButton(
+                              tooltip: 'إرسال',
+                              onPressed: _isSending || !_isLoaded
+                                  ? null
+                                  : _sendTypedMessage,
+                              icon: const Icon(CupertinoIcons.arrow_up_circle_fill),
+                            ),
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(28),
                               borderSide: BorderSide.none,
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        tooltip: 'إرسال',
-                        onPressed:
-                            _isSending || !_isLoaded ? null : _sendTypedMessage,
-                        icon: const Icon(CupertinoIcons.arrow_up),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: FilledButton(
+                          onPressed: _isSending || !_isLoaded
+                              ? null
+                              : _toggleListening,
+                          style: FilledButton.styleFrom(
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.zero,
+                            backgroundColor: _isListening
+                                ? const Color(0xFFDC2626)
+                                : const Color(0xFF2563EB),
+                          ),
+                          child: Icon(
+                              _isListening
+                                  ? CupertinoIcons.stop_fill
+                                  : CupertinoIcons.mic_fill,
+                              size: 28),
+                        ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed:
-                          _isSending || !_isLoaded ? null : _toggleListening,
-                      icon: Icon(_isListening
-                          ? CupertinoIcons.stop_fill
-                          : CupertinoIcons.mic_fill),
-                      label: Text(_isSending
-                          ? 'فكرة بترد عليك...'
-                          : _isListening
-                              ? 'خلصت كلامي'
-                              : 'اتكلم مع فكرة'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _isListening
-                            ? const Color(0xFFDC2626)
-                            : const Color(0xFF2563EB),
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18)),
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(_status,
@@ -790,25 +872,30 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   Widget _buildWelcome(ThemeData theme) {
+    final fullName = ref.read(fekraProvider).profile.fullName.trim();
+    final first = fullName.isEmpty ? '' : fullName.split(' ').first;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AuroraAvatar(
-              state: _isListening
-                  ? AvatarState.listening
-                  : (_isSending ? AvatarState.thinking : AvatarState.idle),
-              size: 140,
+            GestureDetector(
+              onTap: _isSending ? null : _toggleListening,
+              child: AuroraAvatar(
+                state: _isListening
+                    ? AvatarState.listening
+                    : (_isSending ? AvatarState.thinking : AvatarState.idle),
+                size: 140,
+              ),
             ),
             const SizedBox(height: 20),
-            Text('أنا هنا أسمعك',
+            Text(first.isEmpty ? 'أهلاً بيك!' : 'أهلاً يا $first!',
                 style: theme.textTheme.headlineSmall
                     ?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             Text(
-              'احكيلي يومك زي ما هو. أقدر أفتكر أهدافك وتقدمك، وأساعدك تختار خطوة مناسبة من غير ضغط.',
+              'تحب نبدأ بإيه؟ اضغط على واحدة وقولّي بصوتك، وأنا هسجّلها.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant, height: 1.5),
@@ -818,11 +905,31 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
               alignment: WrapAlignment.center,
               spacing: 8,
               runSpacing: 8,
-              children: const [
-                _PromptChip(text: 'كان يومي طويل ومحتاج أرتب أفكاري'),
-                _PromptChip(text: 'تابع معايا تقدمي في هدفي'),
-                _PromptChip(text: 'ساعدني أختار خطوة لبكرة'),
+              children: [
+                ActionChip(
+                  avatar: const Text('💸'),
+                  label: const Text('سجّل مصروف'),
+                  onPressed: () => _startGuided('صرفت كام وعلى إيه؟'),
+                ),
+                ActionChip(
+                  avatar: const Text('📅'),
+                  label: const Text('ضيف ميعاد'),
+                  onPressed: () =>
+                      _startGuided('إيه الميعاد، وإمتى؟ مثلاً: بكرة الساعة 5'),
+                ),
+                ActionChip(
+                  avatar: const Text('🎯'),
+                  label: const Text('اعمل خطة'),
+                  onPressed: () => _startGuided(
+                      'إيه الهدف اللي عايز تخطط له، وعندك كام يوم؟'),
+                ),
               ],
+            ),
+            const SizedBox(height: 14),
+            TextButton.icon(
+              onPressed: _showTools,
+              icon: const Icon(CupertinoIcons.square_grid_2x2, size: 18),
+              label: const Text('كل الأدوات'),
             ),
           ],
         ),
@@ -949,23 +1056,6 @@ class _CompanionNote extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PromptChip extends StatelessWidget {
-  final String text;
-  const _PromptChip({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return ActionChip(
-      label: Text(text),
-      onPressed: () {
-        final state =
-            context.findAncestorStateOfType<_VoiceCompanionScreenState>();
-        state?._sendTurn(text);
-      },
     );
   }
 }

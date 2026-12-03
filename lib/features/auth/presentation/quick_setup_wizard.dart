@@ -1,3 +1,4 @@
+import '../../ai_companion/companion_nav.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -149,7 +150,7 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
 
       // 7. Navigate directly to HomeScreen (Dashboard)
       if (mounted) {
-        context.go('/dashboard');
+        context.go(kHomeRoute);
       }
     } catch (e) {
       if (mounted) {
