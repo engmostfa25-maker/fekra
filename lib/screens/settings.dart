@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
@@ -458,7 +459,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.link,
                     iconBg: const Color(0xFF5856D6),
                     title: 'ربط الحسابات (Google / Facebook / الهاتف)',
-                    subtitle: 'Google: ${s.linkedGoogle ? "مربوط" : "غير مربوط"} • الهاتف: ${s.linkedPhone ? "مربوط" : "غير مربوط"}',
+                    subtitle: 'Google: غير مربوط • الهاتف: ${(Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty ? "مربوط" : "غير مربوط"}',
                     onTap: () => _manageLinkedAccountsDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -1304,8 +1305,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
-          final s = ref.watch(fekraProvider).settings;
-          final n = ref.read(fekraProvider.notifier);
+          final phoneLinked =
+              (Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty;
           return CupertinoAlertDialog(
             title: const Text('ربط الحسابات'),
             content: Material(
@@ -1313,32 +1314,74 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SwitchListTile(
+                  ListTile(
                     dense: true,
                     title: const Text('Google', style: TextStyle(fontSize: 13)),
-                    value: s.linkedGoogle,
-                    onChanged: (v) {
-                      n.updateSettings(s.copyWith(linkedGoogle: v));
-                      setState(() {});
+                    subtitle: const Text(
+                      'غير مربوط — بيحتاج تفعيل من إعدادات حساب المطوّر',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    trailing: const Icon(CupertinoIcons.link, size: 16),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showCupertinoDialog(
+                        context: context,
+                        builder: (d) => CupertinoAlertDialog(
+                          title: const Text('ربط Google'),
+                          content: const Text(
+                            'ربط Google و Facebook محتاج إعداد حسابات المطوّر (Google Cloud و Meta) الأول، وبعدها هيشتغل الربط من هنا مباشرة.',
+                          ),
+                          actions: [
+                            CupertinoDialogAction(
+                              onPressed: () => Navigator.pop(d),
+                              child: const Text('حسنًا'),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                   ),
-                  SwitchListTile(
+                  ListTile(
                     dense: true,
                     title: const Text('Facebook', style: TextStyle(fontSize: 13)),
-                    value: s.linkedFacebook,
-                    onChanged: (v) {
-                      n.updateSettings(s.copyWith(linkedFacebook: v));
-                      setState(() {});
+                    subtitle: const Text(
+                      'غير مربوط — بيحتاج تفعيل من إعدادات حساب المطوّر',
+                      style: TextStyle(fontSize: 11),
+                    ),
+                    trailing: const Icon(CupertinoIcons.link, size: 16),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      showCupertinoDialog(
+                        context: context,
+                        builder: (d) => CupertinoAlertDialog(
+                          title: const Text('ربط Facebook'),
+                          content: const Text(
+                            'ربط Google و Facebook محتاج إعداد حسابات المطوّر (Google Cloud و Meta) الأول، وبعدها هيشتغل الربط من هنا مباشرة.',
+                          ),
+                          actions: [
+                            CupertinoDialogAction(
+                              onPressed: () => Navigator.pop(d),
+                              child: const Text('حسنًا'),
+                            ),
+                          ],
+                        ),
+                      );
                     },
                   ),
-                  SwitchListTile(
+                  ListTile(
                     dense: true,
                     title: const Text('رقم الهاتف (OTP)', style: TextStyle(fontSize: 13)),
-                    value: s.linkedPhone,
-                    onChanged: (v) {
-                      n.updateSettings(s.copyWith(linkedPhone: v));
-                      setState(() {});
-                    },
+                    subtitle: Text(
+                      phoneLinked
+                          ? 'مربوط مع حسابك الحالي'
+                          : 'بيترابط تلقائيًا لما تسجل دخولك برقم تليفونك',
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                    trailing: Icon(
+                      phoneLinked ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                      size: 18,
+                      color: phoneLinked ? const Color(0xFF34C759) : Colors.grey,
+                    ),
                   ),
                 ],
               ),

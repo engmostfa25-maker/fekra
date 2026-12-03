@@ -308,9 +308,9 @@ class AppSettings {
     this.appLockMethod = 'بصمة الوجه',
     required this.lastSyncTime,
     this.wifiOnlySync = true,
-    this.linkedGoogle = true,
+    this.linkedGoogle = false,
     this.linkedFacebook = false,
-    this.linkedPhone = true,
+    this.linkedPhone = false,
     this.themeMode = 'light',
     this.isPro = false,
   });
