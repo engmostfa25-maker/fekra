@@ -19,6 +19,7 @@ import '../../../database/app_database.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../ai_router/services/local_context_builder.dart';
+import '../services/companion_study_loader.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../services/companion_context.dart';
 import '../models/companion_message.dart';
@@ -395,6 +396,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final state = ref.read(fekraProvider);
       final now = DateTime.now();
       final appContext = buildCompanionContext(state, now);
+      try {
+        appContext['study'] =
+            await loadStudyContext(ref.read(appDatabaseProvider), now);
+      } catch (e) {
+        debugPrint('Study context unavailable; continuing without it: $e');
+      }
       try {
         final snapshot = await LocalContextBuilder.buildSnapshot(
           db: ref.read(appDatabaseProvider),
