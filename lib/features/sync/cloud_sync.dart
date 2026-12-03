@@ -7,8 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'state_merge.dart';
 
-/// Master switch. Stays false until the two-phone test passes.
-const bool kEnableCloudSync = false;
+/// Master switch. TEST BUILD: on while the two-phone test runs.
+const bool kEnableCloudSync = true;
 
 /// Syncs the app state snapshot to `public.user_state` for the signed-in user.
 class CloudSync {
