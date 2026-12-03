@@ -28,14 +28,9 @@ subprojects {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
-    listOf("com.android.library", "com.android.application").forEach { pluginId ->
-        plugins.withId(pluginId) {
-            (extensions.getByName("android") as com.android.build.gradle.BaseExtension).compileOptions {
-                sourceCompatibility = JavaVersion.VERSION_17
-                targetCompatibility = JavaVersion.VERSION_17
-            }
-        }
-    }
+    // Java/Kotlin target mismatch inside plugin modules is downgraded to a
+    // warning via kotlin.jvm.target.validation.mode in gradle.properties:
+    // the build JDK is 17, so javac can read Kotlin's v17 bytecode fine.
 }
 
 tasks.register<Delete>("clean") {

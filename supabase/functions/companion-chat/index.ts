@@ -40,6 +40,23 @@ Deno.serve(async (req: Request) => {
     const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
     if (!apiKey) return jsonResponse({ error: "AI service is not configured" }, 500);
 
+    // Resolve the caller (client sends the user JWT via supabase.functions.invoke).
+    const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const callerJwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    let userId: string | null = null;
+    if (callerJwt && supaUrl && serviceKey) {
+      try {
+        const ures = await fetch(`${supaUrl}/auth/v1/user`, {
+          headers: { authorization: `Bearer ${callerJwt}`, apikey: serviceKey },
+        });
+        if (ures.ok) {
+          const u = await ures.json();
+          if (u && typeof u.id === "string") userId = u.id;
+        }
+      } catch (_) { /* measurement must never break the chat */ }
+    }
+
     const memorySummary = typeof body.memory_summary === "string" ? body.memory_summary.slice(-2000) : "";
     const firstName = body.app_context && typeof body.app_context === "object" && typeof (body.app_context as Record<string, unknown>).first_name === "string" ? ((body.app_context as Record<string, unknown>).first_name as string).slice(0, 40) : "";
     const currentDateTime = typeof body.current_datetime === "string" ? body.current_datetime.slice(0, 80) : new Date().toISOString();
@@ -166,6 +183,7 @@ ${dialectOverride}`;
     };
 
     let geminiResponse: Response | undefined;
+    let lastModelUsed = "gemini-3.8-flash";
     for (let attempt = 0; attempt < 2; attempt++) {
       geminiResponse = await requestGemini("gemini-3.8-flash");
       if (geminiResponse && geminiResponse.status !== 429 && geminiResponse.status !== 503) break;
@@ -174,6 +192,7 @@ ${dialectOverride}`;
 
     if (!geminiResponse || geminiResponse.status === 429 || geminiResponse.status === 503) {
       console.warn("Primary Gemini model is busy; trying gemini-3.5-flash-lite");
+      lastModelUsed = "gemini-3.5-flash-lite";
       geminiResponse = await requestGemini("gemini-3.5-flash-lite");
     }
 
@@ -194,6 +213,38 @@ ${dialectOverride}`;
       console.error("Gemini returned no text", JSON.stringify(result).slice(0, 1000));
       return jsonResponse({ error: "لم يصل رد صالح من المساعد. حاول مرة أخرى." }, 502);
     }
+
+    // Cost instrumentation: log measured token usage per request.
+    try {
+      const usage = result?.usage ?? result?.usageMetadata ?? null;
+      const inTok = Number(usage?.total_input_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount ?? 0) || 0;
+      const outTok = Number(usage?.total_output_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount ?? 0) || 0;
+      // Gemini Flash-class list prices (grounded 2026-12-03): $0.50/1M input, $3.00/1M output.
+      const costUsd = inTok * 0.50 / 1e6 + outTok * 3.00 / 1e6;
+      const isVoice = body.is_voice === true;
+      console.log(`companion-usage user=${userId ?? "anon"} in=${inTok} out=${outTok} cost_usd=${costUsd.toFixed(6)}`);
+      if (supaUrl && serviceKey) {
+        fetch(`${supaUrl}/rest/v1/companion_usage`, {
+          method: "POST",
+          headers: {
+            apikey: serviceKey,
+            authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({
+            user_id: userId,
+            model: lastModelUsed,
+            route: "chat",
+            is_voice: isVoice,
+            input_tokens: inTok,
+            output_tokens: outTok,
+            cost_usd: costUsd,
+            usage_raw: usage,
+          }),
+        }).catch((e) => console.warn("usage log failed", e));
+      }
+    } catch (e) { console.warn("usage instrumentation failed", e); }
 
     return new Response(responseText, {
       status: 200,
