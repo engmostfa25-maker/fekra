@@ -1,3 +1,4 @@
+import '../sync/chat_sync.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -124,6 +125,7 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
     _messages = kept;
     await p.setString('${_historyPrefix}_$_scope', jsonEncode(kept.map((m) => m.toJson()).toList()));
     await p.setString('${_memoryPrefix}_$_scope', _memory);
+    ChatSync.schedulePush();
   }
 
   // ---- window control -----------------------------------------------------

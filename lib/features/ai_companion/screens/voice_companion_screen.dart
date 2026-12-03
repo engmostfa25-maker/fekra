@@ -1,3 +1,4 @@
+import '../../sync/chat_sync.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -183,6 +184,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   Future<void> _loadConversation() async {
+    await ChatSync.pull();
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload(); // the floating avatar writes to the same history
     try {
@@ -230,6 +232,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       jsonEncode(_messages.map((message) => message.toJson()).toList()),
     );
     await prefs.setString(_memoryKey, _memorySummary);
+    ChatSync.schedulePush();
   }
 
   void _scrollToBottom({bool jump = false}) {
@@ -602,6 +605,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_historyKey);
     await prefs.remove(_memoryKey);
+    await ChatSync.clearRemote();
     if (!mounted) return;
     setState(() {
       _messages.clear();

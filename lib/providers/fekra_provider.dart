@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -875,6 +877,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// No-op while [kEnableCloudSync] is false.
   Future<void> syncFromCloud() async {
     if (!kEnableCloudSync) return;
+    unawaited(ChatSync.pull());
     final merged = await CloudSync.pullAndMerge(_encodeState(state));
     if (merged == null) {
       return;
