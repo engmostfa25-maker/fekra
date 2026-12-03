@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../providers/fekra_provider.dart';
 import '../../../services/auth_service.dart';
+import '../services/phone_activation.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({Key? key}) : super(key: key);
@@ -25,9 +28,40 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _isLoading = false;
   String? _errorMsg;
   String? _infoMsg;
+  bool _googlePending = false;
+  StreamSubscription<AuthState>? _authSub;
+
+  @override
+  void initState() {
+    super.initState();
+    // Google sign-in returns through a deep link; the session arrives here.
+    try {
+      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
+        if (!_googlePending || data.event != AuthChangeEvent.signedIn || data.session == null) return;
+        _googlePending = false;
+        final user = data.session!.user;
+        ref.read(fekraProvider.notifier).completeAuth(
+              AuthResult(
+                userId: user.id,
+                provider: 'google',
+                email: user.email,
+                displayName: (user.userMetadata?['full_name'] ?? user.userMetadata?['name']) as String?,
+                isNewUser: false,
+              ),
+            );
+        if (!mounted) return;
+        if (PhoneActivation.needed(data.session)) {
+          context.go('/activate-phone');
+        } else {
+          unawaited(_handlePostAuthNavigation());
+        }
+      });
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _phoneCtrl.dispose();
@@ -144,14 +178,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _infoMsg = null;
     });
     try {
+      _googlePending = true;
       final launched = await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'io.supabase.fekra://login-callback/',
       );
       if (!launched && mounted) {
+        _googlePending = false;
         setState(() => _errorMsg = 'تعذر فتح تسجيل الدخول عبر Google.');
       }
     } catch (e) {
+      _googlePending = false;
       if (mounted) {
         setState(() {
           _errorMsg = 'تسجيل الدخول عبر Google غير مفعّل في إعدادات الخادم حالياً. استخدم البريد الإلكتروني أو المتابعة كضيف.';

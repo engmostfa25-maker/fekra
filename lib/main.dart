@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/phone_activation_screen.dart';
+import 'features/auth/services/phone_activation.dart';
 import 'widgets/splash_intro.dart';
 import 'features/floating_avatar/floating_avatar_service.dart';
 import 'features/floating_avatar/overlay_app.dart';
@@ -125,6 +127,8 @@ class _AuthGateState extends State<AuthGate> {
         context.go('/onboarding');
       } else if (session == null && !hasLocalAuthSession) {
         context.go('/auth');
+      } else if (PhoneActivation.needed(session)) {
+        context.go('/activate-phone');
       } else if (!hasCompletedProfileSetup) {
         context.go('/quick-setup');
       } else {
@@ -209,6 +213,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/auth',
       pageBuilder: (context, state) => const CupertinoPage(child: AuthScreen()),
+    ),
+    GoRoute(
+      path: '/activate-phone',
+      pageBuilder: (context, state) => const CupertinoPage(child: PhoneActivationScreen()),
     ),
     GoRoute(
       path: '/quick-setup',
