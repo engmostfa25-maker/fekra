@@ -2,6 +2,7 @@ import 'dart:async';
 import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
 import '../features/vault/vault_watch_service.dart';
+import '../features/widget/home_widget_service.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -336,6 +337,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     state = nextState;
     if (workChanged) _syncReminders(nextState);
     _persistState(nextState);
+    unawaited(HomeWidgetService.update(nextState));
   }
 
   Future<void> _persistState(FekraState snapshot) async {
