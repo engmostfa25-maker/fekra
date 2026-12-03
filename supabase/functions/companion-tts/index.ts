@@ -8,10 +8,10 @@ const corsHeaders = {
 };
 
 const MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
-const VOICE = Deno.env.get("TTS_VOICE") || "Zubenelgenubi";
-// One constant style for every reply. The user asked for a natural Cairo (Egyptian) delivery.
-const STYLE =
-  "Speak natural Egyptian Arabic in a casual Cairo dialect, warm and relaxed, like a friendly voice note between friends. Not Modern Standard Arabic, not formal.";
+const VOICE = Deno.env.get("TTS_VOICE") || "ar-eg-techagent-12";
+// The voice is a native Egyptian Arabic voice from Gemini's Extended Voice Library
+// (26-year-old male, conversational, warm). The voice carries the accent; the style stays short.
+const STYLE = "casual, warm, friendly";
 const MAX_CHARS = 700;
 
 Deno.serve(async (req: Request) => {
