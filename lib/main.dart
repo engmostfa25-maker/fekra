@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
+import 'models/fekra_models.dart';
 import 'features/wallet/services/bank_notification_service.dart';
 import 'features/wallet/widgets/bank_tx_confirm_sheet.dart';
 import 'features/auth/presentation/phone_activation_screen.dart';
@@ -415,6 +416,23 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
           debugPrint('bank_tx payload parse failed: $e');
         }
       }
+    } else if (payload == 'salary_confirm') {
+      final s = ref.read(fekraProvider);
+      ref.read(fekraProvider.notifier).addTransaction(
+            type: TransactionType.income,
+            amount: s.profile.monthlySalary,
+            category: 'مرتب',
+            description: 'مرتب الشهر',
+          );
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        ScaffoldMessenger.of(navContext).showSnackBar(
+          const SnackBar(content: Text('اتسجل مرتب الشهر في المحفظة ✅')),
+        );
+        navContext.go('/wallet');
+      }
+    } else if (payload == 'sub_radar') {
+      rootNavigatorKey.currentContext?.go('/wallet');
     } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {

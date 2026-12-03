@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -20,6 +21,21 @@ class CloudSync {
   static Timer? _debounce;
   static bool _applying = false;
   static bool _pulled = false;
+
+  /// Set from the app's wifiOnlySync setting. When true, pushes and pulls
+  /// only happen on unmetered connections (wifi/ethernet).
+  static bool wifiOnly = false;
+
+  static Future<bool> _connectionAllowsSync() async {
+    if (!wifiOnly || kIsWeb) return true;
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+    } catch (_) {
+      return true; // cannot check: do not block sync
+    }
+  }
 
   static String? get _userId {
     if (!kEnableCloudSync) return null;
@@ -59,6 +75,7 @@ class CloudSync {
   /// or the request failed. Never throws.
   static Future<bool> pushNow(Map<String, dynamic> Function() snapshot) async {
     if (_applying || !_pulled) return false;
+    if (!await _connectionAllowsSync()) return false;
     final uid = _userId;
     if (uid == null) return false;
     final s = snapshot();
@@ -82,6 +99,7 @@ class CloudSync {
   static Future<void> _push(Map<String, dynamic> snapshot) async {
     final uid = _userId;
     if (uid == null) return;
+    if (!await _connectionAllowsSync()) return;
     try {
       final p = await SharedPreferences.getInstance();
       final at = p.getString(_localAtKey) ?? DateTime.now().toUtc().toIso8601String();
@@ -102,6 +120,7 @@ class CloudSync {
   ) async {
     final uid = _userId;
     if (uid == null) return null;
+    if (!await _connectionAllowsSync()) return null;
     try {
       final p = await SharedPreferences.getInstance();
       _pulled = false;

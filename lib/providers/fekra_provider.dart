@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
+import '../features/vault/vault_watch_service.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -288,6 +289,41 @@ class FekraNotifier extends StateNotifier<FekraState> {
     SmartReminderService.syncNightlyReview(
       enabled: s.settings.nightlyCheckIn,
       hour: s.settings.nightlyHour,
+    );
+    SmartReminderService.setWorkFocus(
+      enabled: s.settings.workFocusMode,
+      workStartHour: s.profile.workStartHour,
+      workEndHour: s.profile.workEndHour,
+      workDays: s.profile.workDays,
+    );
+    CloudSync.wifiOnly = s.settings.wifiOnlySync;
+
+    // Subscription radar: group recurring subscriptions, next renewal is one
+    // month after the latest charge of each.
+    final recurring = <String, FekraTransaction>{};
+    for (final t in s.transactions.where((t) => t.isRecurringSub)) {
+      final key = '${t.category}|${t.description}|${t.amount}';
+      final prev = recurring[key];
+      if (prev == null || t.date.isAfter(prev.date)) recurring[key] = t;
+    }
+    final subs = recurring.values
+        .map((t) => (
+              id: t.id,
+              title: t.description.isNotEmpty ? t.description : t.category,
+              amount: t.amount,
+              nextRenewal: DateTime(t.date.year, t.date.month + 1, t.date.day),
+            ))
+        .toList();
+    SmartReminderService.syncSubscriptionRadar(
+      enabled: s.settings.subRadarEnabled,
+      daysBefore: s.settings.subRadarDays,
+      subs: subs,
+    );
+    SmartReminderService.syncSalaryReminder(
+      enabled: s.settings.autoSalaryEnabled,
+      salaryDay: s.profile.salaryDay,
+      monthlySalary: s.profile.monthlySalary,
+      currency: s.profile.currency,
     );
   }
 
@@ -612,6 +648,20 @@ class FekraNotifier extends StateNotifier<FekraState> {
       newSettings.quietEndHour,
     );
     final old = state.settings;
+    CloudSync.wifiOnly = newSettings.wifiOnlySync;
+    if (old.workFocusMode != newSettings.workFocusMode) {
+      SmartReminderService.setWorkFocus(
+        enabled: newSettings.workFocusMode,
+        workStartHour: state.profile.workStartHour,
+        workEndHour: state.profile.workEndHour,
+        workDays: state.profile.workDays,
+      );
+    }
+    if (old.subRadarEnabled != newSettings.subRadarEnabled ||
+        old.subRadarDays != newSettings.subRadarDays ||
+        old.autoSalaryEnabled != newSettings.autoSalaryEnabled) {
+      _syncReminders(state.copyWith(settings: newSettings));
+    }
     SmartReminderService.setEventLeadMinutes(newSettings.eventReminderMinutes);
     if (old.nightlyCheckIn != newSettings.nightlyCheckIn || old.nightlyHour != newSettings.nightlyHour) {
       SmartReminderService.syncNightlyReview(
@@ -629,6 +679,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   void updateVault(EmergencyVaultConfig newVault) {
     _setStateAndPersist(state.copyWith(vault: newVault));
+    unawaited(VaultWatchService.sync(newVault));
   }
 
   bool isDuringWorkHours(DateTime dt) {
@@ -701,6 +752,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           personName: personName,
         );
     _setStateAndPersist(state.copyWith(transactions: [newTx, ...state.transactions]));
+    if (newTx.isRecurringSub) _syncReminders(state);
   }
 
   void addCommitment({
@@ -816,7 +868,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
     String? description,
   }) {
     if (personIds.isEmpty || totalAmount <= 0) return;
-    final share = totalAmount / (personIds.length + 1); // User + friends
+    // Apply the bill-rounding setting (0 = exact amounts). When rounding,
+    // friends' shares are rounded and the user's own share absorbs the
+    // remainder so the total always adds up.
+    final rounding = state.settings.billSplitRounding;
+    var share = totalAmount / (personIds.length + 1); // User + friends
+    if (rounding > 0) {
+      share = (share / rounding).round() * rounding.toDouble();
+    }
+    final myShare = (totalAmount - share * personIds.length)
+        .clamp(0, double.infinity)
+        .toDouble();
     for (final pid in personIds) {
       updatePersonBalance(pid, share, description ?? 'تقسيم فاتورة');
     }
@@ -824,7 +886,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       tx: FekraTransaction(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         type: TransactionType.expense,
-        amount: share,
+        amount: myShare,
         category: 'طعام',
         description: 'نصيبي من فاتورة: ${description ?? "مشتركة"}',
         date: DateTime.now(),
@@ -898,6 +960,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   Future<void> syncFromCloud() async {
     if (!kEnableCloudSync) return;
     unawaited(ChatSync.pull());
+    unawaited(VaultWatchService.sync(state.vault));
     final merged = await CloudSync.pullAndMerge(_encodeState(state));
     if (merged == null) {
       return;

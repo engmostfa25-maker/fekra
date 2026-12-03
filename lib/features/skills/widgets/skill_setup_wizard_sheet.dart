@@ -126,10 +126,14 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
         customCourseUrl: customUrl.isNotEmpty ? customUrl : null,
       );
 
-      // 2. Save and Auto-Schedule into EventsTable
+      // 2. Save and Auto-Schedule into EventsTable (holiday days get the
+      // profile's longer holiday-learning duration)
+      final profile = ref.read(fekraProvider).profile;
       await service.saveRoadmapAndSchedule(
         roadmap: roadmap,
         prayerTimes: prayerTimes,
+        workDays: profile.workDays,
+        vacationMinutes: profile.vacationStudyMinutes,
       );
 
       await ref.read(fekraProvider.notifier).refreshFromDb(db);

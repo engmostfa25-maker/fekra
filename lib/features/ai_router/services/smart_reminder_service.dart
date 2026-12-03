@@ -241,7 +241,9 @@ class SmartReminderService {
     if (beforeTime.isAfter(now)) {
       final notifId = (event.id.hashCode.abs() % 100000) * 2;
       try {
-        final tzBefore = tz.TZDateTime.from(beforeTime, tz.local);
+        // Study/skill reminders are not urgent: focus mode may defer them.
+        final urgent = event.category == 'appointment' || event.category == 'class_lesson';
+        final tzBefore = adjustForFocus(tz.TZDateTime.from(beforeTime, tz.local), urgent: urgent);
         await _zonedScheduleWithExactFallback(
           id: notifId,
           title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
@@ -298,6 +300,49 @@ class SmartReminderService {
     }
   }
 
+  // Focus mode: defer non-urgent notifications that would fire during work
+  // hours to 30 minutes after work ends.
+  static bool _workFocusEnabled = false;
+  static int _workStartHour = 9;
+  static int _workEndHour = 17;
+  static List<String> _workDays = const [];
+
+  static const _dayToWeekday = {
+    'الإثنين': 1, 'الاثنين': 1,
+    'الثلاثاء': 2,
+    'الأربعاء': 3, 'الاربعاء': 3,
+    'الخميس': 4,
+    'الجمعة': 5,
+    'السبت': 6,
+    'الأحد': 7, 'الاحد': 7,
+  };
+
+  static void setWorkFocus({
+    required bool enabled,
+    required int workStartHour,
+    required int workEndHour,
+    required List<String> workDays,
+  }) {
+    _workFocusEnabled = enabled;
+    _workStartHour = workStartHour;
+    _workEndHour = workEndHour;
+    _workDays = workDays;
+  }
+
+  /// When focus mode is on, a non-urgent notification scheduled inside work
+  /// hours is moved to 30 minutes after work ends that day.
+  static tz.TZDateTime adjustForFocus(tz.TZDateTime when, {bool urgent = false}) {
+    if (!_workFocusEnabled || urgent) return when;
+    final isWorkDay = _workDays.isEmpty ||
+        _workDays.any((d) => _dayToWeekday[d] == when.weekday);
+    if (!isWorkDay) return when;
+    if (when.hour >= _workStartHour && when.hour < _workEndHour) {
+      return tz.TZDateTime(
+          tz.local, when.year, when.month, when.day, _workEndHour, 30);
+    }
+    return when;
+  }
+
   static int _instantNotifId = 70000;
 
   /// Show an immediate local notification (used for bank-transaction
@@ -331,6 +376,89 @@ class SmartReminderService {
     }
   }
 
+  static const _notifDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      channelId,
+      channelName,
+      channelDescription: channelDescription,
+      importance: Importance.max,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(sound: 'default'),
+  );
+
+  /// Subscription radar: for each recurring subscription, notify [daysBefore]
+  /// days before its next monthly renewal, at 10:00. Rebuilds the whole set
+  /// on every call; pass enabled=false or an empty list to clear.
+  static Future<void> syncSubscriptionRadar({
+    required bool enabled,
+    required int daysBefore,
+    required List<({String id, String title, double amount, DateTime nextRenewal})> subs,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    const baseId = 60000;
+    try {
+      for (var i = 0; i < 20; i++) {
+        await _notifications.cancel(id: baseId + i);
+      }
+      if (!enabled) return;
+      final now = DateTime.now();
+      var i = 0;
+      for (final s in subs.take(20)) {
+        final alert = DateTime(s.nextRenewal.year, s.nextRenewal.month,
+                s.nextRenewal.day, 10, 0)
+            .subtract(Duration(days: daysBefore));
+        if (!alert.isAfter(now)) continue;
+        await _zonedScheduleWithExactFallback(
+          id: baseId + i++,
+          title: '📡 رادار الاشتراكات: ${s.title}',
+          body:
+              'اشتراك ${s.title} (${s.amount.toStringAsFixed(0)} ج.م) هيتجدد بعد $daysBefore أيام. لسه محتاجه؟',
+          scheduledDate:
+              adjustForFocus(tz.TZDateTime.from(alert, tz.local)),
+          notificationDetails: _notifDetails,
+          payload: 'sub_radar',
+        );
+      }
+    } catch (e) {
+      debugPrint('syncSubscriptionRadar failed: $e');
+    }
+  }
+
+  /// Monthly salary confirmation: on salaryDay at 12:00, ask whether the
+  /// salary landed. Tapping the notification records the income.
+  static Future<void> syncSalaryReminder({
+    required bool enabled,
+    required int salaryDay,
+    required double monthlySalary,
+    required String currency,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    const salaryNotifId = 61000;
+    try {
+      await _notifications.cancel(id: salaryNotifId);
+      if (!enabled || salaryDay < 1 || monthlySalary <= 0) return;
+      final now = DateTime.now();
+      var when = DateTime(now.year, now.month, salaryDay.clamp(1, 28), 12, 0);
+      if (!when.isAfter(now)) {
+        when = DateTime(now.year, now.month + 1, salaryDay.clamp(1, 28), 12, 0);
+      }
+      await _zonedScheduleWithExactFallback(
+        id: salaryNotifId,
+        title: '💰 مرتب الشهر نزل؟',
+        body:
+            'اضغط لتأكيد نزول مرتب ${monthlySalary.toStringAsFixed(0)} $currency وتسجيله في المحفظة',
+        scheduledDate: adjustForFocus(tz.TZDateTime.from(when, tz.local)),
+        notificationDetails: _notifDetails,
+        payload: 'salary_confirm',
+      );
+    } catch (e) {
+      debugPrint('syncSalaryReminder failed: $e');
+    }
+  }
+
   /// Schedules the daily review reminder at [hour]:00, or cancels it when
   /// [enabled] is false. Safe to call repeatedly.
   static Future<void> syncNightlyReview({required bool enabled, required int hour}) async {
@@ -350,7 +478,7 @@ class SmartReminderService {
         id: reviewNotifId,
         title: '🌙 مراجعة اليوم في فكرة',
         body: 'هل سجلت حصصك ومواعيد مذاكرتك ومصاريف النهاردة؟ اضغط للتسجيل الصوتي السريع',
-        scheduledDate: scheduledDate,
+        scheduledDate: adjustForFocus(scheduledDate),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             channelId,
