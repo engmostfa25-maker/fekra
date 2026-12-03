@@ -9,7 +9,8 @@ class HomeWidgetService {
   HomeWidgetService._();
 
   static Future<void> update(FekraState s) async {
-    if (kIsWeb) return;
+    // Android widget only. iOS needs a WidgetKit extension (Xcode work, not yet built).
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       final now = DateTime.now();
       final todaySpend = s.transactions

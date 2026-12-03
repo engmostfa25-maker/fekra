@@ -1,4 +1,4 @@
-import 'package:android_intent_plus/android_intent.dart';
+import '../../../core/utils/platform_settings.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -74,13 +74,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
 
   Future<void> _openDeviceSecuritySettings() async {
     if (kIsWeb) return;
-    try {
-      await const AndroidIntent(
-        action: 'android.settings.SECURITY_SETTINGS',
-      ).launch();
-    } catch (e) {
-      debugPrint('Open security settings failed: $e');
-    }
+    await PlatformSettings.openSecuritySettings();
   }
 
   @override

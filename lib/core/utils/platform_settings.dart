@@ -1,0 +1,39 @@
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:flutter/foundation.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// Opens the closest system settings screen on each platform.
+/// Android: the exact settings page. iOS: the app's own page in Settings
+/// (iOS does not allow deep links to other system pages).
+class PlatformSettings {
+  PlatformSettings._();
+
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  static bool get _isIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  static Future<void> openSecuritySettings() async {
+    try {
+      if (_isAndroid) {
+        await const AndroidIntent(action: 'android.settings.SECURITY_SETTINGS').launch();
+      } else if (_isIOS) {
+        await launchUrl(Uri.parse('app-settings:'));
+      }
+    } catch (e) {
+      debugPrint('openSecuritySettings failed: $e');
+    }
+  }
+
+  static Future<void> openBatterySettings() async {
+    try {
+      if (_isAndroid) {
+        await const AndroidIntent(action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').launch();
+      } else if (_isIOS) {
+        await launchUrl(Uri.parse('app-settings:'));
+      }
+    } catch (e) {
+      debugPrint('openBatterySettings failed: $e');
+    }
+  }
+}

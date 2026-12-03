@@ -10,11 +10,11 @@ import '../features/ai_router/services/smart_reminder_service.dart';
 import '../core/config/app_config.dart';
 import '../features/account/account_deletion.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
-import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../features/auth/services/app_lock_service.dart';
 import '../features/wallet/services/bank_notification_service.dart';
 import '../core/services/data_export.dart';
+import '../core/utils/platform_settings.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -1196,11 +1196,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: const Text('فتح إعدادات الهاتف'),
               onPressed: () async {
                 Navigator.pop(ctx);
-                try {
-                  await const AndroidIntent(
-                    action: 'android.settings.SECURITY_SETTINGS',
-                  ).launch();
-                } catch (_) {}
+                await PlatformSettings.openSecuritySettings();
               },
             ),
           ],
@@ -1914,9 +1910,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
           FilledButton(
             onPressed: () async {
               Navigator.pop(ctx);
-              try {
-                await const AndroidIntent(action: 'android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS').launch();
-              } catch (_) {}
+              await PlatformSettings.openBatterySettings();
             },
             child: const Text('افتح إعدادات البطارية'),
           ),
