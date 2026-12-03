@@ -1,0 +1,19 @@
+name: Build iOS (simulator, no signing)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev/fixes-batch-1]
+    paths: ['ios/**', 'lib/**', 'pubspec.yaml', '.github/workflows/build-ios-simulator.yml']
+
+jobs:
+  ios-simulator:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --simulator --no-codesign
