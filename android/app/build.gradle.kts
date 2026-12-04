@@ -31,25 +31,31 @@ android {
         versionName = flutter.versionName
     }
 
-    // Release signing: a fixed keystore supplied through environment variables
-    // (CI secrets). Without them the build falls back to the debug key, which
-    // is NOT stable across CI runs and breaks in-place updates.
-    val releaseKeystorePath = System.getenv("FEKRA_KEYSTORE_PATH")
+    // Release signing. DEVELOPMENT KEY ONLY: android/ci/fekra-dev.jks is committed to
+    // this public repo on purpose so every CI build carries the SAME signature and
+    // APKs update in place. Anyone can sign with it, so it is NOT the Play key.
+    // Play App Signing holds the real key at publish time; rotate before launch.
+    // Environment variables (FEKRA_KEYSTORE_PATH etc.) override it if ever supplied.
+    val envKeystore = System.getenv("FEKRA_KEYSTORE_PATH")
     signingConfigs {
-        if (releaseKeystorePath != null && file(releaseKeystorePath).exists()) {
-            create("release") {
-                storeFile = file(releaseKeystorePath)
+        create("release") {
+            if (envKeystore != null && file(envKeystore).exists()) {
+                storeFile = file(envKeystore)
                 storePassword = System.getenv("FEKRA_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("FEKRA_KEY_ALIAS")
                 keyPassword = System.getenv("FEKRA_KEY_PASSWORD")
+            } else {
+                storeFile = file("../ci/fekra-dev.jks")
+                storePassword = "fekra-dev-key"
+                keyAlias = "fekradev"
+                keyPassword = "fekra-dev-key"
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = if (signingConfigs.findByName("release") != null)
-                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
