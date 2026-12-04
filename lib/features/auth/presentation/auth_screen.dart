@@ -25,6 +25,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   bool _isSignUpMode = false;
   bool _obscurePassword = true;
+  bool _showPhone = false;
   bool _isLoading = false;
   String? _errorMsg;
   String? _infoMsg;
@@ -291,420 +292,508 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
+  static const _brandBlue = Color(0xFF007AFF);
+  static const _brandIndigo = Color(0xFF5856D6);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: ListView(
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              children: [
-                const SizedBox(height: 8),
-                // App Brand Hero Header
-                Container(
-                  padding: const EdgeInsets.all(22),
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: Stack(
+          children: [
+            // Soft brand glow behind the header.
+            Positioned(
+              top: -120,
+              left: -60,
+              right: -60,
+              child: IgnorePointer(
+                child: Container(
+                  height: 340,
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: theme.colorScheme.outlineVariant),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-                        blurRadius: 18,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF007AFF), Color(0xFF5856D6)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF007AFF).withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(CupertinoIcons.sparkles, color: Colors.white, size: 28),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'مرحباً بك في فكرة',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'سجّل دخولك لحفظ ومزامنة محفظتك، ديونك، ومواعيدك بأمان.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
+                    gradient: RadialGradient(
+                      colors: [
+                        _brandBlue.withValues(alpha: isDark ? 0.22 : 0.14),
+                        _brandBlue.withValues(alpha: 0),
+                      ],
+                      radius: 0.75,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 18),
-
-                // Error Message Banner
-                if (_errorMsg != null)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFECEB),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFFF3B30).withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(CupertinoIcons.exclamationmark_circle_fill,
-                            color: Color(0xFFFF3B30), size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMsg!,
-                            style: const TextStyle(
-                              color: Color(0xFFD70015),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                // Info Message Banner
-                if (_infoMsg != null)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFECFDF5),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.35)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(CupertinoIcons.checkmark_circle_fill,
-                            color: Color(0xFF10B981), size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _infoMsg!,
-                            style: const TextStyle(
-                              color: Color(0xFF065F46),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              fontFamily: 'Cairo',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                // Email & Password Card (Active on Supabase)
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: theme.colorScheme.outlineVariant),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              ),
+            ),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: ListView(
+                    physics: const BouncingScrollPhysics(),
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              _isSignUpMode ? 'إنشاء حساب جديد' : 'تسجيل الدخول بالبريد',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: theme.colorScheme.onSurface,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          CupertinoButton(
-                            padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
-                            onPressed: () => setState(() {
-                              _isSignUpMode = !_isSignUpMode;
-                              _errorMsg = null;
-                              _infoMsg = null;
-                            }),
-                            child: Text(
-                              _isSignUpMode ? 'لديك حساب؟ دخول' : 'حساب جديد؟',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                fontFamily: 'Cairo',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      _brandHeader(theme),
+                      const SizedBox(height: 28),
+                      if (_errorMsg != null)
+                        _banner(_errorMsg!, error: true),
+                      if (_infoMsg != null)
+                        _banner(_infoMsg!, error: false),
+                      _googleButton(theme, isDark),
+                      const SizedBox(height: 18),
+                      _orDivider(theme),
+                      const SizedBox(height: 18),
+                      _emailCard(theme),
                       const SizedBox(height: 12),
-                      CupertinoTextField(
-                        controller: _emailCtrl,
-                        keyboardType: TextInputType.emailAddress,
-                        placeholder: 'البريد الإلكتروني (example@mail.com)',
-                        placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
-                        style: TextStyle(color: theme.colorScheme.onSurface, fontFamily: 'Cairo', fontSize: 13.5),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
+                      _phoneSection(theme),
                       const SizedBox(height: 10),
-                      CupertinoTextField(
-                        controller: _passwordCtrl,
-                        obscureText: _obscurePassword,
-                        placeholder: 'كلمة المرور (6 أحرف فأكثر)',
-                        placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
-                        style: TextStyle(color: theme.colorScheme.onSurface, fontFamily: 'Cairo', fontSize: 13.5),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                        suffix: CupertinoButton(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: Size.zero,
-                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                          child: Icon(
-                            _obscurePassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-                            size: 18,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      CupertinoButton(
-                        color: const Color(0xFF007AFF),
-                        borderRadius: BorderRadius.circular(14),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        onPressed: _isLoading ? null : _submitEmailAuth,
-                        child: _isLoading
-                            ? const CupertinoActivityIndicator(color: Colors.white)
-                            : Text(
-                                _isSignUpMode ? 'إنشاء الحساب' : 'تسجيل الدخول',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontFamily: 'Cairo',
-                                  fontSize: 14.5,
-                                ),
-                              ),
-                      ),
+                      _guestButton(theme),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                // Phone OTP Card
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: theme.colorScheme.outlineVariant),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'تسجيل برقم الموبايل (SMS OTP)',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text('🇪🇬', style: TextStyle(fontSize: 15)),
-                                const SizedBox(width: 5),
-                                Text(
-                                  '+20',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
-                                    color: theme.colorScheme.onSurface,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: CupertinoTextField(
-                              controller: _phoneCtrl,
-                              keyboardType: TextInputType.phone,
-                              placeholder: '010XXXXXXXX',
-                              placeholderStyle:
-                                  TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                              style: TextStyle(
-                                color: theme.colorScheme.onSurface,
-                                fontFamily: 'Cairo',
-                                fontWeight: FontWeight.w600,
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      CupertinoButton(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(14),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        onPressed: _isLoading ? null : _sendOtp,
-                        child: Text(
-                          'إرسال كود التحقق (OTP)',
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurface,
-                            fontWeight: FontWeight.w700,
-                            fontFamily: 'Cairo',
-                            fontSize: 13.5,
-                          ),
-                        ),
-                      ),
-                    ],
+  Widget _brandHeader(ThemeData theme) {
+    return Column(
+      children: [
+        Container(
+          width: 76,
+          height: 76,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [_brandBlue, _brandIndigo],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [
+              BoxShadow(
+                color: _brandBlue.withValues(alpha: 0.35),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: const Icon(CupertinoIcons.sparkles, color: Colors.white, size: 38),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'فكرة • Fekra',
+          style: TextStyle(
+            fontSize: 28,
+            fontWeight: FontWeight.w800,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '«قولها في ريكورد، وفكرة هترتبلك حياتك»',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            height: 1.5,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'سجّل دخولك عشان بياناتك تتحفظ وتتزامن على كل أجهزتك.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.5,
+            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _banner(String text, {required bool error}) {
+    final color = error ? const Color(0xFFFF3B30) : const Color(0xFF10B981);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            error ? CupertinoIcons.exclamationmark_circle_fill : CupertinoIcons.checkmark_circle_fill,
+            color: color,
+            size: 19,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: color,
+                fontSize: 12.5,
+                height: 1.4,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'Cairo',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _googleButton(ThemeData theme, bool isDark) {
+    final bg = isDark ? const Color(0xFF1F2937) : Colors.white;
+    return Material(
+      color: bg,
+      elevation: isDark ? 0 : 1.5,
+      shadowColor: Colors.black.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _isLoading ? null : _signInWithGoogle,
+        child: Container(
+          height: 54,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_isLoading)
+                const SizedBox(width: 22, height: 22, child: CupertinoActivityIndicator())
+              else
+                const SizedBox(width: 22, height: 22, child: CustomPaint(painter: _GoogleGPainter())),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  'المتابعة بحساب Google',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isDark ? Colors.white : const Color(0xFF1F1F1F),
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Cairo',
+                    fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 16),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-                // Divider
-                Row(
-                  children: [
-                    Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
-                    Flexible(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          'أو الدخول السريع',
-                          style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
-                  ],
-                ),
-                const SizedBox(height: 14),
+  Widget _orDivider(ThemeData theme) {
+    return Row(
+      children: [
+        Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            'أو بالبريد الإلكتروني',
+            style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ),
+        Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
+      ],
+    );
+  }
 
-                // Google Sign-In
-                CupertinoButton(
-                  color: isDark ? theme.colorScheme.surfaceContainerHighest : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
-                  onPressed: _isLoading ? null : _signInWithGoogle,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(CupertinoIcons.globe, color: Color(0xFFEA4335), size: 20),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'المتابعة عبر Google',
-                          style: TextStyle(
-                            color: isDark ? Colors.white : Colors.black87,
-                            fontWeight: FontWeight.w600,
-                            fontFamily: 'Cairo',
-                            fontSize: 14,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
+  InputDecoration _fieldDecoration(ThemeData theme, String hint, IconData icon, {Widget? suffix}) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurfaceVariant),
+      prefixIcon: Icon(icon, size: 19, color: theme.colorScheme.onSurfaceVariant),
+      suffixIcon: suffix,
+      filled: true,
+      fillColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: _brandBlue, width: 1.6),
+      ),
+    );
+  }
 
-                // Anonymous Guest Mode Button (Local-First)
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: const Color(0xFF007AFF).withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
-                    onPressed: _isLoading ? null : _signInAsGuest,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(CupertinoIcons.bolt_fill, color: Color(0xFF007AFF), size: 18),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'تجربة التطبيق كضيف (حفظ محلي)',
-                            style: TextStyle(
-                              color: theme.colorScheme.primary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'Cairo',
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+  Widget _emailCard(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    Widget tab(String label, bool selected, VoidCallback onTap) => Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: selected ? scheme.surface : Colors.transparent,
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: selected
+                    ? [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 6, offset: const Offset(0, 2))]
+                    : null,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  fontFamily: 'Cairo',
+                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
                 ),
-                const SizedBox(height: 24),
+              ),
+            ),
+          ),
+        );
+    void setMode(bool signUp) => setState(() {
+          _isSignUpMode = signUp;
+          _errorMsg = null;
+          _infoMsg = null;
+        });
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                tab('تسجيل الدخول', !_isSignUpMode, () => setMode(false)),
+                tab('حساب جديد', _isSignUpMode, () => setMode(true)),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _emailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            textDirection: TextDirection.ltr,
+            style: const TextStyle(fontSize: 14, fontFamily: 'Cairo'),
+            decoration: _fieldDecoration(theme, 'البريد الإلكتروني', CupertinoIcons.mail),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _passwordCtrl,
+            obscureText: _obscurePassword,
+            textDirection: TextDirection.ltr,
+            autofillHints: const [AutofillHints.password],
+            style: const TextStyle(fontSize: 14, fontFamily: 'Cairo'),
+            onSubmitted: (_) {
+              if (!_isLoading) _submitEmailAuth();
+            },
+            decoration: _fieldDecoration(
+              theme,
+              'كلمة المرور (6 أحرف فأكثر)',
+              CupertinoIcons.lock,
+              suffix: IconButton(
+                splashRadius: 18,
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                icon: Icon(
+                  _obscurePassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
+                  size: 19,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _primaryButton(
+            label: _isSignUpMode ? 'إنشاء الحساب' : 'تسجيل الدخول',
+            onPressed: _isLoading ? null : _submitEmailAuth,
+            loading: _isLoading,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _primaryButton({required String label, required VoidCallback? onPressed, bool loading = false}) {
+    return Opacity(
+      opacity: onPressed == null && !loading ? 0.6 : 1,
+      child: Container(
+        height: 52,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [_brandBlue, _brandIndigo]),
+          borderRadius: BorderRadius.circular(15),
+          boxShadow: [
+            BoxShadow(color: _brandBlue.withValues(alpha: 0.28), blurRadius: 14, offset: const Offset(0, 5)),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: onPressed,
+            child: Center(
+              child: loading
+                  ? const CupertinoActivityIndicator(color: Colors.white)
+                  : Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Cairo',
+                        fontSize: 15,
+                      ),
+                    ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _phoneSection(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: () => setState(() => _showPhone = !_showPhone),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Icon(CupertinoIcons.phone, size: 19, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'الدخول برقم الموبايل',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Cairo',
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _showPhone ? CupertinoIcons.chevron_up : CupertinoIcons.chevron_down,
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_showPhone)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: TextField(
+                      controller: _phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, fontFamily: 'Cairo'),
+                      decoration: _fieldDecoration(theme, '010XXXXXXXX', CupertinoIcons.device_phone_portrait)
+                          .copyWith(prefixText: '🇪🇬 +20  ', prefixStyle: TextStyle(fontWeight: FontWeight.w700, color: scheme.onSurface)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  CupertinoButton(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(14),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    onPressed: _isLoading ? null : _sendOtp,
+                    child: Text(
+                      'ابعت كود التحقق',
+                      style: TextStyle(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'Cairo',
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _guestButton(ThemeData theme) {
+    return TextButton.icon(
+      onPressed: _isLoading ? null : _signInAsGuest,
+      icon: const Icon(CupertinoIcons.arrow_left_circle, size: 18),
+      label: const Text(
+        'جرّب التطبيق كضيف (الحفظ على جهازك بس)',
+        style: TextStyle(fontWeight: FontWeight.w700, fontFamily: 'Cairo', fontSize: 13),
+      ),
+      style: TextButton.styleFrom(
+        foregroundColor: theme.colorScheme.onSurfaceVariant,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+      ),
+    );
+  }
+}
+
+/// Google "G" mark, drawn so the screen needs no image asset.
+class _GoogleGPainter extends CustomPainter {
+  const _GoogleGPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final stroke = s * 0.2;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, s - stroke, s - stroke);
+    Paint p(Color c) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+    const pi = 3.1415926535;
+    // Angles in radians, 0 = 3 o'clock, clockwise positive.
+    canvas.drawArc(rect, -pi * 0.28, -pi * 0.72, false, p(const Color(0xFFEA4335))); // top, red
+    canvas.drawArc(rect, pi * 1.0, pi * 0.5, false, p(const Color(0xFFFBBC05))); // left, yellow
+    canvas.drawArc(rect, pi * 0.5, pi * 0.5, false, p(const Color(0xFF34A853))); // bottom, green
+    canvas.drawArc(rect, pi * 0.0, pi * 0.5, false, p(const Color(0xFF4285F4))); // right-bottom, blue
+    // Horizontal bar of the G.
+    canvas.drawRect(
+      Rect.fromLTWH(s * 0.5, s * 0.42, s * 0.46, stroke * 0.95),
+      Paint()..color = const Color(0xFF4285F4),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _OtpVerificationBottomSheet extends ConsumerStatefulWidget {
