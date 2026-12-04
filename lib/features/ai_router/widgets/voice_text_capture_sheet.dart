@@ -23,14 +23,16 @@ import '../../../main.dart';
 
 class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
   final String? initialText;
-  const VoiceTextCaptureSheet({Key? key, this.initialText}) : super(key: key);
+  /// Parse on-device only (no server/model call). Used by the scripted layer.
+  final bool localOnly;
+  const VoiceTextCaptureSheet({Key? key, this.initialText, this.localOnly = false}) : super(key: key);
 
-  static Future<void> show(BuildContext context, {String? initialText}) {
+  static Future<void> show(BuildContext context, {String? initialText, bool localOnly = false}) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => VoiceTextCaptureSheet(initialText: initialText),
+      builder: (ctx) => VoiceTextCaptureSheet(initialText: initialText, localOnly: localOnly),
     );
   }
 
@@ -482,6 +484,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         categories: categories,
         prayerTimes: prayerTimes,
         appState: appState,
+        localOnly: widget.localOnly,
       );
 
       if (!mounted) return;

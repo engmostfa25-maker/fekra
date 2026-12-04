@@ -28,6 +28,7 @@ import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../services/companion_context.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
+import '../services/offline_layer0.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
   const VoiceCompanionScreen({Key? key}) : super(key: key);
@@ -401,6 +402,33 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _persistConversation();
 
     try {
+      // Scripted rules run on-device first (online or offline): no network,
+      // no tokens. Same rules and same local data the server layer 0 used.
+      final localHit = offlineLayer0(
+          text, buildCompanionContext(ref.read(fekraProvider), DateTime.now()));
+      if (localHit != null) {
+        _messages.add(CompanionMessage(
+          role: 'assistant',
+          text: localHit.reply,
+          createdAt: DateTime.now(),
+        ));
+        await _persistConversation();
+        if (!mounted) return;
+        setState(() {
+          _failedText = null;
+          _status = 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
+        });
+        _scrollToBottom();
+        if (_voiceReplies || _liveMode) {
+          await VoiceCallReminderService.speakAssistantReply(localHit.reply);
+        }
+        if (localHit.actionText.isNotEmpty && mounted) {
+          await VoiceTextCaptureSheet.show(context,
+              initialText: localHit.actionText, localOnly: true);
+        }
+        _resumeListening = _liveMode && localHit.actionText.isEmpty;
+        return;
+      }
       if (!kIsWeb) {
         final conn = await Connectivity().checkConnectivity();
         if (conn.every((c) => c == ConnectivityResult.none)) {
@@ -788,7 +816,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 icon: CupertinoIcons.wifi_exclamationmark,
                 color: const Color(0xFFFF3B30),
                 text: _failedOffline
-                    ? 'مفيش إنترنت. رسالتك محفوظة، ابعتها تاني لما النت يرجع.'
+                    ? 'مفيش إنترنت. الأسئلة البسيطة بجاوبها من غير نت، لكن ده محتاج نت. رسالتك محفوظة، ابعتها تاني لما النت يرجع.'
                     : 'مش قادر أوصل لفكرة دلوقتي. رسالتك محفوظة.',
                 actionLabel: 'حاول تاني',
                 onAction: _isSending ? null : _retryFailed,

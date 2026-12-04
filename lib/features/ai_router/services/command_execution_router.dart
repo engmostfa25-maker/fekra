@@ -49,6 +49,7 @@ class CommandExecutionRouter {
     List<String> categories = const [],
     Map<String, String>? prayerTimes,
     FekraState? appState,
+    bool localOnly = false,
   }) async {
     final nowIso = DateTime.now().toIso8601String();
     final scopeHint = (text != null && text.trim().isNotEmpty)
@@ -67,6 +68,9 @@ class CommandExecutionRouter {
     }
 
     try {
+      if (localOnly && text != null && text.trim().isNotEmpty) {
+        throw const _LocalOnly();
+      }
       // 1. Try calling the Supabase Edge Function 'parse-voice-command'
       final Map<String, dynamic> body = {
         'current_datetime': nowIso,
@@ -1029,4 +1033,8 @@ class CommandExecutionRouter {
     }
     return 'معارف';
   }
+}
+
+class _LocalOnly implements Exception {
+  const _LocalOnly();
 }
