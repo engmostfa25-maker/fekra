@@ -1,6 +1,7 @@
 import '../../sync/chat_sync.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -49,6 +50,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   final CompanionChatService _chatService = const CompanionChatService();
 
   CompanionQuota? _quota;
+  String? _failedText;
+  bool _failedOffline = false;
   String _memorySummary = '';
   String _liveTranscript = '';
   String _status = 'اضغط على الميكروفون واحكيلي عن يومك.';
@@ -390,6 +393,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     setState(() {
       _isListening = false;
       _liveTranscript = '';
+      _failedText = null;
       _messages.add(userMessage);
       _status = 'بفكر في اللي قولته...';
     });
@@ -397,6 +401,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _persistConversation();
 
     try {
+      if (!kIsWeb) {
+        final conn = await Connectivity().checkConnectivity();
+        if (conn.every((c) => c == ConnectivityResult.none)) {
+          throw const _OfflineException();
+        }
+      }
       final state = ref.read(fekraProvider);
       final now = DateTime.now();
       final appContext = buildCompanionContext(state, now);
@@ -473,15 +483,18 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         progressNote: response.progressNote,
         nextStep: response.nextStep,
       );
+      _messages.add(assistantMessage);
+      _memorySummary = response.memorySummary;
+      _quota = response.quota ?? _quota;
+      // Save even if the screen was closed while waiting for the reply.
+      await _persistConversation();
+      if (!mounted) return;
       setState(() {
-        _messages.add(assistantMessage);
-        _memorySummary = response.memorySummary;
-        if (response.quota != null) _quota = response.quota;
+        _failedText = null;
         _status = response.nextStep?.isNotEmpty == true
             ? 'معاك خطوة صغيرة نقدر نبدأ بيها.'
             : 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
       });
-      await _persistConversation();
       _scrollToBottom();
       if (_voiceReplies || _liveMode)
         await VoiceCallReminderService.speakAssistantReply(response.reply);
@@ -493,35 +506,15 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       }
     } catch (e) {
       debugPrint('Companion reply failed: $e');
-      final failedMessage = CompanionMessage(
-        role: 'assistant',
-        text:
-            'مش قادر أوصل لخدمة فكرة دلوقتي. كلامك محفوظ هنا؛ جرّب تبعتلي تاني لما الاتصال يرجع.',
-        createdAt: DateTime.now(),
-      );
-      setState(() {
-        _messages.add(failedMessage);
-        _status = 'تعذر الاتصال. رسالتك لسه محفوظة على الجهاز.';
-      });
-      await _persistConversation();
-      _scrollToBottom();
+      // Not stored in the chat history (it would be sent to the model as if
+      // the assistant had said it). Shown as an inline card with a retry.
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('تعذر الاتصال بالمساعد'),
-            duration: const Duration(seconds: 8),
-            action: SnackBarAction(
-              label: 'حاول تاني',
-              onPressed: () {
-                setState(() {
-                  _messages.removeLast(); // failure notice
-                  _messages.removeLast(); // the user message; resent below
-                });
-                _sendTurn(text);
-              },
-            ),
-          ),
-        );
+        setState(() {
+          _failedText = text;
+          _failedOffline = e is _OfflineException;
+          _status = 'تعذر الاتصال. رسالتك لسه محفوظة على الجهاز.';
+        });
+        _scrollToBottom();
       }
     } finally {
       _isSending = false;
@@ -532,7 +525,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
 
   Future<void> _toggleVoiceReplies() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() => _voiceReplies = !_voiceReplies);
+    if (!_voiceReplies) await VoiceCallReminderService.stopAssistantReply();
     await prefs.setBool(_voiceRepliesKey, _voiceReplies);
   }
 
@@ -614,30 +609,96 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     });
   }
 
+  static const _brandBlue = Color(0xFF007AFF);
+  static const _brandIndigo = Color(0xFF5856D6);
+
+  String _hhmm(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  void _showPrivacy() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('الخصوصية'),
+        content: const Text(
+            'تفريغ كلامك وملخص مواعيدك وأهدافك يُرسلان إلى Gemini عشان يرد عليك. المحادثة وملخص الذاكرة بيتحفظوا على الجهاز.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: const Text('تمام')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _retryFailed() async {
+    final text = _failedText;
+    if (text == null || _isSending) return;
+    setState(() {
+      _failedText = null;
+      // The unanswered user message is resent below; avoid a duplicate.
+      final i = _messages.lastIndexWhere((m) => m.role == 'user' && m.text == text);
+      if (i == _messages.length - 1 && i >= 0) _messages.removeAt(i);
+    });
+    await _sendTurn(text);
+  }
+
+  Widget _brandAvatar(double size) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [_brandBlue, _brandIndigo],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(size * 0.32),
+        ),
+        child: Icon(CupertinoIcons.sparkles, color: Colors.white, size: size * 0.52),
+      );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final holdToSpeak = ref.watch(
         fekraProvider.select((s) => s.settings.holdToSpeak));
     final voiceHaptic = ref.watch(
         fekraProvider.select((s) => s.settings.voiceHaptic));
+    final q = _quota;
+    final quotaOut = q != null && (q.exceeded || q.remaining == 0);
+    final quotaLow = q != null && !quotaOut && q.warning;
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        titleSpacing: 0,
+        title: Row(
           children: [
-            const Text('فكرة معاك'),
-            Text(
-              _quota == null
-                  ? 'مساعدك الصوتي'
-                  : (_quota!.exceeded || _quota!.remaining == 0)
-                      ? 'خلصت رسايل الشهر'
-                      : 'باقي ${_quota!.remaining} رسالة من ${_quota!.allowance} الشهر ده',
-              style: TextStyle(
-                fontSize: 11,
-                color: (_quota != null && (_quota!.warning || _quota!.exceeded))
-                    ? Colors.orange
-                    : Colors.grey,
+            _brandAvatar(36),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('فكرة معاك',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  Text(
+                    q == null
+                        ? 'مساعدك الصوتي'
+                        : quotaOut
+                            ? 'خلصت رسايل الشهر'
+                            : 'باقي ${q.remaining} رسالة من ${q.allowance}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: (quotaOut || quotaLow)
+                          ? Colors.orange
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -651,11 +712,6 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 : CupertinoIcons.waveform_circle_fill),
           ),
           IconButton(
-            tooltip: 'يومياتي النهارده',
-            onPressed: _showJournal,
-            icon: const Icon(Icons.menu_book),
-          ),
-          IconButton(
             tooltip: _voiceReplies ? 'إيقاف الرد الصوتي' : 'تشغيل الرد الصوتي',
             onPressed: _toggleVoiceReplies,
             icon: Icon(_voiceReplies
@@ -665,14 +721,16 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           PopupMenuButton<String>(
             tooltip: 'خيارات المساعد',
             onSelected: (value) {
+              if (value == 'journal') _showJournal();
               if (value == 'quick_add') VoiceTextCaptureSheet.show(context);
+              if (value == 'privacy') _showPrivacy();
               if (value == 'clear') _clearConversation();
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(
-                  value: 'quick_add', child: Text('إضافة موعد أو مصروف')),
-              PopupMenuItem(
-                  value: 'clear', child: Text('مسح المحادثة والذاكرة')),
+              PopupMenuItem(value: 'journal', child: Text('يومياتي النهارده')),
+              PopupMenuItem(value: 'quick_add', child: Text('إضافة موعد أو مصروف')),
+              PopupMenuItem(value: 'privacy', child: Text('الخصوصية')),
+              PopupMenuItem(value: 'clear', child: Text('مسح المحادثة والذاكرة')),
             ],
             icon: const Icon(CupertinoIcons.ellipsis),
           ),
@@ -701,13 +759,14 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                           ? _buildWelcome(theme)
                           : ListView.builder(
                               controller: _scrollController,
-                              padding:
-                                  const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                              itemCount:
-                                  _messages.length + (_isSending ? 1 : 0),
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                              itemCount: _messages.length + (_isSending ? 1 : 0),
                               itemBuilder: (context, index) {
-                                if (index == _messages.length)
+                                if (index == _messages.length) {
                                   return _buildThinking(theme);
+                                }
                                 return _buildMessage(_messages[index], theme);
                               },
                             ),
@@ -715,120 +774,236 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
             if (_isListening && _liveTranscript.isNotEmpty)
               Container(
                 width: double.infinity,
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
+                  color: scheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(_liveTranscript, textAlign: TextAlign.start),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _textController,
-                          minLines: 1,
-                          maxLines: 3,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _sendTypedMessage(),
-                          decoration: InputDecoration(
-                            hintText: 'أو اكتبلي لو حابب...',
-                            filled: true,
-                            fillColor:
-                                theme.colorScheme.surfaceContainerHighest,
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 12),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(24),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        tooltip: 'إرسال',
-                        onPressed:
-                            _isSending || !_isLoaded ? null : _sendTypedMessage,
-                        icon: const Icon(CupertinoIcons.arrow_up),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: GestureDetector(
-                      onLongPressStart: holdToSpeak && !_isSending && _isLoaded
-                          ? (_) {
-                              if (voiceHaptic) HapticFeedback.mediumImpact();
-                              if (!_isListening) _toggleListening();
-                            }
-                          : null,
-                      onLongPressEnd: holdToSpeak
-                          ? (_) {
-                              if (_isListening) _toggleListening();
-                            }
-                          : null,
-                      child: FilledButton.icon(
-                        onPressed: _isSending || !_isLoaded
-                            ? null
-                            : (holdToSpeak
-                                ? () => ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('اضغط مطولاً على الزرار واتكلم، وسيبه لما تخلص'),
-                                        duration: Duration(seconds: 2),
-                                      ),
-                                    )
-                                : _toggleListening),
-                        icon: Icon(_isListening
-                            ? CupertinoIcons.stop_fill
-                            : CupertinoIcons.mic_fill),
-                        label: Text(_isSending
-                            ? 'فكرة بترد عليك...'
-                            : _isListening
-                                ? (holdToSpeak ? 'سيب الزرار لما تخلص' : 'خلصت كلامي')
-                                : (holdToSpeak ? 'اضغط مطولاً واتكلم' : 'اتكلم مع فكرة')),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _isListening
-                            ? const Color(0xFFDC2626)
-                            : const Color(0xFF2563EB),
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18)),
-                      ),
-                    ),
-                  ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(_status,
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 4),
-                  Text(
-                    'تفريغ كلامك وملخص مواعيدك وأهدافك يُرسلان إلى Gemini؛ المحادثة وملخص الذاكرة يُحفظان على الجهاز.',
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+            if (_failedText != null)
+              _statusCard(
+                theme,
+                icon: CupertinoIcons.wifi_exclamationmark,
+                color: const Color(0xFFFF3B30),
+                text: _failedOffline
+                    ? 'مفيش إنترنت. رسالتك محفوظة، ابعتها تاني لما النت يرجع.'
+                    : 'مش قادر أوصل لفكرة دلوقتي. رسالتك محفوظة.',
+                actionLabel: 'حاول تاني',
+                onAction: _isSending ? null : _retryFailed,
+              )
+            else if (quotaOut)
+              _statusCard(
+                theme,
+                icon: CupertinoIcons.chat_bubble_2,
+                color: Colors.orange,
+                text:
+                    'خلصت رسايل فكرة الشهر ده. تسجيل المصاريف والمواعيد العادي شغال زي ما هو.',
+              )
+            else if (quotaLow)
+              _statusCard(
+                theme,
+                icon: CupertinoIcons.info_circle,
+                color: Colors.orange,
+                text: 'باقي ${q.remaining} رسالة بس هذا الشهر.',
               ),
-            ),
+            _buildComposer(theme, holdToSpeak, voiceHaptic),
           ],
         ),
       ),
     );
   }
 
+  Widget _statusCard(ThemeData theme,
+      {required IconData icon,
+      required Color color,
+      required String text,
+      String? actionLabel,
+      VoidCallback? onAction}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 19),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    color: theme.colorScheme.onSurface,
+                    fontSize: 12.5,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600)),
+          ),
+          if (actionLabel != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                  foregroundColor: color,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 34)),
+              child: Text(actionLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildComposer(ThemeData theme, bool holdToSpeak, bool voiceHaptic) {
+    final scheme = theme.colorScheme;
+    final busy = _isSending || !_isLoaded;
+    final caption = _isListening
+        ? (holdToSpeak ? 'سامعك... سيب الزرار لما تخلص' : 'سامعك... اضغط الميكروفون لما تخلص')
+        : _isSending
+            ? 'فكرة بترد عليك...'
+            : (_failedText != null || _liveMode || _status.isEmpty ? null : _status);
+
+    Widget micButton = Container(
+      width: 46,
+      height: 46,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: _isListening
+            ? const LinearGradient(colors: [Color(0xFFEF4444), Color(0xFFDC2626)])
+            : const LinearGradient(colors: [_brandBlue, _brandIndigo]),
+        boxShadow: [
+          BoxShadow(
+            color: (_isListening ? const Color(0xFFDC2626) : _brandBlue)
+                .withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Icon(
+        _isListening ? CupertinoIcons.stop_fill : CupertinoIcons.mic_fill,
+        color: Colors.white,
+        size: 21,
+      ),
+    );
+    micButton = Opacity(opacity: busy && !_isListening ? 0.5 : 1, child: micButton);
+    micButton = Tooltip(
+      message: _isListening ? 'خلصت كلامي' : 'اتكلم مع فكرة',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: holdToSpeak && !_isSending && _isLoaded
+            ? (_) {
+                if (voiceHaptic) HapticFeedback.mediumImpact();
+                if (!_isListening) _toggleListening();
+              }
+            : null,
+        onLongPressEnd: holdToSpeak
+            ? (_) {
+                if (_isListening) _toggleListening();
+              }
+            : null,
+        onTap: _isSending || !_isLoaded
+            ? null
+            : (holdToSpeak
+                ? () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('اضغط مطولاً على الميكروفون واتكلم، وسيبه لما تخلص'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    )
+                : _toggleListening),
+        child: micButton,
+      ),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (caption != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(caption,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      color: _isListening ? const Color(0xFFDC2626) : scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600)),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              micButton,
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _textController,
+                  minLines: 1,
+                  maxLines: 4,
+                  textInputAction: TextInputAction.send,
+                  inputFormatters: [LengthLimitingTextInputFormatter(800)],
+                  onSubmitted: (_) {
+                    if (!busy) _sendTypedMessage();
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'اكتبلي هنا...',
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                    isDense: true,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _textController,
+                builder: (context, value, _) {
+                  final canSend = !busy && value.text.trim().isNotEmpty;
+                  return Opacity(
+                    opacity: canSend ? 1 : 0.45,
+                    child: Tooltip(
+                      message: 'إرسال',
+                      child: GestureDetector(
+                        onTap: canSend ? _sendTypedMessage : null,
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(colors: [_brandBlue, _brandIndigo]),
+                          ),
+                          child: const Icon(CupertinoIcons.arrow_up,
+                              color: Colors.white, size: 20),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildWelcome(ThemeData theme) {
+    final scheme = theme.colorScheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
+        padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -836,18 +1011,18 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
               state: _isListening
                   ? AvatarState.listening
                   : (_isSending ? AvatarState.thinking : AvatarState.idle),
-              size: 140,
+              size: 120,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
             Text('أنا هنا أسمعك',
                 style: theme.textTheme.headlineSmall
                     ?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Text(
               'احكيلي يومك زي ما هو. أقدر أفتكر أهدافك وتقدمك، وأساعدك تختار خطوة مناسبة من غير ضغط.',
               textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant, height: 1.5),
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: scheme.onSurfaceVariant, height: 1.55),
             ),
             const SizedBox(height: 18),
             Wrap(
@@ -860,6 +1035,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 _PromptChip(text: 'ساعدني أختار خطوة لبكرة'),
               ],
             ),
+            const SizedBox(height: 22),
+            Text(
+              'تفريغ كلامك وملخص مواعيدك وأهدافك يُرسلان إلى Gemini؛ المحادثة وملخص الذاكرة يُحفظان على الجهاز.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
           ],
         ),
       ),
@@ -867,84 +1048,173 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   Widget _buildMessage(CompanionMessage message, ThemeData theme) {
+    final scheme = theme.colorScheme;
     final isAssistant = message.role == 'assistant';
-    final background = isAssistant
-        ? theme.colorScheme.surfaceContainerHighest
-        : theme.colorScheme.primary;
-    final foreground = isAssistant ? theme.colorScheme.onSurface : Colors.white;
-    return Align(
-      alignment: isAssistant
-          ? AlignmentDirectional.centerStart
-          : AlignmentDirectional.centerEnd,
-      child: Container(
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.84),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadiusDirectional.only(
-            topStart: const Radius.circular(18),
-            topEnd: const Radius.circular(18),
-            bottomStart: Radius.circular(isAssistant ? 4 : 18),
-            bottomEnd: Radius.circular(isAssistant ? 18 : 4),
+    final radius = BorderRadiusDirectional.only(
+      topStart: const Radius.circular(20),
+      topEnd: const Radius.circular(20),
+      bottomStart: Radius.circular(isAssistant ? 6 : 20),
+      bottomEnd: Radius.circular(isAssistant ? 20 : 6),
+    );
+    final bubble = Container(
+      constraints:
+          BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isAssistant ? scheme.surfaceContainerHighest : null,
+        gradient: isAssistant
+            ? null
+            : const LinearGradient(
+                colors: [_brandBlue, _brandIndigo],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+        borderRadius: radius,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectableText(
+            message.text,
+            style: TextStyle(
+              color: isAssistant ? scheme.onSurface : Colors.white,
+              height: 1.5,
+              fontSize: 15,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(message.text,
-                style:
-                    TextStyle(color: foreground, height: 1.45, fontSize: 15)),
-            if (message.journalEntry != null ||
-                message.progressNote != null ||
-                message.nextStep != null) ...[
-              const SizedBox(height: 12),
-              if (message.journalEntry != null)
-                _CompanionNote(
-                  icon: CupertinoIcons.book,
-                  label: 'في يومياتك',
-                  value: message.journalEntry!,
-                  color: const Color(0xFF7C3AED),
-                ),
-              if (message.progressNote != null)
-                _CompanionNote(
-                  icon: CupertinoIcons.chart_bar_alt_fill,
-                  label: 'تقدمك',
-                  value: message.progressNote!,
-                  color: const Color(0xFF059669),
-                ),
-              if (message.nextStep != null)
-                _CompanionNote(
-                  icon: CupertinoIcons.arrow_right_circle,
-                  label: 'خطوة مقترحة',
-                  value: message.nextStep!,
-                  color: const Color(0xFF2563EB),
-                ),
-            ],
+          if (message.journalEntry != null ||
+              message.progressNote != null ||
+              message.nextStep != null) ...[
+            const SizedBox(height: 10),
+            if (message.journalEntry != null)
+              _CompanionNote(
+                icon: CupertinoIcons.book,
+                label: 'في يومياتك',
+                value: message.journalEntry!,
+                color: const Color(0xFF7C3AED),
+              ),
+            if (message.progressNote != null)
+              _CompanionNote(
+                icon: CupertinoIcons.chart_bar_alt_fill,
+                label: 'تقدمك',
+                value: message.progressNote!,
+                color: const Color(0xFF059669),
+              ),
+            if (message.nextStep != null)
+              _CompanionNote(
+                icon: CupertinoIcons.arrow_right_circle,
+                label: 'خطوة مقترحة',
+                value: message.nextStep!,
+                color: const Color(0xFF2563EB),
+              ),
           ],
-        ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        mainAxisAlignment:
+            isAssistant ? MainAxisAlignment.start : MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (isAssistant) ...[
+            _brandAvatar(28),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment:
+                  isAssistant ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+              children: [
+                bubble,
+                Padding(
+                  padding: const EdgeInsets.only(top: 3, left: 6, right: 6),
+                  child: Text(_hhmm(message.createdAt),
+                      style: TextStyle(
+                          fontSize: 10.5, color: scheme.onSurfaceVariant)),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildThinking(ThemeData theme) {
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2)),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          _brandAvatar(28),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadiusDirectional.only(
+                topStart: const Radius.circular(20),
+                topEnd: const Radius.circular(20),
+                bottomStart: const Radius.circular(6),
+                bottomEnd: const Radius.circular(20),
+              ),
+            ),
+            child: _TypingDots(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _TypingDots extends StatefulWidget {
+  final Color color;
+  const _TypingDots({required this.color});
+
+  @override
+  State<_TypingDots> createState() => _TypingDotsState();
+}
+
+class _TypingDotsState extends State<_TypingDots>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 1000))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(3, (i) {
+          final t = ((_c.value * 3) - i).clamp(0.0, 1.0);
+          final a = 0.3 + 0.7 * (1 - (t - 0.5).abs() * 2).clamp(0.0, 1.0);
+          return Container(
+            width: 7,
+            height: 7,
+            margin: const EdgeInsets.symmetric(horizontal: 2.5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.color.withValues(alpha: a),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+}
+
+class _OfflineException implements Exception {
+  const _OfflineException();
 }
 
 class _CompanionNote extends StatelessWidget {
