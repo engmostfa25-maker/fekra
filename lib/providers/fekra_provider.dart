@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
 import '../features/vault/vault_watch_service.dart';
@@ -948,6 +949,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(isGuest: false, authProviderName: 'None'));
     _saveAuthFlag(false);
     CloudSync.reset();
+    // End the Supabase session too, otherwise the next visit to the sign-in
+    // screen finds the old session and signs straight back in.
+    try {
+      unawaited(Supabase.instance.client.auth.signOut());
+    } catch (_) {}
   }
 
   Future<void> _saveAuthFlag(bool loggedIn) async {

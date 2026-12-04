@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/phone_activation.dart';
+import '../services/profile_restore.dart';
 import '../services/phone_format.dart';
 
 /// Account activation: the user enters their WhatsApp number and confirms the
@@ -86,8 +86,7 @@ class _PhoneActivationScreenState extends State<PhoneActivationScreen> {
     });
     try {
       await PhoneActivation.verify(_e164!, code);
-      final prefs = await SharedPreferences.getInstance();
-      final done = prefs.getBool('hasCompletedProfileSetup') ?? false;
+      final done = await ProfileRestore.alreadySetUp();
       if (!mounted) return;
       context.go(done ? '/dashboard' : '/quick-setup');
     } on AuthException {

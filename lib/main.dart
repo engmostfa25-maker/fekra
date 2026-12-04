@@ -17,6 +17,7 @@ import 'features/wallet/services/bank_notification_service.dart';
 import 'features/wallet/widgets/bank_tx_confirm_sheet.dart';
 import 'features/auth/presentation/phone_activation_screen.dart';
 import 'features/auth/services/phone_activation.dart';
+import 'features/auth/services/profile_restore.dart';
 import 'widgets/splash_intro.dart';
 import 'features/floating_avatar/floating_avatar_service.dart';
 import 'features/floating_avatar/overlay_app.dart';
@@ -128,15 +129,22 @@ class _AuthGateState extends State<AuthGate> {
       try {
         session = Supabase.instance.client.auth.currentSession;
       } catch (_) {}
+      var setUpAlready = hasCompletedProfileSetup;
+      var onboardedAlready = hasCompletedOnboarding;
+      if (session != null && !hasCompletedProfileSetup) {
+        // Signed in but local flags missing (reinstall / cleared data): trust the cloud profile.
+        setUpAlready = await ProfileRestore.alreadySetUp();
+        if (setUpAlready) onboardedAlready = true;
+      }
 
       if (_isDisposed || !mounted) return;
-      if (!hasCompletedOnboarding) {
+      if (!onboardedAlready) {
         context.go('/onboarding');
       } else if (session == null && !hasLocalAuthSession) {
         context.go('/auth');
       } else if (PhoneActivation.needed(session)) {
         context.go('/activate-phone');
-      } else if (!hasCompletedProfileSetup) {
+      } else if (!setUpAlready) {
         context.go('/quick-setup');
       } else {
         context.go('/dashboard');

@@ -4,12 +4,12 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../providers/fekra_provider.dart';
 import '../../../services/auth_service.dart';
 import '../services/phone_activation.dart';
+import '../services/profile_restore.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({Key? key}) : super(key: key);
@@ -96,8 +96,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _handlePostAuthNavigation() async {
-    final prefs = await SharedPreferences.getInstance();
-    final hasCompletedProfileSetup = prefs.getBool('hasCompletedProfileSetup') ?? false;
+    // Local flag first, then the cloud copy, so a returning user (fresh
+    // install, cleared data, other device) skips setup.
+    final hasCompletedProfileSetup = await ProfileRestore.alreadySetUp();
+    if (hasCompletedProfileSetup) {
+      try {
+        await ref.read(fekraProvider.notifier).syncFromCloud().timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    }
 
     if (!mounted) return;
     if (!hasCompletedProfileSetup) {
