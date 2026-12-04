@@ -71,7 +71,7 @@ class FekraState {
   }
 
   double get totalCommitments =>
-      commitments.fold(0.0, (sum, c) => sum + c.monthlyAmount);
+      commitments.where((c) => c.isActive).fold(0.0, (sum, c) => sum + c.monthlyAmount);
 
   double get totalGoalReserved =>
       goals.fold(0.0, (sum, g) => sum + g.monthlyAllocation);
@@ -777,6 +777,32 @@ class FekraNotifier extends StateNotifier<FekraState> {
           dueDay: dueDay ?? 1,
         );
     _setStateAndPersist(state.copyWith(commitments: [...state.commitments, newC]));
+  }
+
+  /// Marks the next month of a commitment as paid (one circle fills).
+  void markCommitmentPaid(String id) {
+    _setStateAndPersist(state.copyWith(
+      commitments: [
+        for (final c in state.commitments)
+          c.id == id && c.isActive ? c.withRemaining(c.remainingMonths - 1) : c,
+      ],
+    ));
+  }
+
+  /// Undoes the latest paid month.
+  void undoCommitmentPayment(String id) {
+    _setStateAndPersist(state.copyWith(
+      commitments: [
+        for (final c in state.commitments)
+          c.id == id && c.paidMonths > 0 ? c.withRemaining(c.remainingMonths + 1) : c,
+      ],
+    ));
+  }
+
+  void removeCommitment(String id) {
+    _setStateAndPersist(state.copyWith(
+      commitments: state.commitments.where((c) => c.id != id).toList(),
+    ));
   }
 
   void addGoal({

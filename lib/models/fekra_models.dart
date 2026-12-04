@@ -169,6 +169,19 @@ class CommitmentItem {
     required this.remainingMonths,
     required this.dueDay,
   });
+
+  int get paidMonths => (totalMonths - remainingMonths).clamp(0, totalMonths);
+  bool get isActive => remainingMonths > 0;
+
+  CommitmentItem withRemaining(int remaining) => CommitmentItem(
+        id: id,
+        title: title,
+        type: type,
+        monthlyAmount: monthlyAmount,
+        totalMonths: totalMonths,
+        remainingMonths: remaining.clamp(0, totalMonths),
+        dueDay: dueDay,
+      );
 }
 
 class SavingsGoal {
