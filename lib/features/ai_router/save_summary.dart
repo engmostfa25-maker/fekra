@@ -28,6 +28,9 @@ String buildSaveSummary(ParsedCommandResponse r) {
     };
     parts.add('$dir ${d.amount == d.amount.roundToDouble() ? d.amount.toStringAsFixed(0) : d.amount.toStringAsFixed(2)}');
   }
+  for (final c in r.commitments) {
+    parts.add('${c.title} ${c.monthlyAmount.toStringAsFixed(0)} شهرياً × ${c.totalMonths} شهور');
+  }
   for (final e in r.events) {
     parts.add('${e.title} ${_hm(e.startTime)}');
   }

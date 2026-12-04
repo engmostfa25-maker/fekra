@@ -185,6 +185,24 @@ class ParsedTransactionItem {
   }
 }
 
+class ParsedCommitmentItem {
+  final String id;
+  final String title;
+  final String type; // 'gameya', 'installment', 'fixed_bill'
+  final double monthlyAmount;
+  final int totalMonths;
+  final int dueDay;
+
+  ParsedCommitmentItem({
+    String? id,
+    required this.title,
+    this.type = 'gameya',
+    required this.monthlyAmount,
+    required this.totalMonths,
+    required this.dueDay,
+  }) : id = id ?? _uuid.v4();
+}
+
 class ParsedDebtItem {
   final String id;
   final String personName;
@@ -295,6 +313,7 @@ class ParsedCommandResponse {
   final List<ParsedEventItem> events;
   final List<ParsedTransactionItem> transactions;
   final List<ParsedDebtItem> debts;
+  final List<ParsedCommitmentItem> commitments;
 
   ParsedCommandResponse({
     required this.transcribedText,
@@ -305,6 +324,7 @@ class ParsedCommandResponse {
     this.events = const [],
     this.transactions = const [],
     this.debts = const [],
+    this.commitments = const [],
   });
 
   bool get isQuerySummary => intentType == 'query_summary';
@@ -315,10 +335,11 @@ class ParsedCommandResponse {
       events.isNotEmpty ||
       transactions.isNotEmpty ||
       debts.isNotEmpty ||
+      commitments.isNotEmpty ||
       skillPlanRequest != null;
 
   int get totalItemsCount =>
-      events.length + transactions.length + debts.length + (skillPlanRequest != null ? 1 : 0);
+      events.length + transactions.length + debts.length + commitments.length + (skillPlanRequest != null ? 1 : 0);
 
   ParsedCommandResponse copyWith({
     String? transcribedText,
@@ -329,6 +350,7 @@ class ParsedCommandResponse {
     List<ParsedEventItem>? events,
     List<ParsedTransactionItem>? transactions,
     List<ParsedDebtItem>? debts,
+    List<ParsedCommitmentItem>? commitments,
   }) {
     return ParsedCommandResponse(
       transcribedText: transcribedText ?? this.transcribedText,
@@ -339,6 +361,7 @@ class ParsedCommandResponse {
       events: events ?? this.events,
       transactions: transactions ?? this.transactions,
       debts: debts ?? this.debts,
+      commitments: commitments ?? this.commitments,
     );
   }
 

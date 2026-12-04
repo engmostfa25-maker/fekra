@@ -121,7 +121,13 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
 
   // Gam'eya / savings circle entry.
   if (has(r'(جمعية|جمعيه)') && amount != null) {
-    return handOff('تمام يا $name0، جهزت تسجيل الجمعية. أثبتها؟');
+    if (spendVerb) return handOff('تمام يا $name0، جهزت تسجيل دفعة الجمعية. أثبتها؟');
+    if (has(r'\d+\s*(شهر|شهور|أشهر|اشهر|شهرا)')) {
+      return handOff('تمام يا $name0، جهزت الجمعية كالتزام شهري. راجعها وأثبتها.');
+    }
+    return const OfflineReply(
+        'الجمعية هتبقى لكام شهر؟ ابعتلي المبلغ الشهري وعدد الشهور، مثلاً: جمعية 5000 جنيه 10 شهور.',
+        '');
   }
   // Appointment / reminder entry (needs a time hint, no spending verb).
   if (!spendVerb &&

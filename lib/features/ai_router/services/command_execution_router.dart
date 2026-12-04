@@ -351,6 +351,7 @@ class CommandExecutionRouter {
     final events = <ParsedEventItem>[];
     final txs = <ParsedTransactionItem>[];
     final debts = <ParsedDebtItem>[];
+    final commitments = <ParsedCommitmentItem>[];
 
     final now = DateTime.now();
 
@@ -438,6 +439,7 @@ class CommandExecutionRouter {
         events: events,
         txs: txs,
         debts: debts,
+        commitments: commitments,
       );
     }
 
@@ -448,7 +450,38 @@ class CommandExecutionRouter {
       events: events,
       transactions: txs,
       debts: debts,
+      commitments: commitments,
     );
+  }
+
+  /// "جمعية 5000 جنيه 10 شهور [يوم 5]" -> monthly commitment (amount = monthly
+  /// share). Paying an instalment ("دفعت جمعية") stays an expense.
+  bool _tryParseGameyaCommitment(
+      String clause, DateTime now, List<ParsedCommitmentItem> out) {
+    if (!(clause.contains('جمعية') || clause.contains('جمعيه'))) return false;
+    if (clause.contains('دفعت') || clause.contains('صرفت')) return false;
+    final months = RegExp(r'(\d{1,3})\s*(?:شهر|شهور|أشهر|اشهر|شهرا)').firstMatch(clause);
+    if (months == null) return false;
+    final n = int.parse(months.group(1)!);
+    if (n < 1 || n > 120) return false;
+    final rest = clause.replaceFirst(months.group(0)!, ' ');
+    final dayMatch = RegExp(r'يوم\s*(\d{1,2})').firstMatch(rest);
+    final restNoDay = dayMatch == null ? rest : rest.replaceFirst(dayMatch.group(0)!, ' ');
+    final amt = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(restNoDay);
+    if (amt == null) return false;
+    final amount = double.tryParse(amt.group(1)!) ?? 0;
+    if (amount <= 0) return false;
+    var day = dayMatch != null ? int.parse(dayMatch.group(1)!) : now.day;
+    if (day < 1) day = 1;
+    if (day > 28) day = 28;
+    out.add(ParsedCommitmentItem(
+      title: 'جمعية',
+      type: 'gameya',
+      monthlyAmount: amount,
+      totalMonths: n,
+      dueDay: day,
+    ));
+    return true;
   }
 
   String _stripWakeWord(String normalized) {
@@ -690,7 +723,11 @@ class CommandExecutionRouter {
     required List<ParsedEventItem> events,
     required List<ParsedTransactionItem> txs,
     required List<ParsedDebtItem> debts,
+    required List<ParsedCommitmentItem> commitments,
   }) {
+    // Gam'eya with a month count is a recurring monthly commitment.
+    if (_tryParseGameyaCommitment(clause, now, commitments)) return;
+
     // -------------------------------------------------------------------------
     // A. Event Intent Detection (Classes, Doctor, Work, Study, Appointments)
     // -------------------------------------------------------------------------

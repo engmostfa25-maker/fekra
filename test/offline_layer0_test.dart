@@ -27,7 +27,10 @@ void main() {
     expect(offlineLayer0('فاضل كام', {}), isNull);
   });
   test('commands and amounts', () {
-    expect(offlineLayer0('سجل جمعية 50,000 جنيه', ctx)!.actionText, contains('50000'));
+    expect(offlineLayer0('سجل جمعية 50,000 جنيه 10 شهور', ctx)!.actionText, contains('50000'));
+    final ask = offlineLayer0('سجل جمعية 5000 جنيه', ctx)!;
+    expect(ask.actionText, isEmpty);
+    expect(ask.reply, contains('كام شهر'));
     final a = offlineLayer0('عندي موعد دكتور بكرة الساعة 10', ctx)!;
     expect(a.actionText, contains('دكتور'));
     expect(offlineLayer0('فكرني أكلم أحمد بكرة', ctx), isNotNull);

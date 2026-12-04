@@ -624,6 +624,16 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       );
     }
 
+    for (final c in response.commitments) {
+      notifier.addCommitment(
+        title: c.title,
+        type: CommitmentType.gameya,
+        monthlyAmount: c.monthlyAmount,
+        totalMonths: c.totalMonths,
+        dueDay: c.dueDay,
+      );
+    }
+
     for (final d in response.debts) {
       final delta = (d.direction == 'lent_to_them' || d.direction == 'repayment_paid')
           ? d.amount
