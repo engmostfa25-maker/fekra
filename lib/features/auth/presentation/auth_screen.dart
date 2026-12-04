@@ -28,35 +28,51 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool _isLoading = false;
   String? _errorMsg;
   String? _infoMsg;
-  bool _googlePending = false;
   StreamSubscription<AuthState>? _authSub;
 
   @override
   void initState() {
     super.initState();
     // Google sign-in returns through a deep link; the session arrives here.
+    // The OAuth return can land in a fresh process/activity (the OS may kill
+    // the app while the browser is open), so do not depend on in-memory flags:
+    // any sign-in seen while this screen is up completes the login.
     try {
-      _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
-        if (!_googlePending || data.event != AuthChangeEvent.signedIn || data.session == null) return;
-        _googlePending = false;
-        final user = data.session!.user;
-        ref.read(fekraProvider.notifier).completeAuth(
-              AuthResult(
-                userId: user.id,
-                provider: 'google',
-                email: user.email,
-                displayName: (user.userMetadata?['full_name'] ?? user.userMetadata?['name']) as String?,
-                isNewUser: false,
-              ),
-            );
-        if (!mounted) return;
-        if (PhoneActivation.needed(data.session)) {
-          context.go('/activate-phone');
-        } else {
-          unawaited(_handlePostAuthNavigation());
-        }
+      final auth = Supabase.instance.client.auth;
+      _authSub = auth.onAuthStateChange.listen((data) {
+        if (data.event != AuthChangeEvent.signedIn || data.session == null) return;
+        _onGoogleSession(data.session!);
       });
+      final existing = auth.currentSession;
+      if (existing != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _onGoogleSession(existing));
+      }
     } catch (_) {}
+  }
+
+  bool _sessionHandled = false;
+
+  void _onGoogleSession(Session session) {
+    if (_sessionHandled) return;
+    // Only OAuth returns are handled here; email/phone flows navigate themselves.
+    if (session.user.appMetadata['provider'] != 'google') return;
+    _sessionHandled = true;
+    final user = session.user;
+    ref.read(fekraProvider.notifier).completeAuth(
+          AuthResult(
+            userId: user.id,
+            provider: (user.appMetadata['provider'] as String?) ?? 'google',
+            email: user.email,
+            displayName: (user.userMetadata?['full_name'] ?? user.userMetadata?['name']) as String?,
+            isNewUser: false,
+          ),
+        );
+    if (!mounted) return;
+    if (PhoneActivation.needed(session)) {
+      context.go('/activate-phone');
+    } else {
+      unawaited(_handlePostAuthNavigation());
+    }
   }
 
   @override
@@ -178,17 +194,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       _infoMsg = null;
     });
     try {
-      _googlePending = true;
       final launched = await Supabase.instance.client.auth.signInWithOAuth(
         OAuthProvider.google,
         redirectTo: 'io.supabase.fekra://login-callback/',
       );
       if (!launched && mounted) {
-        _googlePending = false;
         setState(() => _errorMsg = 'تعذر فتح تسجيل الدخول عبر Google.');
       }
     } catch (e) {
-      _googlePending = false;
       if (mounted) {
         setState(() {
           _errorMsg = 'تسجيل الدخول عبر Google غير مفعّل في إعدادات الخادم حالياً. استخدم البريد الإلكتروني أو المتابعة كضيف.';
