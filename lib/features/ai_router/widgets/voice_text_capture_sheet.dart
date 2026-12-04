@@ -624,6 +624,18 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       );
     }
 
+    for (final pr in response.projects) {
+      notifier.addProject(FreelanceProject(
+        id: pr.id,
+        client: pr.client,
+        title: pr.title,
+        startDate: pr.startDate,
+        dueDate: pr.dueDate,
+        totalAmount: pr.totalAmount,
+        receivedAmount: pr.receivedAmount,
+      ));
+    }
+
     for (final c in response.commitments) {
       notifier.addCommitment(
         title: c.title,

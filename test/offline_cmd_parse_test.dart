@@ -31,4 +31,21 @@ void main() {
     expect(e.commitments, isEmpty);
     expect(e.transactions.single.amount, 1000);
   });
+
+  test('freelance project parsing', () async {
+    final a = await router.parseInput(
+        text: 'أخدت مشروع تصميم لوجو من العميل أحمد واستلمت 2000 جنيه وهسلم بعد 3 أيام', localOnly: true);
+    print('P: ${a.projects.map((p) => '${p.client}|${p.title}|${p.receivedAmount}|${p.totalAmount}|${p.dueDate}').toList()} tx=${a.transactions.length} ev=${a.events.length}');
+    expect(a.projects.single.client, 'أحمد');
+    expect(a.projects.single.receivedAmount, 2000);
+    expect(a.transactions.single.type, 'income');
+    expect(a.events.length, 2);
+    final b = await router.parseInput(
+        text: 'اتفقت على مشروع موقع مع عميل سامي بـ 8000 جنيه واستلمت 3000 مقدم وهسلمه بعد أسبوعين', localOnly: true);
+    print('P2: ${b.projects.map((p) => '${p.client}|${p.title}|${p.receivedAmount}|${p.totalAmount}').toList()}');
+    expect(b.projects.single.totalAmount, 8000);
+    expect(b.projects.single.receivedAmount, 3000);
+    final c = await router.parseInput(text: 'سجل مصروف 50 جنيه قهوة', localOnly: true);
+    expect(c.projects, isEmpty);
+  });
 }

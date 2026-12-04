@@ -184,6 +184,53 @@ class CommitmentItem {
       );
 }
 
+class FreelanceProject {
+  final String id;
+  final String client;
+  final String title;
+  final DateTime startDate;
+  final DateTime dueDate;
+  final double totalAmount; // 0 = not set yet
+  final double receivedAmount;
+  final bool delivered;
+
+  const FreelanceProject({
+    required this.id,
+    required this.client,
+    required this.title,
+    required this.startDate,
+    required this.dueDate,
+    this.totalAmount = 0,
+    this.receivedAmount = 0,
+    this.delivered = false,
+  });
+
+  bool get hasTotal => totalAmount > 0;
+  double get remaining => hasTotal ? (totalAmount - receivedAmount).clamp(0, double.infinity) : 0;
+  bool get fullyPaid => hasTotal && receivedAmount >= totalAmount;
+
+  /// Whole days from [now] to the due date (negative = overdue).
+  int daysLeft(DateTime now) {
+    final a = DateTime(now.year, now.month, now.day);
+    final b = DateTime(dueDate.year, dueDate.month, dueDate.day);
+    return b.difference(a).inDays;
+  }
+
+  bool isOverdue(DateTime now) => !delivered && daysLeft(now) < 0;
+
+  FreelanceProject copyWith({String? client, double? totalAmount, double? receivedAmount, bool? delivered}) =>
+      FreelanceProject(
+        id: id,
+        client: client ?? this.client,
+        title: title,
+        startDate: startDate,
+        dueDate: dueDate,
+        totalAmount: totalAmount ?? this.totalAmount,
+        receivedAmount: receivedAmount ?? this.receivedAmount,
+        delivered: delivered ?? this.delivered,
+      );
+}
+
 class SavingsGoal {
   final String id;
   final String title;
@@ -401,4 +448,71 @@ class AppSettings {
       isPro: isPro ?? this.isPro,
     );
   }
+}
+
+
+/// Normalises an Arabic/Latin client name for fuzzy matching.
+String normalizeClientName(String s) {
+  var t = s.toLowerCase().trim();
+  t = t.replaceAll(RegExp('[\u064B-\u0652\u0640]'), '');
+  t = t.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ة', 'ه').replaceAll('ى', 'ي');
+  t = t.replaceAll(RegExp('^(الاستاذ|استاذ|المهندس|مهندس|م|دكتور|د|الدكتور|عم|الحاج|حاج)\\s+'), '');
+  t = t.replaceAll(RegExp('[^a-z0-9\u0621-\u064A ]'), ' ').replaceAll(RegExp('\\s+'), ' ').trim();
+  return t;
+}
+
+/// True when two client names most likely refer to the same person.
+bool sameClientName(String a, String b) {
+  final x = normalizeClientName(a), y = normalizeClientName(b);
+  if (x.isEmpty || y.isEmpty) return x == y;
+  if (x == y) return true;
+  final tx = x.split(' '), ty = y.split(' ');
+  // One name is a prefix/subset of the other (e.g. "مصطفى" vs "مصطفى بالدهب").
+  final short = tx.length <= ty.length ? tx : ty;
+  final long = tx.length <= ty.length ? ty : tx;
+  if (short.length >= 1 && short.every(long.contains)) {
+    return short.length >= 2 || short.first.length >= 3;
+  }
+  // Small typo on single-word names.
+  if (tx.length == 1 && ty.length == 1 && x.length >= 6 && y.length >= 6) {
+    return _editDistance(x, y) <= 1;
+  }
+  return false;
+}
+
+int _editDistance(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final c = a[i - 1] == b[j - 1] ? 0 : 1;
+      cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c].reduce((m, v) => v < m ? v : m);
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/// All projects of one client with the running totals.
+class FreelanceClientGroup {
+  final String name;
+  final List<FreelanceProject> projects;
+  const FreelanceClientGroup(this.name, this.projects);
+  double get total => projects.fold(0.0, (s, p) => s + p.totalAmount);
+  double get received => projects.fold(0.0, (s, p) => s + p.receivedAmount);
+  double get remaining => projects.fold(0.0, (s, p) => s + p.remaining);
+  int get openCount => projects.where((p) => !p.delivered).length;
+  bool get anyUnknownTotal => projects.any((p) => !p.hasTotal);
+}
+
+List<FreelanceClientGroup> groupProjectsByClient(List<FreelanceProject> all) {
+  final groups = <String, List<FreelanceProject>>{};
+  for (final p in all) {
+    String? key;
+    for (final k in groups.keys) {
+      if (sameClientName(k, p.client)) key = k;
+    }
+    groups.putIfAbsent(key ?? p.client, () => []).add(p);
+  }
+  return [for (final e in groups.entries) FreelanceClientGroup(e.key, e.value)];
 }

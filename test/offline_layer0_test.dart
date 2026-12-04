@@ -42,4 +42,14 @@ void main() {
     expect(offlineLayer0('نظم لي يومي بكرة', ctx), isNull);
     expect(offlineLayer0('رأيك أجيب موبايل بـ 15000؟', ctx), isNull);
   });
+
+  test('freelance hand-off and ask for delivery', () {
+    final ok = offlineLayer0('أخدت مشروع من العميل أحمد واستلمت 2000 جنيه وهسلم بعد 3 أيام', ctx)!;
+    expect(ok.actionText, isNotEmpty);
+    final ask = offlineLayer0('أخدت مشروع من العميل أحمد واستلمت 2000 جنيه', ctx);
+    expect(ask == null || ask.actionText.isNotEmpty, true); // no delivery word: not a project rule
+    final ask2 = offlineLayer0('عندي مشروع هسلمه وقبضت 2000', ctx)!;
+    expect(ask2.actionText, isEmpty);
+    expect(ask2.reply, contains('إمتى'));
+  });
 }

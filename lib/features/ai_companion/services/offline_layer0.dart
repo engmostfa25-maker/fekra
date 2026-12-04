@@ -119,6 +119,15 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   // ---- Commands (handed to the confirm sheet, which parses locally) ----
   if (hasQ || advice) return null;
 
+  // Freelance project entry: needs a delivery time, otherwise ask for it.
+  if (has(r'(مشروع|شغلة|شغلانة|عميل)') && has(r'(هسلم|هسلّم|أسلم|اسلم|تسليم)')) {
+    if (!has(r'(بعد\s+(\d+|يومين|يوم|أسبوع|اسبوع|أسبوعين|اسبوعين|شهر|شهرين|بكر)|بكر[ةه]|يوم\s*\d)')) {
+      return const OfflineReply(
+          'هتسلم المشروع إمتى؟ قولي مثلاً: أخدت مشروع من العميل أحمد واستلمت 2000 جنيه وهسلم بعد 3 أيام.',
+          '');
+    }
+    return handOff('تمام يا $name0، جهزت المشروع بالعميل والتسليم والدفعة. راجعه وأثبته.');
+  }
   // Gam'eya / savings circle entry.
   if (has(r'(جمعية|جمعيه)') && amount != null) {
     if (spendVerb) return handOff('تمام يا $name0، جهزت تسجيل دفعة الجمعية. أثبتها؟');

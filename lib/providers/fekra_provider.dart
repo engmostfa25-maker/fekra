@@ -34,6 +34,7 @@ class FekraState {
   final List<FekraTransaction> transactions;
   final List<PersonAccount> people;
   final List<CommitmentItem> commitments;
+  final List<FreelanceProject> projects;
   final List<SavingsGoal> goals;
   final List<OfflineVoiceLog> offlineVoiceLogs;
   final bool hideBalances;
@@ -48,6 +49,7 @@ class FekraState {
     this.transactions = const [],
     this.people = const [],
     this.commitments = const [],
+    this.projects = const [],
     this.goals = const [],
     this.offlineVoiceLogs = const [],
     this.hideBalances = false,
@@ -118,6 +120,7 @@ class FekraState {
     List<FekraTransaction>? transactions,
     List<PersonAccount>? people,
     List<CommitmentItem>? commitments,
+    List<FreelanceProject>? projects,
     List<SavingsGoal>? goals,
     List<OfflineVoiceLog>? offlineVoiceLogs,
     bool? hideBalances,
@@ -132,6 +135,7 @@ class FekraState {
       transactions: transactions ?? this.transactions,
       people: people ?? this.people,
       commitments: commitments ?? this.commitments,
+      projects: projects ?? this.projects,
       goals: goals ?? this.goals,
       offlineVoiceLogs: offlineVoiceLogs ?? this.offlineVoiceLogs,
       hideBalances: hideBalances ?? this.hideBalances,
@@ -175,6 +179,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
             transactions: const [],
             people: const [],
             commitments: const [],
+            projects: const [],
             goals: const [],
             offlineVoiceLogs: const [],
           ),
@@ -460,6 +465,18 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'dueDay': c.dueDay,
                 })
             .toList(),
+        'projects': s.projects
+            .map((p) => {
+                  'id': p.id,
+                  'client': p.client,
+                  'title': p.title,
+                  'startDate': p.startDate.toIso8601String(),
+                  'dueDate': p.dueDate.toIso8601String(),
+                  'totalAmount': p.totalAmount,
+                  'receivedAmount': p.receivedAmount,
+                  'delivered': p.delivered,
+                })
+            .toList(),
         'goals': s.goals
             .map((g) => {
                   'id': g.id,
@@ -590,6 +607,20 @@ class FekraNotifier extends StateNotifier<FekraState> {
           totalMonths: (c['totalMonths'] as num?)?.toInt() ?? 6,
           remainingMonths: (c['remainingMonths'] as num?)?.toInt() ?? 6,
           dueDay: (c['dueDay'] as num?)?.toInt() ?? 1,
+        );
+      }).toList(),
+      projects: (map['projects'] as List? ?? []).map((raw) {
+        final p = raw as Map<String, dynamic>;
+        final now = DateTime.now();
+        return FreelanceProject(
+          id: p['id'] as String? ?? '',
+          client: p['client'] as String? ?? '',
+          title: p['title'] as String? ?? '',
+          startDate: DateTime.tryParse(p['startDate'] as String? ?? '') ?? now,
+          dueDate: DateTime.tryParse(p['dueDate'] as String? ?? '') ?? now,
+          totalAmount: (p['totalAmount'] as num?)?.toDouble() ?? 0,
+          receivedAmount: (p['receivedAmount'] as num?)?.toDouble() ?? 0,
+          delivered: p['delivered'] as bool? ?? false,
         );
       }).toList(),
       goals: (map['goals'] as List? ?? []).map((raw) {
@@ -802,6 +833,58 @@ class FekraNotifier extends StateNotifier<FekraState> {
   void removeCommitment(String id) {
     _setStateAndPersist(state.copyWith(
       commitments: state.commitments.where((c) => c.id != id).toList(),
+    ));
+  }
+
+  void addProject(FreelanceProject project) {
+    // Same client (fuzzy name match) -> new ticket under the existing client.
+    var p = project;
+    for (final e in state.projects) {
+      if (e.client.trim().isNotEmpty && sameClientName(e.client, p.client)) {
+        p = p.copyWith(client: e.client);
+        break;
+      }
+    }
+    _setStateAndPersist(state.copyWith(projects: [...state.projects, p]));
+  }
+
+  /// A new payment from the client: raises the received amount and logs income.
+  void addProjectPayment(String id, double amount) {
+    if (amount <= 0) return;
+    FreelanceProject? target;
+    for (final p in state.projects) {
+      if (p.id == id) target = p;
+    }
+    if (target == null) return;
+    _setStateAndPersist(state.copyWith(
+      projects: [
+        for (final p in state.projects)
+          p.id == id ? p.copyWith(receivedAmount: p.receivedAmount + amount) : p,
+      ],
+    ));
+    addTransaction(
+      type: TransactionType.income,
+      amount: amount,
+      category: 'فريلانس',
+      description: 'دفعة مشروع ${target.title}${target.client.isNotEmpty ? ' (${target.client})' : ''}',
+    );
+  }
+
+  void setProjectTotal(String id, double total) {
+    _setStateAndPersist(state.copyWith(
+      projects: [for (final p in state.projects) p.id == id ? p.copyWith(totalAmount: total) : p],
+    ));
+  }
+
+  void setProjectDelivered(String id, bool delivered) {
+    _setStateAndPersist(state.copyWith(
+      projects: [for (final p in state.projects) p.id == id ? p.copyWith(delivered: delivered) : p],
+    ));
+  }
+
+  void removeProject(String id) {
+    _setStateAndPersist(state.copyWith(
+      projects: state.projects.where((p) => p.id != id).toList(),
     ));
   }
 

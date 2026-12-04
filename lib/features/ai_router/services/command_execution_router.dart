@@ -427,6 +427,10 @@ class CommandExecutionRouter {
       );
     }
 
+    // 1b. Freelance project hand-off ("أخدت مشروع من عميل ... هسلم بعد 3 أيام").
+    final freelance = _tryParseFreelance(normalizedFull, now);
+    if (freelance != null) return freelance;
+
     // 2. Split into independent semantic clauses so each intent is analyzed cleanly
     final clauses = _splitIntoClauses(normalizedFull);
 
@@ -451,6 +455,121 @@ class CommandExecutionRouter {
       transactions: txs,
       debts: debts,
       commitments: commitments,
+    );
+  }
+
+  /// Freelance project: client, title, due date, deposit received and total.
+  /// Returns null unless it clearly looks like a project with a delivery date.
+  ParsedCommandResponse? _tryParseFreelance(String text, DateTime now) {
+    if (!RegExp(r'(مشروع|شغلة|شغلانة|عميل)').hasMatch(text)) return null;
+    if (!RegExp(r'(هسلم|هسلّم|أسلم|اسلم|تسليم)').hasMatch(text)) return null;
+
+    // Delivery date.
+    DateTime? due;
+    String work = text;
+    DateTime atTen(DateTime d) => DateTime(d.year, d.month, d.day, 10);
+    final nDays = RegExp(r'بعد\s+(\d{1,3})\s*(يوم|ايام|أيام)').firstMatch(text);
+    final nWeeks = RegExp(r'بعد\s+(\d{1,2})\s*(أسبوع|اسبوع|أسابيع|اسابيع)').firstMatch(text);
+    final nMonths = RegExp(r'بعد\s+(\d{1,2})\s*(شهر|شهور)').firstMatch(text);
+    final word = RegExp(r'بعد\s+(يومين|يوم|أسبوعين|اسبوعين|أسبوع|اسبوع|شهرين|شهر)').firstMatch(text);
+    final dom = RegExp(r'يوم\s+(\d{1,2})(?!\d)').firstMatch(text);
+    if (nDays != null) {
+      due = atTen(now.add(Duration(days: int.parse(nDays.group(1)!))));
+      work = work.replaceFirst(nDays.group(0)!, ' ');
+    } else if (nWeeks != null) {
+      due = atTen(now.add(Duration(days: 7 * int.parse(nWeeks.group(1)!))));
+      work = work.replaceFirst(nWeeks.group(0)!, ' ');
+    } else if (nMonths != null) {
+      due = atTen(DateTime(now.year, now.month + int.parse(nMonths.group(1)!), now.day));
+      work = work.replaceFirst(nMonths.group(0)!, ' ');
+    } else if (word != null) {
+      final w = word.group(1)!;
+      final days = w == 'يومين' ? 2 : (w == 'يوم' ? 1 : (w.contains('أسبوعين') || w.contains('اسبوعين') ? 14 : (w.contains('سبوع') ? 7 : (w == 'شهرين' ? 60 : 30))));
+      due = atTen(now.add(Duration(days: days)));
+      work = work.replaceFirst(word.group(0)!, ' ');
+    } else if (RegExp(r'بعد\s+بكر[ةه]').hasMatch(text)) {
+      due = atTen(now.add(const Duration(days: 2)));
+      work = work.replaceFirst(RegExp(r'بعد\s+بكر[ةه]'), ' ');
+    } else if (RegExp(r'بكر[ةه]').hasMatch(text)) {
+      due = atTen(now.add(const Duration(days: 1)));
+    } else if (dom != null) {
+      final d = int.parse(dom.group(1)!);
+      if (d >= 1 && d <= 31) {
+        var cand = DateTime(now.year, now.month, d);
+        if (cand.day != d || cand.isBefore(DateTime(now.year, now.month, now.day))) {
+          cand = DateTime(now.year, now.month + 1, d);
+        }
+        due = atTen(cand);
+        work = work.replaceFirst(dom.group(0)!, ' ');
+      }
+    }
+    if (due == null) return null;
+
+    // Amounts (the duration number is already removed from [work]).
+    double? received;
+    double? total;
+    final recM = RegExp(r'(?:استلمت|قبضت|خدت|أخدت|اخدت|دفعلي|دفع\s+لي|عربون|مقدم)\s*(?:عربون|مقدم|مبلغ)?\s*(\d+(?:\.\d+)?)').firstMatch(work);
+    if (recM != null) received = double.tryParse(recM.group(1)!);
+    final totM = RegExp(r'(?:اتفقنا\s+(?:على|ب|بـ)|المبلغ(?:\s+الكلي)?|الإجمالي|اجمالي|السعر|قيمة\s+المشروع|بسعر|بـ|كله)\s*(?:على|الكلي|كله)?\s*(\d+(?:\.\d+)?)').firstMatch(work);
+    if (totM != null) total = double.tryParse(totM.group(1)!);
+    if (received == null && total == null) {
+      final any = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(work);
+      if (any != null) received = double.tryParse(any.group(1)!);
+    }
+    if (received != null && total != null && received > total) {
+      final t = received; received = total; total = t;
+    }
+
+    // Client and title.
+    const stop = {'عميل', 'العميل', 'النهارده', 'النهاردة', 'بكرة', 'بكره', 'مشروع', 'شغلة', 'شغلانة'};
+    String client = '';
+    final cM = RegExp(r'(?:العميل|عميل|الأستاذ|الاستاذ|المهندس|دكتور|الدكتور)\s+([\u0621-\u064A]{2,20})').firstMatch(work) ??
+        RegExp(r'(?:^|\s)من\s+([\u0621-\u064A]{2,20})').firstMatch(work);
+    if (cM != null && !stop.contains(cM.group(1))) client = cM.group(1)!;
+    String title = '';
+    final tM = RegExp(r'(?:مشروع|شغلة|شغلانة)\s+(?!من\b|عند\b|للعميل|لعميل|مع\b)([\u0621-\u064A ]{2,30}?)(?=\s+(?:من|عند|للعميل|لعميل|لـ|و|هسلم|هسلّم|استلمت|بـ|ب|مع)(?:\s|$)|\s*\d|$)').firstMatch(work);
+    if (tM != null) title = tM.group(1)!.trim();
+    if (title.isEmpty) title = client.isNotEmpty ? 'مشروع $client' : 'مشروع فريلانس';
+
+    final project = ParsedProjectItem(
+      client: client,
+      title: title,
+      startDate: DateTime(now.year, now.month, now.day),
+      dueDate: due,
+      totalAmount: total ?? 0,
+      receivedAmount: received ?? 0,
+    );
+    final events = <ParsedEventItem>[
+      if (due.difference(now).inHours > 30)
+        ParsedEventItem(
+          title: 'بكرة تسليم $title',
+          category: 'appointment',
+          startTime: due.subtract(const Duration(days: 1)),
+          durationMinutes: 30,
+          reminderType: 'notification',
+        ),
+      ParsedEventItem(
+        title: 'تسليم $title${client.isNotEmpty ? ' ($client)' : ''}',
+        category: 'appointment',
+        startTime: due,
+        durationMinutes: 30,
+        reminderType: 'notification',
+      ),
+    ];
+    final txs = <ParsedTransactionItem>[
+      if ((received ?? 0) > 0)
+        ParsedTransactionItem(
+          type: 'income',
+          amount: received!,
+          category: 'فريلانس',
+          note: 'دفعة مشروع $title${client.isNotEmpty ? ' ($client)' : ''}',
+        ),
+    ];
+    return ParsedCommandResponse(
+      transcribedText: text.trim(),
+      events: events,
+      transactions: txs,
+      projects: [project],
     );
   }
 
