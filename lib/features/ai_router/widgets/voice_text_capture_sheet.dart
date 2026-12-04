@@ -39,7 +39,7 @@ class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
 }
 
 class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> with SingleTickerProviderStateMixin {
-  static const MethodChannel _micChannel = MethodChannel('com.example.fekra/mic_permission');
+  static const MethodChannel _micChannel = MethodChannel('com.fekra.app/mic_permission');
 
   late final AudioRecorder _audioRecorder;
   final stt.SpeechToText _speechToText = stt.SpeechToText();

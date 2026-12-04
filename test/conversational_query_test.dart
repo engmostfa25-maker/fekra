@@ -29,7 +29,7 @@ void main() {
       'com.llfbandit.record/messages',
       'flutter_tts',
       'plugin.csdcorp.com/speech_to_text',
-      'com.example.fekra/mic_permission',
+      'com.fekra.app/mic_permission',
     ]) {
       messenger.setMockMethodCallHandler(MethodChannel(channelName), (call) async {
         if (call.method == 'hasPermission') return false;

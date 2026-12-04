@@ -40,7 +40,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   static const _historyKeyPrefix = 'fekra_companion_history_v1';
   static const _memoryKeyPrefix = 'fekra_companion_memory_v1';
   static const _voiceRepliesKeyPrefix = 'fekra_companion_voice_replies_v1';
-  static const _micChannel = MethodChannel('com.example.fekra/mic_permission');
+  static const _micChannel = MethodChannel('com.fekra.app/mic_permission');
 
   final stt.SpeechToText _speech = stt.SpeechToText();
   final TextEditingController _textController = TextEditingController();

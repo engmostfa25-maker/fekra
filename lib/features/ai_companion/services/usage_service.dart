@@ -12,7 +12,7 @@ class UsageSnapshot {
 /// on Usage access in system Settings. On any other platform or failure it
 /// returns null and the companion simply gets no usage.
 class UsageService {
-  static const _channel = MethodChannel('com.example.fekra/usage_stats');
+  static const _channel = MethodChannel('com.fekra.app/usage_stats');
   static const consentKey = 'usage_context_consent_v1';
 
   static Future<bool> hasConsent() async =>

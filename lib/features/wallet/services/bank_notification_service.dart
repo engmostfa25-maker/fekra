@@ -47,8 +47,8 @@ class ParsedBankTransaction {
 class BankNotificationService {
   BankNotificationService._();
 
-  static const _channel = MethodChannel('com.example.fekra/bank_listener');
-  static const _events = EventChannel('com.example.fekra/bank_notif_events');
+  static const _channel = MethodChannel('com.fekra.app/bank_listener');
+  static const _events = EventChannel('com.fekra.app/bank_notif_events');
 
   /// Bank display name -> candidate Android package names.
   static const Map<String, List<String>> bankPackages = {

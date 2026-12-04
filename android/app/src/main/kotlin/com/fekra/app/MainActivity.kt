@@ -1,4 +1,4 @@
-package com.example.fekra
+package com.fekra.app
 
 import android.Manifest
 import android.app.AppOpsManager
@@ -22,11 +22,11 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
-        private const val MIC_CHANNEL = "com.example.fekra/mic_permission"
+        private const val MIC_CHANNEL = "com.fekra.app/mic_permission"
         private const val MIC_REQUEST_CODE = 9001
-        private const val USAGE_CHANNEL = "com.example.fekra/usage_stats"
-        private const val BANK_CHANNEL = "com.example.fekra/bank_listener"
-        private const val BANK_EVENTS = "com.example.fekra/bank_notif_events"
+        private const val USAGE_CHANNEL = "com.fekra.app/usage_stats"
+        private const val BANK_CHANNEL = "com.fekra.app/bank_listener"
+        private const val BANK_EVENTS = "com.fekra.app/bank_notif_events"
     }
 
     private var pendingMicResult: MethodChannel.Result? = null

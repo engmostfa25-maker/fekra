@@ -1,4 +1,4 @@
-package com.example.fekra
+package com.fekra.app
 
 import android.app.Notification
 import android.content.Context

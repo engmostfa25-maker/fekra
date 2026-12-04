@@ -194,7 +194,7 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
         action: 'android.intent.action.MAIN',
         category: 'android.intent.category.LAUNCHER',
         package: info.packageName,
-        componentName: 'com.example.fekra.MainActivity',
+        componentName: 'com.fekra.app.MainActivity',
         flags: [Flag.FLAG_ACTIVITY_NEW_TASK, Flag.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED],
       ).launch();
       await _collapse();
