@@ -48,6 +48,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   final List<CompanionMessage> _messages = [];
   final CompanionChatService _chatService = const CompanionChatService();
 
+  CompanionQuota? _quota;
   String _memorySummary = '';
   String _liveTranscript = '';
   String _status = 'اضغط على الميكروفون واحكيلي عن يومك.';
@@ -475,6 +476,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       setState(() {
         _messages.add(assistantMessage);
         _memorySummary = response.memorySummary;
+        if (response.quota != null) _quota = response.quota;
         _status = response.nextStep?.isNotEmpty == true
             ? 'معاك خطوة صغيرة نقدر نبدأ بيها.'
             : 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
@@ -621,12 +623,23 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         fekraProvider.select((s) => s.settings.voiceHaptic));
     return Scaffold(
       appBar: AppBar(
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('فكرة معاك'),
-            Text('مساعدك الصوتي',
-                style: TextStyle(fontSize: 11, color: Colors.grey)),
+            const Text('فكرة معاك'),
+            Text(
+              _quota == null
+                  ? 'مساعدك الصوتي'
+                  : (_quota!.exceeded || _quota!.remaining == 0)
+                      ? 'خلصت رسايل الشهر'
+                      : 'باقي ${_quota!.remaining} رسالة من ${_quota!.allowance} الشهر ده',
+              style: TextStyle(
+                fontSize: 11,
+                color: (_quota != null && (_quota!.warning || _quota!.exceeded))
+                    ? Colors.orange
+                    : Colors.grey,
+              ),
+            ),
           ],
         ),
         actions: [
