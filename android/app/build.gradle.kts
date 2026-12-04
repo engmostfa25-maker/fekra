@@ -26,15 +26,30 @@ android {
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = flutter.versionCode
+        // CI sets GITHUB_RUN_NUMBER so every build has a higher versionCode.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // Release signing: a fixed keystore supplied through environment variables
+    // (CI secrets). Without them the build falls back to the debug key, which
+    // is NOT stable across CI runs and breaks in-place updates.
+    val releaseKeystorePath = System.getenv("FEKRA_KEYSTORE_PATH")
+    signingConfigs {
+        if (releaseKeystorePath != null && file(releaseKeystorePath).exists()) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("FEKRA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FEKRA_KEY_ALIAS")
+                keyPassword = System.getenv("FEKRA_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (signingConfigs.findByName("release") != null)
+                signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 
