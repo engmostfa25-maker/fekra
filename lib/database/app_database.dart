@@ -222,6 +222,15 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  /// Removes every local row (used by account deletion).
+  Future<void> wipeAllData() async {
+    await transaction(() async {
+      for (final table in allTables) {
+        await delete(table).go();
+      }
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Fuzzy Person Search Helper
   // ---------------------------------------------------------------------------

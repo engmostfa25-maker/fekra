@@ -1,8 +1,8 @@
 // supabase/functions/generate-skill-roadmap/index.ts
-// AI Skill & Career Learning Roadmap Generator for "Fekra" (فكرة)
-// Powered by Gemini 2.5 Flash with Strict Structured Output Schema
-
-import { GoogleGenAI, Type, Schema } from "npm:@google/genai";
+// Learning roadmap generator for "Fekra". Built for minimum cost:
+// lite model, short prompt, compact JSON, one call per plan (the app stores
+// the plan locally). Output is expanded to the app's existing roadmap shape
+// here, so the client needs no change. Videos stay YouTube search links.
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,176 +10,160 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-// Strict Structured Schema for Curriculum Generation
-const responseSchema: Schema = {
-  type: Type.OBJECT,
+const MODEL = "gemini-3.5-flash-lite";
+
+const compactSchema = {
+  type: "object",
   properties: {
-    skill_title: {
-      type: Type.STRING,
-      description: "عنوان المهارة بعد الصياغة الاحترافية بالعربية والإنجليزية",
-    },
-    summary: {
-      type: Type.STRING,
-      description: "نظرة عامة مشجعة وملهمة وموجزة عن مسار التعلم وخريطة الطريق",
-    },
-    current_level: {
-      type: Type.STRING,
-      enum: ["beginner", "intermediate", "advanced"],
-    },
-    daily_minutes: {
-      type: Type.INTEGER,
-      description: "الوقت اليومي المخصص للمذاكرة بالدقائق",
-    },
-    target_weeks: {
-      type: Type.INTEGER,
-      description: "المدة الزمنية الإجمالية للمسار بالأسابيع",
-    },
+    title: { type: "string" },
     weeks: {
-      type: Type.ARRAY,
-      description: "مراحل المسار مقسمة أسبوعياً وفق وتيرة المذاكرة المحددة",
+      type: "array",
       items: {
-        type: Type.OBJECT,
+        type: "object",
         properties: {
-          week_number: { type: Type.INTEGER },
-          week_goal: {
-            type: Type.STRING,
-            description: "الهدف التعليمي الأساسي الذي سيتقنه المستخدم في نهاية هذا الأسبوع",
-          },
-          weekly_project: {
-            type: Type.STRING,
-            description: "تطبيق عملي حقيقي (Mini-Project) يُبنى خطوة بخطوة خلال الأسبوع لترسيخ التعلم بالتطبيق",
-          },
-          review_questions: {
-            type: Type.ARRAY,
-            description: "3 أسئلة مراجعة واختبار ذاتي سريعة لتثبيت فهم مفاهيم الأسبوع",
-            items: { type: Type.STRING },
-          },
-          steps: {
-            type: Type.ARRAY,
-            description: "الخطوات والمهام اليومية المحددة والمباشرة لهذا الأسبوع",
+          g: { type: "string" }, // week goal
+          p: { type: "string" }, // mini project
+          s: {
+            type: "array",
             items: {
-              type: Type.OBJECT,
+              type: "object",
               properties: {
-                step_order: { type: Type.INTEGER },
-                title: { type: Type.STRING, description: "عنوان المهمة أو الدرس اليومي" },
-                description: {
-                  type: Type.STRING,
-                  description: "شرح عملي ومبسط لما يجب فعله وكتابته أو تطبيقه اليوم",
-                },
-                resource_platform: {
-                  type: Type.STRING,
-                  enum: ["YouTube", "Maharah-Tech", "Coursera", "FreeCodeCamp", "Docs"],
-                  description: "المنصة الأكثر ملاءمة للبحث عن مصدر التعلم المجاني الموصى به",
-                },
-                resource_search_query: {
-                  type: Type.STRING,
-                  description: "نص البحث الدقيق والصحيح على المنصة (بدون روابط وهمية معطوبة)",
-                },
-                estimated_minutes: { type: Type.INTEGER, description: "المدة المتوقعة للدراسة اليوم" },
+                t: { type: "string" }, // step title
+                d: { type: "string" }, // one short sentence
+                q: { type: "string" }, // YouTube search query
               },
-              required: [
-                "step_order",
-                "title",
-                "description",
-                "resource_platform",
-                "resource_search_query",
-                "estimated_minutes",
-              ],
+              required: ["t", "d", "q"],
             },
           },
         },
-        required: ["week_number", "week_goal", "weekly_project", "review_questions", "steps"],
+        required: ["g", "p", "s"],
       },
     },
   },
-  required: ["skill_title", "summary", "current_level", "daily_minutes", "target_weeks", "weeks"],
+  required: ["title", "weeks"],
 };
 
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: corsHeaders });
-  }
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
-    const geminiApiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
-    if (!geminiApiKey) {
-      return new Response(
-        JSON.stringify({
-          error: "GEMINI_API_KEY is not configured in Supabase Secrets.",
-        }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
+    if (!apiKey) return json({ success: false, error: "GEMINI_API_KEY is not configured." }, 500);
+
+    // Signed-in users only, so anonymous callers cannot spend tokens.
+    const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    let userId = "";
+    if (jwt && supaUrl && serviceKey) {
+      const ures = await fetch(`${supaUrl}/auth/v1/user`, {
+        headers: { authorization: `Bearer ${jwt}`, apikey: serviceKey },
+      }).catch(() => undefined);
+      if (ures?.ok) {
+        const u = await ures.json();
+        if (u && typeof u.id === "string") userId = u.id;
+      }
+    }
+    if (!userId) return json({ success: false, error: "sign in required" }, 401);
+
+    const body = await req.json().catch(() => ({}));
+    const skill = String(body.skill_title ?? "").trim().slice(0, 80) || "Flutter";
+    const level = ["beginner", "intermediate", "advanced"].includes(body.current_level)
+      ? body.current_level
+      : "beginner";
+    const minutes = Math.min(240, Math.max(15, Number(body.daily_minutes) || 60));
+    const weeks = Math.min(8, Math.max(1, Number(body.target_weeks) || 4));
+    const perWeek = minutes >= 45 ? 5 : 4;
+    const totalSteps = weeks * perWeek;
+    const course = typeof body.custom_course_url === "string" ? body.custom_course_url.slice(0, 200) : "";
+
+    // Short prompt. Output budget is capped by step count.
+    const prompt =
+      `خطة تعلم "${skill}" (${level}) في ${weeks} أسابيع، ${perWeek} خطوات في الأسبوع، ${minutes} دقيقة يوميا. ` +
+      `مصري مختصر. كل خطوة: عنوان قصير t، جملة واحدة قصيرة d، وعبارة بحث يوتيوب q. ` +
+      `لكل أسبوع هدف g ومشروع صغير p (كلمات قليلة).` +
+      (course ? ` المصدر المفضل: ${course}` : "");
+
+    const maxOut = Math.min(3500, 160 + totalSteps * 90);
+    const call = async () => {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 30_000);
+      try {
+        return await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          signal: ctl.signal,
+          body: JSON.stringify({
+            model: MODEL,
+            input: prompt,
+            store: false,
+            response_format: { type: "text", mime_type: "application/json", schema: compactSchema },
+            generation_config: { temperature: 0.4, max_output_tokens: maxOut },
+          }),
+        });
+      } catch (_) {
+        return undefined;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let res = await call();
+    if (!res || res.status === 429 || res.status === 503) {
+      await new Promise((r) => setTimeout(r, 600));
+      res = await call();
+    }
+    if (!res?.ok) {
+      console.error("roadmap gemini failed", res?.status, (await res?.text() ?? "").slice(0, 500));
+      return json({ success: false, error: "generation failed" }, 502);
+    }
+    const result = await res.json();
+    const text: string = (result?.steps ?? [])
+      .filter((s: { type?: string }) => s.type === "model_output")
+      .flatMap((s: { content?: Array<{ type?: string; text?: string }> }) => s.content ?? [])
+      .filter((p: { type?: string }) => p.type === "text")
+      .map((p: { text?: string }) => p.text ?? "")
+      .join("");
+    const compact = JSON.parse(text || "{}");
+    if (!Array.isArray(compact.weeks) || compact.weeks.length === 0) {
+      return json({ success: false, error: "empty plan" }, 502);
     }
 
-    const ai = new GoogleGenAI({ apiKey: geminiApiKey });
+    const usage = result?.usage ?? null;
+    const inTok = Number(usage?.total_input_tokens ?? 0) || 0;
+    const outTok = Number(usage?.total_output_tokens ?? 0) || 0;
+    const cost = inTok * 0.30 / 1e6 + outTok * 2.50 / 1e6;
+    console.log(`roadmap-usage model=${MODEL} user=${userId} in=${inTok} out=${outTok} cost_usd=${cost.toFixed(6)}`);
 
-    const requestBody = await req.json().catch(() => ({}));
-    const skillTitle = requestBody.skill_title || "تطوير تطبيقات الموبايل";
-    const currentLevel = requestBody.current_level || "beginner";
-    const dailyMinutes = Number(requestBody.daily_minutes) || 60;
-    const targetWeeks = Number(requestBody.target_weeks) || 4;
-    const customCourseUrl = requestBody.custom_course_url || null;
-
-    const systemInstruction = `
-أنت خبير بناء المسارات المهنية والتعليمية الذكي في تطبيق "فكرة" (Fekra OS).
-مهمتك تصميم خطة وخارطة طريق عملية (Roadmap) دقيقة وعملية 100% لتعلم واحتراف المهارة المطلوبة.
-
-قواعد صارمة لبناء المسار:
-1. المهارة: "${skillTitle}".
-2. المستوى الحالي للمتعلم: "${currentLevel}".
-3. وقت التعلم اليومي: ${dailyMinutes} دقيقة يومياً.
-4. مدة المسار: ${targetWeeks} أسابيع.
-5. لا تنظير ولا حشو: قسّم المهارة إلى خطوات يومية محددة وقابلة للتنفيذ المباشر وفق الوقت المتاح (${dailyMinutes} دقيقة/يوم).
-6. التعلم بالتطبيق العملي (Learn by Building): يجب أن يحتوي كل أسبوع على (تطبيق عملي حقيقي / weekly_project) يقوم المتعلم ببنائه بأيديه.
-7. منصات ومصادر التعلم:
-   - رشّح أفضل المنصات المتاحة والمجانية: YouTube, Maharah-Tech (مبادرة وزارة الاتصالات المصرية), FreeCodeCamp, Coursera, Docs.
-   - احذر تماماً من توليد روابط عميقة مكسورة (No broken URLs). بدلاً من ذلك، اكتب نص بحث دقيق جداً (resource_search_query) يستطيع التطبيق فتحه تلقائياً في خانة بحث المنصة (مثال: "Flutter Riverpod 2 architecture tutorial arabic").
-8. 3 أسئلة مراجعة وتثبيت فهم (review_questions) في نهاية كل أسبوع للتأكد من استيعاب أهم المفاهيم.
-9. اللغة: لغة عربية مصرية راقية ومحفزة مع المصطلحات التقنية الإنجليزية الشائعة بدقة.
-${customCourseUrl ? `ملاحظة: المستخدم أرفق رابط دورة/قائمة تشغيل محددة: ${customCourseUrl}. قم بتنسيق الخطوات وفق محتوى هذا الرابط إن أمكن.` : ""}
-`;
-
-    const userPrompt = `
-قم بإنشاء خطة دراسية تفصيلية واحترافية وفق القواعد أعلاه للمهارة التالية:
-• المهارة: ${skillTitle}
-• المستوى: ${currentLevel}
-• المدة: ${targetWeeks} أسابيع (${dailyMinutes} دقيقة يومياً)
-`;
-
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: userPrompt }],
-        },
-      ],
-      config: {
-        systemInstruction: systemInstruction,
-        temperature: 0.3,
-        responseMimeType: "application/json",
-        responseSchema: responseSchema,
-      },
-    });
-
-    const outputText = response.text?.trim() || "{}";
-    const parsedData = JSON.parse(outputText);
-
-    return new Response(JSON.stringify({ success: true, data: parsedData }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 200,
-    });
-  } catch (error: any) {
-    console.error("Error generating skill roadmap:", error);
-    return new Response(
-      JSON.stringify({
-        success: false,
-        error: error.message || "Failed to generate skill roadmap via Gemini 2.5 Flash",
-      }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500,
-      }
-    );
+    const data = {
+      skill_title: String(compact.title ?? skill).slice(0, 120),
+      summary: "",
+      current_level: level,
+      daily_minutes: minutes,
+      target_weeks: weeks,
+      weeks: compact.weeks.slice(0, weeks).map((w: { g?: string; p?: string; s?: Array<{ t?: string; d?: string; q?: string }> }, i: number) => ({
+        week_number: i + 1,
+        week_goal: String(w.g ?? ""),
+        weekly_project: String(w.p ?? ""),
+        review_questions: [],
+        steps: (w.s ?? []).slice(0, perWeek).map((s, j) => ({
+          step_order: j + 1,
+          title: String(s.t ?? "").slice(0, 120),
+          description: String(s.d ?? "").slice(0, 240),
+          resource_platform: "YouTube",
+          resource_search_query: String(s.q ?? s.t ?? "").slice(0, 120),
+          estimated_minutes: minutes,
+        })),
+      })),
+    };
+    return json({ success: true, data });
+  } catch (error) {
+    console.error("generate-skill-roadmap error", error);
+    return json({ success: false, error: "failed" }, 500);
   }
 });

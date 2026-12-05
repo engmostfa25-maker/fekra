@@ -1,12 +1,26 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'features/ai_companion/screens/usage_access_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/app_lock_gate.dart';
+import 'models/fekra_models.dart';
+import 'features/wallet/services/bank_notification_service.dart';
+import 'features/wallet/widgets/bank_tx_confirm_sheet.dart';
+import 'features/auth/presentation/phone_activation_screen.dart';
+import 'features/auth/services/phone_activation.dart';
+import 'features/auth/services/profile_restore.dart';
+import 'widgets/splash_intro.dart';
+import 'features/floating_avatar/floating_avatar_service.dart';
+import 'features/floating_avatar/overlay_app.dart';
 import 'database/app_database.dart';
 
 import 'features/ai_router/services/smart_reminder_service.dart';
@@ -26,11 +40,16 @@ import 'screens/settings.dart';
 import 'screens/profile.dart';
 import 'screens/student_hub.dart';
 import 'features/subscription/paywall_screen.dart';
-import 'features/admin/admin_panel_screen.dart';
+import 'features/admin/admin_console_screen.dart';
+import 'features/legal/privacy_policy_screen.dart';
 import 'features/skills/models/skill_roadmap_models.dart';
 import 'features/skills/screens/skills_list_screen.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'features/skills/screens/skill_roadmap_detail_screen.dart';
+
+/// Entry point of the floating-avatar overlay engine (looked up by name).
+@pragma('vm:entry-point')
+void overlayMain() => runFloatingOverlay();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -110,13 +129,22 @@ class _AuthGateState extends State<AuthGate> {
       try {
         session = Supabase.instance.client.auth.currentSession;
       } catch (_) {}
+      var setUpAlready = hasCompletedProfileSetup;
+      var onboardedAlready = hasCompletedOnboarding;
+      if (session != null && !hasCompletedProfileSetup) {
+        // Signed in but local flags missing (reinstall / cleared data): trust the cloud profile.
+        setUpAlready = await ProfileRestore.alreadySetUp();
+        if (setUpAlready) onboardedAlready = true;
+      }
 
       if (_isDisposed || !mounted) return;
-      if (!hasCompletedOnboarding) {
+      if (!onboardedAlready) {
         context.go('/onboarding');
       } else if (session == null && !hasLocalAuthSession) {
         context.go('/auth');
-      } else if (!hasCompletedProfileSetup) {
+      } else if (PhoneActivation.needed(session)) {
+        context.go('/activate-phone');
+      } else if (!setUpAlready) {
         context.go('/quick-setup');
       } else {
         context.go('/dashboard');
@@ -202,6 +230,10 @@ final _router = GoRouter(
       pageBuilder: (context, state) => const CupertinoPage(child: AuthScreen()),
     ),
     GoRoute(
+      path: '/activate-phone',
+      pageBuilder: (context, state) => const CupertinoPage(child: PhoneActivationScreen()),
+    ),
+    GoRoute(
       path: '/quick-setup',
       pageBuilder: (context, state) => const CupertinoPage(child: QuickSetupWizardScreen()),
     ),
@@ -212,6 +244,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/dashboard',
       pageBuilder: (context, state) => const CupertinoPage(child: DashboardScreen()),
+    ),
+    GoRoute(
+      path: '/usage-access',
+      pageBuilder: (context, state) => const CupertinoPage(child: UsageAccessScreen()),
     ),
     GoRoute(
       path: '/companion',
@@ -246,12 +282,16 @@ final _router = GoRouter(
       pageBuilder: (context, state) => const CupertinoPage(child: ProfileScreen()),
     ),
     GoRoute(
+      path: '/privacy',
+      pageBuilder: (context, state) => const CupertinoPage(child: PrivacyPolicyScreen()),
+    ),
+    GoRoute(
       path: '/paywall',
       pageBuilder: (context, state) => const CupertinoPage(child: PaywallScreen()),
     ),
     GoRoute(
       path: '/admin',
-      pageBuilder: (context, state) => const CupertinoPage(child: AdminPanelScreen()),
+      pageBuilder: (context, state) => const CupertinoPage(child: AdminConsoleScreen()),
     ),
     GoRoute(
       path: '/skills',
@@ -274,27 +314,134 @@ class FekraApp extends ConsumerStatefulWidget {
   ConsumerState<FekraApp> createState() => _FekraAppState();
 }
 
-class _FekraAppState extends ConsumerState<FekraApp> {
+class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
+  Timer? _overlayTimer;
+  StreamSubscription<BankNotification>? _bankSub;
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _overlayTimer = Timer(const Duration(seconds: 2), () {
+      FloatingAvatarService.restoreIfEnabled();
+      _handleOverlayRequest();
+    });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
     Future.microtask(() {
       if (!mounted) return;
       final db = ref.read(appDatabaseProvider);
-      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db);
+      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then(
+            (_) => ref.read(fekraProvider.notifier).syncFromCloud(),
+          );
+      _initBankListener();
     });
+  }
+
+  /// Bank/wallet notifications -> parsed locally -> suggestion notification.
+  /// Only runs when the user enabled the reader and picked banks.
+  Future<void> _initBankListener() async {
+    if (kIsWeb) return;
+    final s = ref.read(fekraProvider).settings;
+    if (!s.smsAutoSync) return;
+    await BankNotificationService.syncWatchedPackages(s.allowedBanks);
+    _bankSub ??= BankNotificationService.stream().listen(_onBankNotification);
+    final queued = await BankNotificationService.drainQueue();
+    for (final n in queued) {
+      _onBankNotification(n);
+    }
+  }
+
+  void _onBankNotification(BankNotification n) {
+    final parsed = BankNotificationService.parse('${n.title}\n${n.body}');
+    if (parsed == null) return;
+    final bank = BankNotificationService.bankNameFor(n.pkg);
+    SmartReminderService.showInstant(
+      title: parsed.isExpense
+          ? 'عملية خصم جديدة من $bank'
+          : 'عملية إيداع جديدة في $bank',
+      body:
+          '${parsed.amount.toStringAsFixed(0)} ج.م${parsed.counterparty.isNotEmpty ? ' • ${parsed.counterparty}' : ''} - اضغط لإضافتها للمحفظة',
+      payload: 'bank_tx:${jsonEncode({
+        'amount': parsed.amount,
+        'isExpense': parsed.isExpense,
+        'counterparty': parsed.counterparty,
+        'app': bank,
+      })}',
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _handleOverlayRequest();
+    } else if (state == AppLifecycleState.paused) {
+      FloatingAvatarService.syncContext(ref.read(fekraProvider));
+    }
+  }
+
+  /// The floating avatar asked to continue in the full app.
+  Future<void> _handleOverlayRequest() async {
+    if (!FloatingAvatarService.supported) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      if (prefs.getBool(FloatingAvatarKeys.openCompanion) == true) {
+        await prefs.remove(FloatingAvatarKeys.openCompanion);
+        rootNavigatorKey.currentContext?.go('/companion');
+      }
+    } catch (e) {
+      debugPrint('Overlay request skipped: $e');
+    }
   }
 
   @override
   void dispose() {
+    _overlayTimer?.cancel();
+    _bankSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
     super.dispose();
   }
 
   void _handleNotificationPayload() {
     final payload = SmartReminderService.onNotificationPayload.value;
-    if (payload == 'open_voice_quick_add') {
+    if (payload != null && payload.startsWith('bank_tx:')) {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        try {
+          final m = jsonDecode(payload.substring('bank_tx:'.length))
+              as Map<String, dynamic>;
+          BankTxConfirmSheet.show(
+            navContext,
+            ParsedBankTransaction(
+              amount: (m['amount'] as num).toDouble(),
+              isExpense: m['isExpense'] as bool? ?? true,
+              counterparty: m['counterparty'] as String? ?? '',
+              rawText: '',
+            ),
+            sourceApp: m['app'] as String? ?? '',
+          );
+        } catch (e) {
+          debugPrint('bank_tx payload parse failed: $e');
+        }
+      }
+    } else if (payload == 'salary_confirm') {
+      final s = ref.read(fekraProvider);
+      ref.read(fekraProvider.notifier).addTransaction(
+            type: TransactionType.income,
+            amount: s.profile.monthlySalary,
+            category: 'مرتب',
+            description: 'مرتب الشهر',
+          );
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        ScaffoldMessenger.of(navContext).showSnackBar(
+          const SnackBar(content: Text('اتسجل مرتب الشهر في المحفظة ✅')),
+        );
+        navContext.go('/wallet');
+      }
+    } else if (payload == 'sub_radar') {
+      rootNavigatorKey.currentContext?.go('/wallet');
+    } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {
         VoiceTextCaptureSheet.show(navContext);
@@ -346,7 +493,14 @@ class _FekraAppState extends ConsumerState<FekraApp> {
           ),
           child: Directionality(
             textDirection: TextDirection.rtl,
-            child: child ?? const SizedBox.shrink(),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AppLockGate(child: child ?? const SizedBox.shrink()),
+                if (!SplashIntro.shown)
+                  SplashIntro(onDone: () => setState(() => SplashIntro.shown = true)),
+              ],
+            ),
           ),
         );
       },

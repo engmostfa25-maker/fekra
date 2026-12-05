@@ -69,8 +69,7 @@ class SmartReminderService {
       _isInitialized = true;
       debugPrint('SmartReminderService initialized successfully');
 
-      // Automatically setup recurring 9:30 PM nightly review
-      await scheduleDailyNightlyReview();
+      // The nightly review is scheduled from settings (see syncNightlyReview).
     } catch (e) {
       debugPrint('Error initializing SmartReminderService: $e');
     }
@@ -96,6 +95,27 @@ class SmartReminderService {
     }
   }
 
+  static int? _quietStart;
+  static int _quietEnd = 7;
+
+  /// Set from user settings. Pass null start to disable quiet hours.
+  static void setQuietHours(int? startHour, int endHour) {
+    _quietStart = startHour;
+    _quietEnd = endHour;
+  }
+
+  /// Moves a scheduled time out of the quiet-hours window to its end.
+  static tz.TZDateTime _applyQuietHours(tz.TZDateTime t) {
+    final start = _quietStart;
+    if (start == null || start == _quietEnd) return t;
+    final h = t.hour;
+    final inQuiet = start > _quietEnd ? (h >= start || h < _quietEnd) : (h >= start && h < _quietEnd);
+    if (!inQuiet) return t;
+    var end = tz.TZDateTime(t.location, t.year, t.month, t.day, _quietEnd);
+    if (!end.isAfter(t)) end = end.add(const Duration(days: 1));
+    return end;
+  }
+
   /// Helper that attempts exact scheduling and falls back to inexact on Android 13/14+ if denied
   static Future<void> _zonedScheduleWithExactFallback({
     required int id,
@@ -104,7 +124,10 @@ class SmartReminderService {
     required tz.TZDateTime scheduledDate,
     required NotificationDetails notificationDetails,
     required String payload,
+    bool repeatWeekly = false,
   }) async {
+    // Work-shift alarms keep their exact time; quiet hours would shift them.
+    if (!repeatWeekly) scheduledDate = _applyQuietHours(scheduledDate);
     try {
       await _notifications.zonedSchedule(
         id: id,
@@ -113,6 +136,7 @@ class SmartReminderService {
         scheduledDate: scheduledDate,
         notificationDetails: notificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
         payload: payload,
       );
     } catch (e) {
@@ -124,12 +148,86 @@ class SmartReminderService {
         scheduledDate: scheduledDate,
         notificationDetails: notificationDetails,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
         payload: payload,
       );
     }
   }
 
-  /// Schedule notifications for an event: 30 minutes before + at start time
+
+  static const _weekdayByArabicName = <String, int>{
+    'الإثنين': DateTime.monday,
+    'الاثنين': DateTime.monday,
+    'الثلاثاء': DateTime.tuesday,
+    'الأربعاء': DateTime.wednesday,
+    'الخميس': DateTime.thursday,
+    'الجمعة': DateTime.friday,
+    'السبت': DateTime.saturday,
+    'الأحد': DateTime.sunday,
+  };
+
+  // Work-shift notification ids: 90000 + weekday*10 (+0 start, +1 end).
+  static int _workId(int weekday, bool isStart) => 90000 + weekday * 10 + (isStart ? 0 : 1);
+
+  /// Weekly "work starts" and "work ends" notifications for each work day.
+  /// Safe to call repeatedly: it cancels the old ones first.
+  static Future<void> scheduleWorkShifts({
+    required List<String> workDays,
+    required int startHour,
+    required int endHour,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      for (var wd = 1; wd <= 7; wd++) {
+        await _notifications.cancel(id: _workId(wd, true));
+        await _notifications.cancel(id: _workId(wd, false));
+      }
+      final now = tz.TZDateTime.now(tz.local);
+      for (final name in workDays) {
+        final wd = _weekdayByArabicName[name.trim()];
+        if (wd == null) continue;
+        for (final isStart in [true, false]) {
+          final hour = isStart ? startHour : endHour;
+          var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour);
+          while (when.weekday != wd || !when.isAfter(now)) {
+            when = when.add(const Duration(days: 1));
+          }
+          await _zonedScheduleWithExactFallback(
+            id: _workId(wd, isStart),
+            title: isStart ? '⏰ يلا على الشغل' : '🏁 خلصت ساعات الشغل',
+            body: isStart
+                ? 'ميعاد بداية الشغل دلوقتي. يوم موفق!'
+                : 'انتهى يوم الشغل. فاضي تذاكر أو تسجل مصاريف النهاردة؟',
+            scheduledDate: when,
+            notificationDetails: const NotificationDetails(
+              android: AndroidNotificationDetails(
+                channelId,
+                channelName,
+                channelDescription: channelDescription,
+                importance: Importance.max,
+                priority: Priority.high,
+              ),
+              iOS: DarwinNotificationDetails(sound: 'default'),
+            ),
+            payload: isStart ? 'work_start' : 'work_end',
+            repeatWeekly: true,
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('Error scheduling work shift reminders: $e');
+    }
+  }
+
+  static int _eventLeadMinutes = 15;
+
+  /// Lead time of the "before" reminder, from the user's setting.
+  static void setEventLeadMinutes(int minutes) {
+    if (minutes > 0) _eventLeadMinutes = minutes;
+  }
+
+  /// Schedule notifications for an event: [_eventLeadMinutes] before + at start time
   static Future<void> scheduleEventNotifications(ParsedEventItem event) async {
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();
@@ -137,16 +235,19 @@ class SmartReminderService {
     final now = DateTime.now();
     final eventStart = event.startTime;
 
-    // 1. Notification 30 minutes before
-    final beforeTime = eventStart.subtract(Duration(minutes: event.durationMinutes > 0 ? 30 : 15));
+    // 1. Notification before the event (user-set lead time)
+    final lead = _eventLeadMinutes;
+    final beforeTime = eventStart.subtract(Duration(minutes: lead));
     if (beforeTime.isAfter(now)) {
       final notifId = (event.id.hashCode.abs() % 100000) * 2;
       try {
-        final tzBefore = tz.TZDateTime.from(beforeTime, tz.local);
+        // Study/skill reminders are not urgent: focus mode may defer them.
+        final urgent = event.category == 'appointment' || event.category == 'class_lesson';
+        final tzBefore = adjustForFocus(tz.TZDateTime.from(beforeTime, tz.local), urgent: urgent);
         await _zonedScheduleWithExactFallback(
           id: notifId,
           title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
-          body: 'متبقي 30 دقيقة على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
+          body: 'متبقي $lead دقيقة على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
           scheduledDate: tzBefore,
           notificationDetails: const NotificationDetails(
             android: AndroidNotificationDetails(
@@ -161,7 +262,7 @@ class SmartReminderService {
           payload: 'event_reminder:${event.id}',
         );
       } catch (e) {
-        debugPrint('Failed to schedule 30min event reminder: $e');
+        debugPrint('Failed to schedule event lead reminder: $e');
       }
     }
 
@@ -199,24 +300,185 @@ class SmartReminderService {
     }
   }
 
-  /// Schedule daily 9:30 PM (21:30) review reminder
-  static Future<void> scheduleDailyNightlyReview() async {
+  // Focus mode: defer non-urgent notifications that would fire during work
+  // hours to 30 minutes after work ends.
+  static bool _workFocusEnabled = false;
+  static int _workStartHour = 9;
+  static int _workEndHour = 17;
+  static List<String> _workDays = const [];
+
+  static const _dayToWeekday = {
+    'الإثنين': 1, 'الاثنين': 1,
+    'الثلاثاء': 2,
+    'الأربعاء': 3, 'الاربعاء': 3,
+    'الخميس': 4,
+    'الجمعة': 5,
+    'السبت': 6,
+    'الأحد': 7, 'الاحد': 7,
+  };
+
+  static void setWorkFocus({
+    required bool enabled,
+    required int workStartHour,
+    required int workEndHour,
+    required List<String> workDays,
+  }) {
+    _workFocusEnabled = enabled;
+    _workStartHour = workStartHour;
+    _workEndHour = workEndHour;
+    _workDays = workDays;
+  }
+
+  /// When focus mode is on, a non-urgent notification scheduled inside work
+  /// hours is moved to 30 minutes after work ends that day.
+  static tz.TZDateTime adjustForFocus(tz.TZDateTime when, {bool urgent = false}) {
+    if (!_workFocusEnabled || urgent) return when;
+    final isWorkDay = _workDays.isEmpty ||
+        _workDays.any((d) => _dayToWeekday[d] == when.weekday);
+    if (!isWorkDay) return when;
+    if (when.hour >= _workStartHour && when.hour < _workEndHour) {
+      return tz.TZDateTime(
+          tz.local, when.year, when.month, when.day, _workEndHour, 30);
+    }
+    return when;
+  }
+
+  static int _instantNotifId = 70000;
+
+  /// Show an immediate local notification (used for bank-transaction
+  /// suggestions). Never throws.
+  static Future<void> showInstant({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.show(
+        id: _instantNotifId++,
+        title: title,
+        body: body,
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            channelDescription: channelDescription,
+            importance: Importance.max,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(sound: 'default'),
+        ),
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('showInstant failed: $e');
+    }
+  }
+
+  static const _notifDetails = NotificationDetails(
+    android: AndroidNotificationDetails(
+      channelId,
+      channelName,
+      channelDescription: channelDescription,
+      importance: Importance.max,
+      priority: Priority.high,
+    ),
+    iOS: DarwinNotificationDetails(sound: 'default'),
+  );
+
+  /// Subscription radar: for each recurring subscription, notify [daysBefore]
+  /// days before its next monthly renewal, at 10:00. Rebuilds the whole set
+  /// on every call; pass enabled=false or an empty list to clear.
+  static Future<void> syncSubscriptionRadar({
+    required bool enabled,
+    required int daysBefore,
+    required List<({String id, String title, double amount, DateTime nextRenewal})> subs,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    const baseId = 60000;
+    try {
+      for (var i = 0; i < 20; i++) {
+        await _notifications.cancel(id: baseId + i);
+      }
+      if (!enabled) return;
+      final now = DateTime.now();
+      var i = 0;
+      for (final s in subs.take(20)) {
+        final alert = DateTime(s.nextRenewal.year, s.nextRenewal.month,
+                s.nextRenewal.day, 10, 0)
+            .subtract(Duration(days: daysBefore));
+        if (!alert.isAfter(now)) continue;
+        await _zonedScheduleWithExactFallback(
+          id: baseId + i++,
+          title: '📡 رادار الاشتراكات: ${s.title}',
+          body:
+              'اشتراك ${s.title} (${s.amount.toStringAsFixed(0)} ج.م) هيتجدد بعد $daysBefore أيام. لسه محتاجه؟',
+          scheduledDate:
+              adjustForFocus(tz.TZDateTime.from(alert, tz.local)),
+          notificationDetails: _notifDetails,
+          payload: 'sub_radar',
+        );
+      }
+    } catch (e) {
+      debugPrint('syncSubscriptionRadar failed: $e');
+    }
+  }
+
+  /// Monthly salary confirmation: on salaryDay at 12:00, ask whether the
+  /// salary landed. Tapping the notification records the income.
+  static Future<void> syncSalaryReminder({
+    required bool enabled,
+    required int salaryDay,
+    required double monthlySalary,
+    required String currency,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    const salaryNotifId = 61000;
+    try {
+      await _notifications.cancel(id: salaryNotifId);
+      if (!enabled || salaryDay < 1 || monthlySalary <= 0) return;
+      final now = DateTime.now();
+      var when = DateTime(now.year, now.month, salaryDay.clamp(1, 28), 12, 0);
+      if (!when.isAfter(now)) {
+        when = DateTime(now.year, now.month + 1, salaryDay.clamp(1, 28), 12, 0);
+      }
+      await _zonedScheduleWithExactFallback(
+        id: salaryNotifId,
+        title: '💰 مرتب الشهر نزل؟',
+        body:
+            'اضغط لتأكيد نزول مرتب ${monthlySalary.toStringAsFixed(0)} $currency وتسجيله في المحفظة',
+        scheduledDate: adjustForFocus(tz.TZDateTime.from(when, tz.local)),
+        notificationDetails: _notifDetails,
+        payload: 'salary_confirm',
+      );
+    } catch (e) {
+      debugPrint('syncSalaryReminder failed: $e');
+    }
+  }
+
+  /// Schedules the daily review reminder at [hour]:00, or cancels it when
+  /// [enabled] is false. Safe to call repeatedly.
+  static Future<void> syncNightlyReview({required bool enabled, required int hour}) async {
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();
 
+    const reviewNotifId = 99999;
     try {
+      await _notifications.cancel(id: reviewNotifId);
+      if (!enabled) return;
       final now = tz.TZDateTime.now(tz.local);
-      var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, 21, 30);
-      if (scheduledDate.isBefore(now)) {
+      var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour.clamp(0, 23), 0);
+      if (!scheduledDate.isAfter(now)) {
         scheduledDate = scheduledDate.add(const Duration(days: 1));
       }
-
-      const reviewNotifId = 99999;
       await _notifications.zonedSchedule(
         id: reviewNotifId,
         title: '🌙 مراجعة اليوم في فكرة',
         body: 'هل سجلت حصصك ومواعيد مذاكرتك ومصاريف النهاردة؟ اضغط للتسجيل الصوتي السريع',
-        scheduledDate: scheduledDate,
+        scheduledDate: adjustForFocus(scheduledDate),
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
             channelId,

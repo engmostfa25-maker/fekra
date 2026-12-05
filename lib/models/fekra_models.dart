@@ -169,6 +169,66 @@ class CommitmentItem {
     required this.remainingMonths,
     required this.dueDay,
   });
+
+  int get paidMonths => (totalMonths - remainingMonths).clamp(0, totalMonths);
+  bool get isActive => remainingMonths > 0;
+
+  CommitmentItem withRemaining(int remaining) => CommitmentItem(
+        id: id,
+        title: title,
+        type: type,
+        monthlyAmount: monthlyAmount,
+        totalMonths: totalMonths,
+        remainingMonths: remaining.clamp(0, totalMonths),
+        dueDay: dueDay,
+      );
+}
+
+class FreelanceProject {
+  final String id;
+  final String client;
+  final String title;
+  final DateTime startDate;
+  final DateTime dueDate;
+  final double totalAmount; // 0 = not set yet
+  final double receivedAmount;
+  final bool delivered;
+
+  const FreelanceProject({
+    required this.id,
+    required this.client,
+    required this.title,
+    required this.startDate,
+    required this.dueDate,
+    this.totalAmount = 0,
+    this.receivedAmount = 0,
+    this.delivered = false,
+  });
+
+  bool get hasTotal => totalAmount > 0;
+  double get remaining => hasTotal ? (totalAmount - receivedAmount).clamp(0, double.infinity) : 0;
+  bool get fullyPaid => hasTotal && receivedAmount >= totalAmount;
+
+  /// Whole days from [now] to the due date (negative = overdue).
+  int daysLeft(DateTime now) {
+    final a = DateTime(now.year, now.month, now.day);
+    final b = DateTime(dueDate.year, dueDate.month, dueDate.day);
+    return b.difference(a).inDays;
+  }
+
+  bool isOverdue(DateTime now) => !delivered && daysLeft(now) < 0;
+
+  FreelanceProject copyWith({String? client, double? totalAmount, double? receivedAmount, bool? delivered}) =>
+      FreelanceProject(
+        id: id,
+        client: client ?? this.client,
+        title: title,
+        startDate: startDate,
+        dueDate: dueDate,
+        totalAmount: totalAmount ?? this.totalAmount,
+        receivedAmount: receivedAmount ?? this.receivedAmount,
+        delivered: delivered ?? this.delivered,
+      );
 }
 
 class SavingsGoal {
@@ -262,6 +322,9 @@ class AppSettings {
   final int nightlyHour; // 21 = 9:00 PM
   final int eventReminderMinutes; // 15 | 30 | 60
   final int dueReminderDays; // 1 | 2
+  final bool quietHoursEnabled;
+  final int quietStartHour; // 0-23
+  final int quietEndHour; // 0-23
   // 5. Security
   final bool appLockEnabled;
   final String appLockMethod; // 'بصمة الإصبع' | 'بصمة الوجه' | 'PIN'
@@ -298,13 +361,16 @@ class AppSettings {
     this.nightlyHour = 21,
     this.eventReminderMinutes = 30,
     this.dueReminderDays = 2,
+    this.quietHoursEnabled = false,
+    this.quietStartHour = 23,
+    this.quietEndHour = 7,
     this.appLockEnabled = false,
     this.appLockMethod = 'بصمة الوجه',
     required this.lastSyncTime,
     this.wifiOnlySync = true,
-    this.linkedGoogle = true,
+    this.linkedGoogle = false,
     this.linkedFacebook = false,
-    this.linkedPhone = true,
+    this.linkedPhone = false,
     this.themeMode = 'light',
     this.isPro = false,
   });
@@ -332,6 +398,9 @@ class AppSettings {
     int? nightlyHour,
     int? eventReminderMinutes,
     int? dueReminderDays,
+    bool? quietHoursEnabled,
+    int? quietStartHour,
+    int? quietEndHour,
     bool? appLockEnabled,
     String? appLockMethod,
     DateTime? lastSyncTime,
@@ -365,6 +434,9 @@ class AppSettings {
       nightlyHour: nightlyHour ?? this.nightlyHour,
       eventReminderMinutes: eventReminderMinutes ?? this.eventReminderMinutes,
       dueReminderDays: dueReminderDays ?? this.dueReminderDays,
+      quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
+      quietStartHour: quietStartHour ?? this.quietStartHour,
+      quietEndHour: quietEndHour ?? this.quietEndHour,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       appLockMethod: appLockMethod ?? this.appLockMethod,
       lastSyncTime: lastSyncTime ?? this.lastSyncTime,
@@ -376,4 +448,71 @@ class AppSettings {
       isPro: isPro ?? this.isPro,
     );
   }
+}
+
+
+/// Normalises an Arabic/Latin client name for fuzzy matching.
+String normalizeClientName(String s) {
+  var t = s.toLowerCase().trim();
+  t = t.replaceAll(RegExp('[\u064B-\u0652\u0640]'), '');
+  t = t.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ة', 'ه').replaceAll('ى', 'ي');
+  t = t.replaceAll(RegExp('^(الاستاذ|استاذ|المهندس|مهندس|م|دكتور|د|الدكتور|عم|الحاج|حاج)\\s+'), '');
+  t = t.replaceAll(RegExp('[^a-z0-9\u0621-\u064A ]'), ' ').replaceAll(RegExp('\\s+'), ' ').trim();
+  return t;
+}
+
+/// True when two client names most likely refer to the same person.
+bool sameClientName(String a, String b) {
+  final x = normalizeClientName(a), y = normalizeClientName(b);
+  if (x.isEmpty || y.isEmpty) return x == y;
+  if (x == y) return true;
+  final tx = x.split(' '), ty = y.split(' ');
+  // One name is a prefix/subset of the other (e.g. "مصطفى" vs "مصطفى بالدهب").
+  final short = tx.length <= ty.length ? tx : ty;
+  final long = tx.length <= ty.length ? ty : tx;
+  if (short.length >= 1 && short.every(long.contains)) {
+    return short.length >= 2 || short.first.length >= 3;
+  }
+  // Small typo on single-word names.
+  if (tx.length == 1 && ty.length == 1 && x.length >= 6 && y.length >= 6) {
+    return _editDistance(x, y) <= 1;
+  }
+  return false;
+}
+
+int _editDistance(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (i) => i);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
+    for (var j = 1; j <= b.length; j++) {
+      final c = a[i - 1] == b[j - 1] ? 0 : 1;
+      cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c].reduce((m, v) => v < m ? v : m);
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/// All projects of one client with the running totals.
+class FreelanceClientGroup {
+  final String name;
+  final List<FreelanceProject> projects;
+  const FreelanceClientGroup(this.name, this.projects);
+  double get total => projects.fold(0.0, (s, p) => s + p.totalAmount);
+  double get received => projects.fold(0.0, (s, p) => s + p.receivedAmount);
+  double get remaining => projects.fold(0.0, (s, p) => s + p.remaining);
+  int get openCount => projects.where((p) => !p.delivered).length;
+  bool get anyUnknownTotal => projects.any((p) => !p.hasTotal);
+}
+
+List<FreelanceClientGroup> groupProjectsByClient(List<FreelanceProject> all) {
+  final groups = <String, List<FreelanceProject>>{};
+  for (final p in all) {
+    String? key;
+    for (final k in groups.keys) {
+      if (sameClientName(k, p.client)) key = k;
+    }
+    groups.putIfAbsent(key ?? p.client, () => []).add(p);
+  }
+  return [for (final e in groups.entries) FreelanceClientGroup(e.key, e.value)];
 }

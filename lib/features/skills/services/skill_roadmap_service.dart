@@ -98,10 +98,24 @@ class SkillRoadmapService {
     );
   }
 
-  /// 2. Atomic Save to Drift SQLite and Auto-Scheduling into EventsTable
+  static const _dayToWeekday = {
+    'الإثنين': 1, 'الاثنين': 1,
+    'الثلاثاء': 2,
+    'الأربعاء': 3, 'الاربعاء': 3,
+    'الخميس': 4,
+    'الجمعة': 5,
+    'السبت': 6,
+    'الأحد': 7, 'الاحد': 7,
+  };
+
+  /// 2. Atomic Save to Drift SQLite and Auto-Scheduling into EventsTable.
+  /// On days that are not work days, sessions use [vacationMinutes] (the
+  /// profile's holiday-learning minutes) instead of the weekday duration.
   Future<void> saveRoadmapAndSchedule({
     required SkillRoadmapItem roadmap,
     Map<String, String>? prayerTimes,
+    List<String> workDays = const [],
+    int? vacationMinutes,
   }) async {
     final now = DateTime.now();
 
@@ -127,7 +141,11 @@ class SkillRoadmapService {
       for (final step in roadmap.steps) {
         final sessionDate = now.add(Duration(days: dayOffset));
         final startTime = _computeStartTime(sessionDate, roadmap.preferredAnchor, prayerTimes);
-        final endTime = startTime.add(Duration(minutes: roadmap.dailyMinutes));
+        final isWorkDay = workDays.isEmpty ||
+            workDays.any((d) => _dayToWeekday[d] == sessionDate.weekday);
+        final minutes =
+            (!isWorkDay && vacationMinutes != null) ? vacationMinutes : roadmap.dailyMinutes;
+        final endTime = startTime.add(Duration(minutes: minutes));
 
         final eventId = _uuid.v4();
 

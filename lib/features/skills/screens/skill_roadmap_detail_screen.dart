@@ -1,3 +1,4 @@
+import '../widgets/roadmap_tree.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +23,7 @@ class SkillRoadmapDetailScreen extends ConsumerStatefulWidget {
 class _SkillRoadmapDetailScreenState extends ConsumerState<SkillRoadmapDetailScreen> {
   late SkillRoadmapItem _roadmap;
   late List<SkillStepItem> _steps;
+  bool _treeView = true;
 
   @override
   void initState() {
@@ -173,9 +175,25 @@ class _SkillRoadmapDetailScreenState extends ConsumerState<SkillRoadmapDetailScr
               ),
               const SizedBox(height: 12),
 
-              // Weekly Expandable Accordions
-              for (int w = 1; w <= _roadmap.targetWeeks; w++)
-                _buildWeekCard(theme, isDark, w),
+              Align(
+                alignment: Alignment.centerRight,
+                child: CupertinoSlidingSegmentedControl<bool>(
+                  groupValue: _treeView,
+                  children: const {
+                    true: Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: Text('خريطة', style: TextStyle(fontSize: 12.5))),
+                    false: Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: Text('قائمة', style: TextStyle(fontSize: 12.5))),
+                  },
+                  onValueChanged: (v) => setState(() => _treeView = v ?? true),
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (_treeView)
+                RoadmapTree(steps: _steps, weeks: _roadmap.targetWeeks, onToggle: _toggleStep)
+              else ...[
+                // Weekly Expandable Accordions
+                for (int w = 1; w <= _roadmap.targetWeeks; w++)
+                  _buildWeekCard(theme, isDark, w),
+              ],
             ],
           ),
         ),

@@ -19,6 +19,20 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Some plugins (e.g. home_widget) still declare jvmTarget 1.8 while their
+// dependencies ship JVM 11+ bytecode, which fails :<plugin>:compileReleaseKotlin.
+// Force every module's Kotlin compile to the app's target (17).
+subprojects {
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
+    }
+    // Java/Kotlin target mismatch inside plugin modules is downgraded to a
+    // warning via kotlin.jvm.target.validation.mode in gradle.properties:
+    // the build JDK is 17, so javac can read Kotlin's v17 bytecode fine.
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

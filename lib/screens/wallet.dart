@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
+import 'commitments_screen.dart';
+import 'freelance_screen.dart';
 
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({Key? key}) : super(key: key);
@@ -195,6 +197,60 @@ class WalletScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 12),
+                      if (state.projects.isNotEmpty) ...[
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const FreelanceScreen())),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0EA5E9).withOpacity(0.10),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'مشاريع الفريلانس (${state.projects.length})',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF0EA5E9)),
+                                  ),
+                                ),
+                                const Icon(CupertinoIcons.chevron_left, size: 16, color: Color(0xFF0EA5E9)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (state.commitments.isNotEmpty) ...[
+                        GestureDetector(
+                          onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const CommitmentsScreen())),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF5856D6).withOpacity(0.10),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'عرض الجمعيات والأقساط (${state.commitments.length})',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF5856D6)),
+                                  ),
+                                ),
+                                const Icon(CupertinoIcons.chevron_left, size: 16, color: Color(0xFF5856D6)),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       GestureDetector(
                         onTap: () => _showAddCommitmentDialog(context, ref),
                         child: Container(

@@ -530,7 +530,7 @@ class DashboardScreen extends ConsumerWidget {
                         );
                     Navigator.pop(ctx);
                   },
-                  child: const Text('حفظ الآن', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600)),
+                  child: const Text('حفظ الآن', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600, color: Colors.white, fontSize: 16)),
                 ),
               ],
             ),

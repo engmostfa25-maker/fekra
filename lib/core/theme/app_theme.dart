@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:flutter/material.dart';
 
 class AppTheme {
@@ -60,6 +61,7 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
+      cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: primaryBlue, primaryContrastingColor: Colors.white),
       fontFamily: 'Cairo',
     );
   }
@@ -100,6 +102,7 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
+      cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: primaryBlue, primaryContrastingColor: Colors.white),
       fontFamily: 'Cairo',
     );
   }

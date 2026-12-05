@@ -1,3 +1,4 @@
+import '../save_summary.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -21,14 +22,17 @@ import '../../skills/widgets/skill_setup_wizard_sheet.dart';
 import '../../../main.dart';
 
 class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
-  const VoiceTextCaptureSheet({Key? key}) : super(key: key);
+  final String? initialText;
+  /// Parse on-device only (no server/model call). Used by the scripted layer.
+  final bool localOnly;
+  const VoiceTextCaptureSheet({Key? key, this.initialText, this.localOnly = false}) : super(key: key);
 
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(BuildContext context, {String? initialText, bool localOnly = false}) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => const VoiceTextCaptureSheet(),
+      builder: (ctx) => VoiceTextCaptureSheet(initialText: initialText, localOnly: localOnly),
     );
   }
 
@@ -37,7 +41,7 @@ class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
 }
 
 class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> with SingleTickerProviderStateMixin {
-  static const MethodChannel _micChannel = MethodChannel('com.example.fekra/mic_permission');
+  static const MethodChannel _micChannel = MethodChannel('com.fekra.app/mic_permission');
 
   late final AudioRecorder _audioRecorder;
   final stt.SpeechToText _speechToText = stt.SpeechToText();
@@ -68,6 +72,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   @override
   void initState() {
     super.initState();
+    if (widget.initialText != null) _textCtrl.text = widget.initialText!;
     _audioRecorder = AudioRecorder();
     _pulseController = AnimationController(
       vsync: this,
@@ -262,6 +267,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     // 1. Explicitly verify & request runtime Microphone permission first
     final hasPerm = await _ensureMicPermission();
     if (!hasPerm) return;
+    if (ref.read(fekraProvider).settings.voiceHaptic) {
+      HapticFeedback.lightImpact();
+    }
 
     if (!mounted) return;
     setState(() {
@@ -368,6 +376,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     if (_isProcessing) return;
     _isProcessing = true;
     _isStoppingForResult = true;
+    if (ref.read(fekraProvider).settings.voiceHaptic) {
+      HapticFeedback.selectionClick();
+    }
 
     _pulseController.stop();
     _pulseController.reset();
@@ -473,6 +484,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         categories: categories,
         prayerTimes: prayerTimes,
         appState: appState,
+        localOnly: widget.localOnly,
       );
 
       if (!mounted) return;
@@ -539,7 +551,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
               ScaffoldMessenger.of(scContext).showSnackBar(
                 SnackBar(
                   content: Text(
-                    'تم حفظ ${finalResponse.totalItemsCount} عملية بنجاح في الجداول المحلية والمزامنة',
+                    buildSaveSummary(finalResponse),
                     style: const TextStyle(fontFamily: 'Cairo'),
                   ),
                   backgroundColor: const Color(0xFF10B981),
@@ -612,6 +624,28 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       );
     }
 
+    for (final pr in response.projects) {
+      notifier.addProject(FreelanceProject(
+        id: pr.id,
+        client: pr.client,
+        title: pr.title,
+        startDate: pr.startDate,
+        dueDate: pr.dueDate,
+        totalAmount: pr.totalAmount,
+        receivedAmount: pr.receivedAmount,
+      ));
+    }
+
+    for (final c in response.commitments) {
+      notifier.addCommitment(
+        title: c.title,
+        type: CommitmentType.gameya,
+        monthlyAmount: c.monthlyAmount,
+        totalMonths: c.totalMonths,
+        dueDay: c.dueDay,
+      );
+    }
+
     for (final d in response.debts) {
       final delta = (d.direction == 'lent_to_them' || d.direction == 'repayment_paid')
           ? d.amount
@@ -624,6 +658,10 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final holdToSpeak = ref.watch(
+        fekraProvider.select((s) => s.settings.holdToSpeak));
+    final voiceHaptic = ref.watch(
+        fekraProvider.select((s) => s.settings.voiceHaptic));
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -778,7 +816,25 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 Column(
                   children: [
                     GestureDetector(
-                      onTap: _toggleListening,
+                      onTap: holdToSpeak
+                          ? () => ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('اضغط مطولاً على الميكروفون واتكلم، وسيبه لما تخلص'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              )
+                          : _toggleListening,
+                      onLongPressStart: holdToSpeak
+                          ? (_) {
+                              if (voiceHaptic) HapticFeedback.mediumImpact();
+                              if (!_isListening) _startListening();
+                            }
+                          : null,
+                      onLongPressEnd: holdToSpeak
+                          ? (_) {
+                              if (_isListening) _stopListeningAndProcess();
+                            }
+                          : null,
                       child: AnimatedBuilder(
                         animation: _pulseController,
                         builder: (context, child) {
@@ -815,7 +871,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _isListening ? 'اضغط للإيقاف وبدء التحليل' : 'اضغط للتحدث بالصوت',
+                      _isListening
+                          ? (holdToSpeak ? 'سيب الزرار لبدء التحليل' : 'اضغط للإيقاف وبدء التحليل')
+                          : (holdToSpeak ? 'اضغط مطولاً واتكلم' : 'اضغط للتحدث بالصوت'),
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w700,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/fekra_models.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/fekra_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -562,10 +563,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
-                          _ProviderChip('Google', s.linkedGoogle),
+                          _ProviderChip('Google', false),
                           _ProviderChip('Apple', state.authProviderName == 'apple'),
-                          _ProviderChip('Facebook', s.linkedFacebook),
-                          _ProviderChip('الموبايل', s.linkedPhone),
+                          _ProviderChip('Facebook', false),
+                          _ProviderChip('الموبايل', (Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty),
                         ],
                       ),
                     ),

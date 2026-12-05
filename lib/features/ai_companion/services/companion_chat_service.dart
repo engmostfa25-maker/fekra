@@ -4,12 +4,44 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/companion_message.dart';
 
+/// Monthly message allowance reported by the companion-chat function.
+/// Null on [CompanionReply.quota] means the server did not report one
+/// (unlimited / not metered), so the UI shows nothing.
+class CompanionQuota {
+  final int allowance;
+  final int remaining;
+  final bool warning;
+  final bool exceeded;
+
+  const CompanionQuota({
+    required this.allowance,
+    required this.remaining,
+    required this.warning,
+    required this.exceeded,
+  });
+
+  static CompanionQuota? fromJson(dynamic raw) {
+    if (raw is! Map || raw['unlimited'] == true) return null;
+    final allowance = (raw['allowance'] as num?)?.toInt();
+    final remaining = (raw['remaining'] as num?)?.toInt();
+    if (allowance == null || remaining == null) return null;
+    return CompanionQuota(
+      allowance: allowance,
+      remaining: remaining < 0 ? 0 : remaining,
+      warning: raw['warning'] == true,
+      exceeded: raw['exceeded'] == true,
+    );
+  }
+}
+
 class CompanionReply {
   final String reply;
   final String memorySummary;
   final String? journalEntry;
   final String? progressNote;
   final String? nextStep;
+  final String? actionText;
+  final CompanionQuota? quota;
 
   const CompanionReply({
     required this.reply,
@@ -17,6 +49,8 @@ class CompanionReply {
     this.journalEntry,
     this.progressNote,
     this.nextStep,
+    this.actionText,
+    this.quota,
   });
 }
 
@@ -27,6 +61,7 @@ class CompanionChatService {
     required List<CompanionMessage> recentMessages,
     required String memorySummary,
     required Map<String, dynamic> appContext,
+    String dialect = 'تلقائي',
   }) async {
     final response = await Supabase.instance.client.functions
         .invoke(
@@ -34,6 +69,7 @@ class CompanionChatService {
           body: {
             'current_datetime': DateTime.now().toIso8601String(),
             'timezone': 'Africa/Cairo',
+            'dialect': dialect,
             'history': recentMessages
                 .map((message) {
                   final contextLines = <String>[
@@ -70,6 +106,8 @@ class CompanionChatService {
       journalEntry: _optionalString(decoded['journal_entry']),
       progressNote: _optionalString(decoded['progress_note']),
       nextStep: _optionalString(decoded['next_step']),
+      actionText: _optionalString(decoded['action_text']),
+      quota: CompanionQuota.fromJson(decoded['quota']),
     );
   }
 

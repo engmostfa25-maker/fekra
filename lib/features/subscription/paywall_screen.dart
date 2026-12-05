@@ -1,12 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config/app_config.dart';
+import 'billing_service.dart';
 import '../../providers/fekra_provider.dart';
 
 class PaywallScreen extends ConsumerStatefulWidget {
@@ -31,65 +30,39 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   @override
   void dispose() {
+    _billing.dispose();
     _codeCtrl.dispose();
     super.dispose();
   }
 
-  void _copyToClipboard(String text, String message) {
-    Clipboard.setData(ClipboardData(text: text));
-    HapticFeedback.lightImpact();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, style: const TextStyle(fontFamily: 'Cairo')),
-        backgroundColor: const Color(0xFF10B981),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  final BillingService _billing = BillingService();
+  bool _buying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _billing.onPending = (p) {
+      if (mounted) setState(() => _buying = p);
+    };
+    _billing.onError = (m) {
+      if (!mounted) return;
+      setState(() => _buying = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m, style: const TextStyle(fontFamily: 'Cairo'))));
+    };
+    _billing.onProUnlocked = () {
+      if (!mounted) return;
+      final st = ref.read(fekraProvider).settings;
+      ref.read(fekraProvider.notifier).updateSettings(st.copyWith(isPro: true));
+      setState(() => _buying = false);
+      if (Navigator.canPop(context)) Navigator.pop(context);
+    };
+    _billing.init();
   }
 
-  Future<void> _openWhatsAppReceipt() async {
-    final state = ref.read(fekraProvider);
-    final user = Supabase.instance.client.auth.currentUser;
-    final userName = state.profile.fullName.isNotEmpty ? state.profile.fullName : 'مستخدم فكرة';
-    final userEmailOrPhone = user?.email ?? user?.phone ?? 'غير مسجل';
-    final userId = user?.id ?? 'مستخدم محلي';
-
-    final planLabel = _selectedPlan == 'annual'
-        ? 'السنوية (399 ج.م / سنة - الأكثر توفيراً)'
-        : 'الشهرية (49 ج.م / شهر)';
-
-    final message = '''
-أهلاً فريق فكرة! 👋
-قمت بالتحويل للاشتراك في باقة فكرة Pro:
-• الخطة: $planLabel
-• الاسم: $userName
-• الحساب: $userEmailOrPhone
-• معرّف الحساب (ID): $userId
-
-مرفق صورة إيصال التحويل لتأكيد التفعيل واستلام كود التفعيل 🚀
-''';
-
-    final whatsappUrl = Uri.parse(
-      'https://wa.me/${AppConfig.supportWhatsAppNumber}?text=${Uri.encodeComponent(message)}',
-    );
-
-    try {
-      if (await canLaunchUrl(whatsappUrl)) {
-        await launchUrl(whatsappUrl, mode: LaunchMode.externalApplication);
-      } else {
-        await launchUrl(whatsappUrl, mode: LaunchMode.platformDefault);
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('تعذر فتح واتساب تلقائياً: $e', style: const TextStyle(fontFamily: 'Cairo')),
-            backgroundColor: const Color(0xFFEF4444),
-          ),
-        );
-      }
-    }
+  Future<void> _subscribe() async {
+    setState(() => _buying = true);
+    await _billing.buy(_selectedPlan == 'annual' ? BillingService.annualId : BillingService.monthlyId);
+    if (mounted) setState(() => _buying = false);
   }
 
   Future<void> _redeemCode() async {
@@ -148,8 +121,15 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           ),
         );
       } else {
+        final err = res is Map ? res['error'] as String? : null;
         setState(() {
-          _redeemError = 'الكود غير صالح أو تم استخدامه مسبقاً، يرجى التأكد وإعادة المحاولة';
+          _redeemError = switch (err) {
+            'already_redeemed' => 'استخدمت الكود ده قبل كده',
+            'expired_code' => 'الكود ده منتهي الصلاحية',
+            'code_fully_used' => 'الكود ده استُخدم لأقصى عدد ممكن',
+            'not_authenticated' => 'سجّل دخولك الأول وبعدين جرّب الكود',
+            _ => 'الكود غير صالح، تأكد منه وحاول تاني',
+          };
         });
       }
     } catch (e) {
@@ -418,128 +398,33 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 ),
                 const SizedBox(height: 24),
 
-                // Egyptian Payment Methods Section
-                Text(
-                  'طرق الدفع المتاحة داخل مصر 🇪🇬',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: theme.colorScheme.onSurface),
-                ),
-                const SizedBox(height: 10),
-
-                // Vodafone Cash Card
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
+                // Google Play Billing
+                if (BillingService.supported) ...[
+                  CupertinoButton(
+                    color: const Color(0xFF007AFF),
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFFE60000).withValues(alpha: 0.2)),
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                    onPressed: _buying ? null : _subscribe,
+                    child: _buying
+                        ? const CupertinoActivityIndicator(color: Colors.white)
+                        : Text(
+                            _selectedPlan == 'annual'
+                                ? 'اشترك سنوياً عبر Google Play'
+                                : 'اشترك شهرياً عبر Google Play',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, fontFamily: 'Cairo'),
+                          ),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE60000).withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Text('VC', style: TextStyle(color: Color(0xFFE60000), fontWeight: FontWeight.w900, fontSize: 14)),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('فودافون كاش (Vodafone Cash)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                            const SizedBox(height: 2),
-                            Text(
-                              AppConfig.vodafoneCashNumber,
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, letterSpacing: 1),
-                            ),
-                          ],
-                        ),
-                      ),
-                      CupertinoButton(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                        color: const Color(0xFFE60000).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        onPressed: () => _copyToClipboard(AppConfig.vodafoneCashNumber, 'تم نسخ رقم فودافون كاش'),
-                        child: const Text('نسخ', style: TextStyle(color: Color(0xFFE60000), fontWeight: FontWeight.bold, fontSize: 12)),
-                      ),
-                    ],
+                  CupertinoButton(
+                    padding: const EdgeInsets.only(top: 8),
+                    onPressed: _billing.restore,
+                    child: const Text('استعادة المشتريات', style: TextStyle(fontSize: 13, fontFamily: 'Cairo')),
                   ),
-                ),
-                const SizedBox(height: 10),
-
-                // InstaPay Card
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFF6B21A8).withValues(alpha: 0.2)),
+                ] else
+                  Text(
+                    'الاشتراك متاح من تطبيق الأندرويد عبر Google Play.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF6B21A8).withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Center(
-                          child: Icon(CupertinoIcons.bolt_fill, color: Color(0xFF6B21A8), size: 20),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('إنستاباي (InstaPay)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                            const SizedBox(height: 2),
-                            Text(
-                              AppConfig.instaPayAddress,
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                            ),
-                          ],
-                        ),
-                      ),
-                      CupertinoButton(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                        color: const Color(0xFF6B21A8).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        onPressed: () => _copyToClipboard(AppConfig.instaPayAddress, 'تم نسخ عنوان إنستاباي'),
-                        child: const Text('نسخ', style: TextStyle(color: Color(0xFF6B21A8), fontWeight: FontWeight.bold, fontSize: 12)),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Send Receipt via WhatsApp Button
-                CupertinoButton(
-                  color: const Color(0xFF25D366),
-                  borderRadius: BorderRadius.circular(18),
-                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
-                  onPressed: _openWhatsAppReceipt,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
-                      Icon(CupertinoIcons.chat_bubble_2_fill, color: Colors.white, size: 20),
-                      SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'إرسال إيصال الدفع عبر واتساب لتأكيد التفعيل',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13.5, fontFamily: 'Cairo'),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 24),
 
                 // Promo / Activation Code Section

@@ -185,6 +185,44 @@ class ParsedTransactionItem {
   }
 }
 
+class ParsedCommitmentItem {
+  final String id;
+  final String title;
+  final String type; // 'gameya', 'installment', 'fixed_bill'
+  final double monthlyAmount;
+  final int totalMonths;
+  final int dueDay;
+
+  ParsedCommitmentItem({
+    String? id,
+    required this.title,
+    this.type = 'gameya',
+    required this.monthlyAmount,
+    required this.totalMonths,
+    required this.dueDay,
+  }) : id = id ?? _uuid.v4();
+}
+
+class ParsedProjectItem {
+  final String id;
+  final String client;
+  final String title;
+  final DateTime startDate;
+  final DateTime dueDate;
+  final double totalAmount; // 0 = unknown
+  final double receivedAmount;
+
+  ParsedProjectItem({
+    String? id,
+    required this.client,
+    required this.title,
+    required this.startDate,
+    required this.dueDate,
+    this.totalAmount = 0,
+    this.receivedAmount = 0,
+  }) : id = id ?? _uuid.v4();
+}
+
 class ParsedDebtItem {
   final String id;
   final String personName;
@@ -295,6 +333,8 @@ class ParsedCommandResponse {
   final List<ParsedEventItem> events;
   final List<ParsedTransactionItem> transactions;
   final List<ParsedDebtItem> debts;
+  final List<ParsedCommitmentItem> commitments;
+  final List<ParsedProjectItem> projects;
 
   ParsedCommandResponse({
     required this.transcribedText,
@@ -305,6 +345,8 @@ class ParsedCommandResponse {
     this.events = const [],
     this.transactions = const [],
     this.debts = const [],
+    this.commitments = const [],
+    this.projects = const [],
   });
 
   bool get isQuerySummary => intentType == 'query_summary';
@@ -315,10 +357,12 @@ class ParsedCommandResponse {
       events.isNotEmpty ||
       transactions.isNotEmpty ||
       debts.isNotEmpty ||
+      commitments.isNotEmpty ||
+      projects.isNotEmpty ||
       skillPlanRequest != null;
 
   int get totalItemsCount =>
-      events.length + transactions.length + debts.length + (skillPlanRequest != null ? 1 : 0);
+      events.length + transactions.length + debts.length + commitments.length + projects.length + (skillPlanRequest != null ? 1 : 0);
 
   ParsedCommandResponse copyWith({
     String? transcribedText,
@@ -329,6 +373,8 @@ class ParsedCommandResponse {
     List<ParsedEventItem>? events,
     List<ParsedTransactionItem>? transactions,
     List<ParsedDebtItem>? debts,
+    List<ParsedCommitmentItem>? commitments,
+    List<ParsedProjectItem>? projects,
   }) {
     return ParsedCommandResponse(
       transcribedText: transcribedText ?? this.transcribedText,
@@ -339,6 +385,8 @@ class ParsedCommandResponse {
       events: events ?? this.events,
       transactions: transactions ?? this.transactions,
       debts: debts ?? this.debts,
+      commitments: commitments ?? this.commitments,
+      projects: projects ?? this.projects,
     );
   }
 

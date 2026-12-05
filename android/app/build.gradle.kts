@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.fekra"
+    namespace = "com.fekra.app"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.fekra"
+        applicationId = "com.fekra.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -26,15 +26,36 @@ android {
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
         // flag during build.
-        versionCode = flutter.versionCode
+        // CI sets GITHUB_RUN_NUMBER so every build has a higher versionCode.
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // Release signing. DEVELOPMENT KEY ONLY: android/ci/fekra-dev.jks is committed to
+    // this public repo on purpose so every CI build carries the SAME signature and
+    // APKs update in place. Anyone can sign with it, so it is NOT the Play key.
+    // Play App Signing holds the real key at publish time; rotate before launch.
+    // Environment variables (FEKRA_KEYSTORE_PATH etc.) override it if ever supplied.
+    val envKeystore = System.getenv("FEKRA_KEYSTORE_PATH")
+    signingConfigs {
+        create("release") {
+            if (envKeystore != null && file(envKeystore).exists()) {
+                storeFile = file(envKeystore)
+                storePassword = System.getenv("FEKRA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FEKRA_KEY_ALIAS")
+                keyPassword = System.getenv("FEKRA_KEY_PASSWORD")
+            } else {
+                storeFile = file("../ci/fekra-dev.jks")
+                storePassword = "fekra-dev-key"
+                keyAlias = "fekradev"
+                keyPassword = "fekra-dev-key"
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 

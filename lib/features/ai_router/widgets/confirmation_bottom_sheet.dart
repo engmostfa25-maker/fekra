@@ -43,6 +43,8 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
   late List<ParsedEventItem> _events;
   late List<ParsedTransactionItem> _transactions;
   late List<ParsedDebtItem> _debts;
+  late List<ParsedCommitmentItem> _commitments;
+  late List<ParsedProjectItem> _projects;
 
   @override
   void initState() {
@@ -50,9 +52,11 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     _events = List.from(widget.initialResponse.events);
     _transactions = List.from(widget.initialResponse.transactions);
     _debts = List.from(widget.initialResponse.debts);
+    _commitments = List.from(widget.initialResponse.commitments);
+    _projects = List.from(widget.initialResponse.projects);
   }
 
-  int get _totalCount => _events.length + _transactions.length + _debts.length;
+  int get _totalCount => _events.length + _transactions.length + _debts.length + _commitments.length + _projects.length;
 
   void _saveChanges() {
     final modified = ParsedCommandResponse(
@@ -60,6 +64,8 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       events: _events,
       transactions: _transactions,
       debts: _debts,
+      commitments: _commitments,
+      projects: _projects,
     );
     widget.onConfirm(modified);
   }
@@ -218,6 +224,28 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                               color: const Color(0xFF059669),
                             ),
                             ..._transactions.asMap().entries.map((entry) => _buildTransactionCard(entry.value, entry.key)),
+                            const SizedBox(height: 12),
+                          ],
+
+                          if (_projects.isNotEmpty) ...[
+                            _buildSectionHeader(
+                              title: 'مشروع فريلانس',
+                              count: _projects.length,
+                              icon: CupertinoIcons.briefcase_fill,
+                              color: const Color(0xFF0EA5E9),
+                            ),
+                            ..._projects.asMap().entries.map((e) => _buildProjectCard(e.value, e.key)),
+                            const SizedBox(height: 12),
+                          ],
+
+                          if (_commitments.isNotEmpty) ...[
+                            _buildSectionHeader(
+                              title: 'الالتزامات الشهرية (جمعية / قسط)',
+                              count: _commitments.length,
+                              icon: CupertinoIcons.arrow_2_circlepath,
+                              color: const Color(0xFF7C3AED),
+                            ),
+                            ..._commitments.asMap().entries.map((e) => _buildCommitmentCard(e.value, e.key)),
                             const SizedBox(height: 12),
                           ],
 
@@ -513,6 +541,97 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
           IconButton(
             icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
             onPressed: () => setState(() => _transactions.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProjectCard(ParsedProjectItem pr, int index) {
+    final theme = Theme.of(context);
+    String d(DateTime t) => '${t.day}/${t.month}';
+    final remaining = pr.totalAmount > 0 ? (pr.totalAmount - pr.receivedAmount).clamp(0, double.infinity) : 0;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 18,
+            backgroundColor: Color(0x1F0EA5E9),
+            child: Icon(CupertinoIcons.briefcase_fill, color: Color(0xFF0EA5E9), size: 16),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(pr.title,
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface)),
+                Text('العميل: ${pr.client.isEmpty ? 'غير محدد' : pr.client} • التسليم ${d(pr.dueDate)}',
+                    style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo')),
+                Text(
+                  pr.totalAmount > 0
+                      ? 'استلمت ${pr.receivedAmount.toStringAsFixed(0)} • المتبقي ${remaining.toStringAsFixed(0)} جنيه'
+                      : 'استلمت ${pr.receivedAmount.toStringAsFixed(0)} جنيه (الإجمالي غير محدد)',
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
+            onPressed: () => setState(() => _projects.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCommitmentCard(ParsedCommitmentItem c, int index) {
+    final theme = Theme.of(context);
+    const color = Color(0xFF7C3AED);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          const CircleAvatar(
+            radius: 18,
+            backgroundColor: Color(0x1F7C3AED),
+            child: Icon(CupertinoIcons.arrow_2_circlepath, color: color, size: 16),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(c.title,
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface)),
+                Text(
+                  '${c.monthlyAmount.toStringAsFixed(0)} جنيه كل شهر • ${c.totalMonths} شهور • يوم ${c.dueDay}',
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                ),
+                Text(
+                  'الإجمالي ${(c.monthlyAmount * c.totalMonths).toStringAsFixed(0)} جنيه',
+                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
+            onPressed: () => setState(() => _commitments.removeAt(index)),
           ),
         ],
       ),

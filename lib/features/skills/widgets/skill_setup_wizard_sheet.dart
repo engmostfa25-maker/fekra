@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../providers/fekra_provider.dart';
 import '../../../database/app_database.dart';
 import '../../muslim/providers/muslim_provider.dart';
 import '../models/skill_roadmap_models.dart';
@@ -125,11 +126,17 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
         customCourseUrl: customUrl.isNotEmpty ? customUrl : null,
       );
 
-      // 2. Save and Auto-Schedule into EventsTable
+      // 2. Save and Auto-Schedule into EventsTable (holiday days get the
+      // profile's longer holiday-learning duration)
+      final profile = ref.read(fekraProvider).profile;
       await service.saveRoadmapAndSchedule(
         roadmap: roadmap,
         prayerTimes: prayerTimes,
+        workDays: profile.workDays,
+        vacationMinutes: profile.vacationStudyMinutes,
       );
+
+      await ref.read(fekraProvider.notifier).refreshFromDb(db);
 
       HapticFeedback.heavyImpact();
 

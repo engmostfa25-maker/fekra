@@ -1,3 +1,9 @@
+import 'dart:async';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
+import '../features/sync/chat_sync.dart';
+import '../features/sync/cloud_sync.dart';
+import '../features/vault/vault_watch_service.dart';
+import '../features/widget/home_widget_service.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
 import '../models/fekra_models.dart';
 import '../services/auth_service.dart';
+import '../features/ai_router/models/parsed_command_models.dart';
+import '../features/ai_router/services/smart_reminder_service.dart';
 
 class OfflineVoiceLog {
   final String id;
@@ -26,6 +34,7 @@ class FekraState {
   final List<FekraTransaction> transactions;
   final List<PersonAccount> people;
   final List<CommitmentItem> commitments;
+  final List<FreelanceProject> projects;
   final List<SavingsGoal> goals;
   final List<OfflineVoiceLog> offlineVoiceLogs;
   final bool hideBalances;
@@ -40,6 +49,7 @@ class FekraState {
     this.transactions = const [],
     this.people = const [],
     this.commitments = const [],
+    this.projects = const [],
     this.goals = const [],
     this.offlineVoiceLogs = const [],
     this.hideBalances = false,
@@ -63,7 +73,7 @@ class FekraState {
   }
 
   double get totalCommitments =>
-      commitments.fold(0.0, (sum, c) => sum + c.monthlyAmount);
+      commitments.where((c) => c.isActive).fold(0.0, (sum, c) => sum + c.monthlyAmount);
 
   double get totalGoalReserved =>
       goals.fold(0.0, (sum, g) => sum + g.monthlyAllocation);
@@ -110,6 +120,7 @@ class FekraState {
     List<FekraTransaction>? transactions,
     List<PersonAccount>? people,
     List<CommitmentItem>? commitments,
+    List<FreelanceProject>? projects,
     List<SavingsGoal>? goals,
     List<OfflineVoiceLog>? offlineVoiceLogs,
     bool? hideBalances,
@@ -124,6 +135,7 @@ class FekraState {
       transactions: transactions ?? this.transactions,
       people: people ?? this.people,
       commitments: commitments ?? this.commitments,
+      projects: projects ?? this.projects,
       goals: goals ?? this.goals,
       offlineVoiceLogs: offlineVoiceLogs ?? this.offlineVoiceLogs,
       hideBalances: hideBalances ?? this.hideBalances,
@@ -167,6 +179,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
             transactions: const [],
             people: const [],
             commitments: const [],
+            projects: const [],
             goals: const [],
             offlineVoiceLogs: const [],
           ),
@@ -183,12 +196,21 @@ class FekraNotifier extends StateNotifier<FekraState> {
       if (rawJson != null && rawJson.isNotEmpty) {
         final map = jsonDecode(rawJson) as Map<String, dynamic>;
         state = _decodeState(map);
+        // "Hide balances by default": start every launch with balances hidden.
+        if (state.settings.privacyMaskDefault) state = state.copyWith(hideBalances: true);
       }
     } catch (e) {
       debugPrint('FekraNotifier SharedPreferences hydrate warning: $e');
     }
 
     if (db != null) {
+      await _mergeDriftRows(db);
+    }
+    _syncReminders(state);
+  }
+
+  /// Merge rows that only exist in the local Drift database into [state].
+  Future<void> _mergeDriftRows(AppDatabase db) async {
       try {
         final dbEvents = await db.select(db.eventsTable).get();
         final dbTxs = await db.select(db.transactionsTable).get();
@@ -250,18 +272,88 @@ class FekraNotifier extends StateNotifier<FekraState> {
       } catch (e) {
         debugPrint('FekraNotifier Drift hydrate warning: $e');
       }
+  }
+
+  /// Re-read Drift after a flow wrote events directly to the database, so
+  /// they show in state and are included in the next cloud push.
+  Future<void> refreshFromDb(AppDatabase db) async {
+    final before = state;
+    await _mergeDriftRows(db);
+    if (!identical(before, state)) _setStateAndPersist(state);
+  }
+
+  void _syncReminders(FekraState s) {
+    SmartReminderService.setQuietHours(
+      s.settings.quietHoursEnabled ? s.settings.quietStartHour : null,
+      s.settings.quietEndHour,
+    );
+    SmartReminderService.scheduleWorkShifts(
+      workDays: s.profile.workDays,
+      startHour: s.profile.workStartHour,
+      endHour: s.profile.workEndHour,
+    );
+    SmartReminderService.setEventLeadMinutes(s.settings.eventReminderMinutes);
+    SmartReminderService.syncNightlyReview(
+      enabled: s.settings.nightlyCheckIn,
+      hour: s.settings.nightlyHour,
+    );
+    SmartReminderService.setWorkFocus(
+      enabled: s.settings.workFocusMode,
+      workStartHour: s.profile.workStartHour,
+      workEndHour: s.profile.workEndHour,
+      workDays: s.profile.workDays,
+    );
+    CloudSync.wifiOnly = s.settings.wifiOnlySync;
+
+    // Subscription radar: group recurring subscriptions, next renewal is one
+    // month after the latest charge of each.
+    final recurring = <String, FekraTransaction>{};
+    for (final t in s.transactions.where((t) => t.isRecurringSub)) {
+      final key = '${t.category}|${t.description}|${t.amount}';
+      final prev = recurring[key];
+      if (prev == null || t.date.isAfter(prev.date)) recurring[key] = t;
     }
+    final subs = recurring.values
+        .map((t) => (
+              id: t.id,
+              title: t.description.isNotEmpty ? t.description : t.category,
+              amount: t.amount,
+              nextRenewal: DateTime(t.date.year, t.date.month + 1, t.date.day),
+            ))
+        .toList();
+    SmartReminderService.syncSubscriptionRadar(
+      enabled: s.settings.subRadarEnabled,
+      daysBefore: s.settings.subRadarDays,
+      subs: subs,
+    );
+    SmartReminderService.syncSalaryReminder(
+      enabled: s.settings.autoSalaryEnabled,
+      salaryDay: s.profile.salaryDay,
+      monthlySalary: s.profile.monthlySalary,
+      currency: s.profile.currency,
+    );
   }
 
   void _setStateAndPersist(FekraState nextState) {
+    final p = state.profile;
+    final n = nextState.profile;
+    final workChanged = p.workStartHour != n.workStartHour ||
+        p.workEndHour != n.workEndHour ||
+        p.workDays.join(',') != n.workDays.join(',');
     state = nextState;
+    if (workChanged) _syncReminders(nextState);
     _persistState(nextState);
+    unawaited(HomeWidgetService.update(nextState));
   }
 
   Future<void> _persistState(FekraState snapshot) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(_encodeState(snapshot)));
+      if (kEnableCloudSync) {
+        await CloudSync.markLocalChange();
+        CloudSync.schedulePush(() => _encodeState(snapshot));
+      }
     } catch (_) {
       // Safe no-op in pure unit tests without widget binding
     }
@@ -308,6 +400,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'nightlyHour': s.settings.nightlyHour,
           'eventReminderMinutes': s.settings.eventReminderMinutes,
           'dueReminderDays': s.settings.dueReminderDays,
+          'quietHoursEnabled': s.settings.quietHoursEnabled,
+          'quietStartHour': s.settings.quietStartHour,
+          'quietEndHour': s.settings.quietEndHour,
           'appLockEnabled': s.settings.appLockEnabled,
           'appLockMethod': s.settings.appLockMethod,
           'lastSyncTime': s.settings.lastSyncTime.toIso8601String(),
@@ -368,6 +463,18 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'totalMonths': c.totalMonths,
                   'remainingMonths': c.remainingMonths,
                   'dueDay': c.dueDay,
+                })
+            .toList(),
+        'projects': s.projects
+            .map((p) => {
+                  'id': p.id,
+                  'client': p.client,
+                  'title': p.title,
+                  'startDate': p.startDate.toIso8601String(),
+                  'dueDate': p.dueDate.toIso8601String(),
+                  'totalAmount': p.totalAmount,
+                  'receivedAmount': p.receivedAmount,
+                  'delivered': p.delivered,
                 })
             .toList(),
         'goals': s.goals
@@ -431,6 +538,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
         nightlyHour: (setMap['nightlyHour'] as num?)?.toInt() ?? 21,
         eventReminderMinutes: (setMap['eventReminderMinutes'] as num?)?.toInt() ?? 30,
         dueReminderDays: (setMap['dueReminderDays'] as num?)?.toInt() ?? 2,
+        quietHoursEnabled: setMap['quietHoursEnabled'] as bool? ?? false,
+        quietStartHour: (setMap['quietStartHour'] as num?)?.toInt() ?? 23,
+        quietEndHour: (setMap['quietEndHour'] as num?)?.toInt() ?? 7,
         appLockEnabled: setMap['appLockEnabled'] as bool? ?? false,
         appLockMethod: setMap['appLockMethod'] as String? ?? 'بصمة الوجه',
         lastSyncTime: DateTime.tryParse(setMap['lastSyncTime'] as String? ?? '') ?? DateTime.now(),
@@ -499,6 +609,20 @@ class FekraNotifier extends StateNotifier<FekraState> {
           dueDay: (c['dueDay'] as num?)?.toInt() ?? 1,
         );
       }).toList(),
+      projects: (map['projects'] as List? ?? []).map((raw) {
+        final p = raw as Map<String, dynamic>;
+        final now = DateTime.now();
+        return FreelanceProject(
+          id: p['id'] as String? ?? '',
+          client: p['client'] as String? ?? '',
+          title: p['title'] as String? ?? '',
+          startDate: DateTime.tryParse(p['startDate'] as String? ?? '') ?? now,
+          dueDate: DateTime.tryParse(p['dueDate'] as String? ?? '') ?? now,
+          totalAmount: (p['totalAmount'] as num?)?.toDouble() ?? 0,
+          receivedAmount: (p['receivedAmount'] as num?)?.toDouble() ?? 0,
+          delivered: p['delivered'] as bool? ?? false,
+        );
+      }).toList(),
       goals: (map['goals'] as List? ?? []).map((raw) {
         final g = raw as Map<String, dynamic>;
         return SavingsGoal(
@@ -553,11 +677,43 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   void updateSettings(AppSettings newSettings) {
-    _setStateAndPersist(state.copyWith(settings: newSettings));
+    SmartReminderService.setQuietHours(
+      newSettings.quietHoursEnabled ? newSettings.quietStartHour : null,
+      newSettings.quietEndHour,
+    );
+    final old = state.settings;
+    CloudSync.wifiOnly = newSettings.wifiOnlySync;
+    if (old.workFocusMode != newSettings.workFocusMode) {
+      SmartReminderService.setWorkFocus(
+        enabled: newSettings.workFocusMode,
+        workStartHour: state.profile.workStartHour,
+        workEndHour: state.profile.workEndHour,
+        workDays: state.profile.workDays,
+      );
+    }
+    if (old.subRadarEnabled != newSettings.subRadarEnabled ||
+        old.subRadarDays != newSettings.subRadarDays ||
+        old.autoSalaryEnabled != newSettings.autoSalaryEnabled) {
+      _syncReminders(state.copyWith(settings: newSettings));
+    }
+    SmartReminderService.setEventLeadMinutes(newSettings.eventReminderMinutes);
+    if (old.nightlyCheckIn != newSettings.nightlyCheckIn || old.nightlyHour != newSettings.nightlyHour) {
+      SmartReminderService.syncNightlyReview(
+        enabled: newSettings.nightlyCheckIn,
+        hour: newSettings.nightlyHour,
+      );
+    }
+    final maskOn = newSettings.privacyMaskDefault && !old.privacyMaskDefault;
+    _setStateAndPersist(
+      maskOn
+          ? state.copyWith(settings: newSettings, hideBalances: true)
+          : state.copyWith(settings: newSettings),
+    );
   }
 
   void updateVault(EmergencyVaultConfig newVault) {
     _setStateAndPersist(state.copyWith(vault: newVault));
+    unawaited(VaultWatchService.sync(newVault));
   }
 
   bool isDuringWorkHours(DateTime dt) {
@@ -573,6 +729,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     double? linkedAmount,
     TransactionType? linkedTxType,
     FekraEvent? event,
+    bool scheduleReminders = false,
   }) {
     final newEv = event ??
         FekraEvent(
@@ -585,6 +742,16 @@ class FekraNotifier extends StateNotifier<FekraState> {
           linkedTxType: linkedTxType,
         );
     _setStateAndPersist(state.copyWith(events: [...state.events, newEv]));
+    if (scheduleReminders) {
+      SmartReminderService.scheduleEventNotifications(ParsedEventItem(
+        id: newEv.id,
+        title: newEv.title,
+        category: 'general',
+        startTime: newEv.startTime,
+        durationMinutes: newEv.endTime.difference(newEv.startTime).inMinutes,
+        reminderType: 'notification',
+      ));
+    }
   }
 
   void toggleEventCompleted(String id) {
@@ -619,6 +786,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           personName: personName,
         );
     _setStateAndPersist(state.copyWith(transactions: [newTx, ...state.transactions]));
+    if (newTx.isRecurringSub) _syncReminders(state);
   }
 
   void addCommitment({
@@ -640,6 +808,84 @@ class FekraNotifier extends StateNotifier<FekraState> {
           dueDay: dueDay ?? 1,
         );
     _setStateAndPersist(state.copyWith(commitments: [...state.commitments, newC]));
+  }
+
+  /// Marks the next month of a commitment as paid (one circle fills).
+  void markCommitmentPaid(String id) {
+    _setStateAndPersist(state.copyWith(
+      commitments: [
+        for (final c in state.commitments)
+          c.id == id && c.isActive ? c.withRemaining(c.remainingMonths - 1) : c,
+      ],
+    ));
+  }
+
+  /// Undoes the latest paid month.
+  void undoCommitmentPayment(String id) {
+    _setStateAndPersist(state.copyWith(
+      commitments: [
+        for (final c in state.commitments)
+          c.id == id && c.paidMonths > 0 ? c.withRemaining(c.remainingMonths + 1) : c,
+      ],
+    ));
+  }
+
+  void removeCommitment(String id) {
+    _setStateAndPersist(state.copyWith(
+      commitments: state.commitments.where((c) => c.id != id).toList(),
+    ));
+  }
+
+  void addProject(FreelanceProject project) {
+    // Same client (fuzzy name match) -> new ticket under the existing client.
+    var p = project;
+    for (final e in state.projects) {
+      if (e.client.trim().isNotEmpty && sameClientName(e.client, p.client)) {
+        p = p.copyWith(client: e.client);
+        break;
+      }
+    }
+    _setStateAndPersist(state.copyWith(projects: [...state.projects, p]));
+  }
+
+  /// A new payment from the client: raises the received amount and logs income.
+  void addProjectPayment(String id, double amount) {
+    if (amount <= 0) return;
+    FreelanceProject? target;
+    for (final p in state.projects) {
+      if (p.id == id) target = p;
+    }
+    if (target == null) return;
+    _setStateAndPersist(state.copyWith(
+      projects: [
+        for (final p in state.projects)
+          p.id == id ? p.copyWith(receivedAmount: p.receivedAmount + amount) : p,
+      ],
+    ));
+    addTransaction(
+      type: TransactionType.income,
+      amount: amount,
+      category: 'فريلانس',
+      description: 'دفعة مشروع ${target.title}${target.client.isNotEmpty ? ' (${target.client})' : ''}',
+    );
+  }
+
+  void setProjectTotal(String id, double total) {
+    _setStateAndPersist(state.copyWith(
+      projects: [for (final p in state.projects) p.id == id ? p.copyWith(totalAmount: total) : p],
+    ));
+  }
+
+  void setProjectDelivered(String id, bool delivered) {
+    _setStateAndPersist(state.copyWith(
+      projects: [for (final p in state.projects) p.id == id ? p.copyWith(delivered: delivered) : p],
+    ));
+  }
+
+  void removeProject(String id) {
+    _setStateAndPersist(state.copyWith(
+      projects: state.projects.where((p) => p.id != id).toList(),
+    ));
   }
 
   void addGoal({
@@ -734,7 +980,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
     String? description,
   }) {
     if (personIds.isEmpty || totalAmount <= 0) return;
-    final share = totalAmount / (personIds.length + 1); // User + friends
+    // Apply the bill-rounding setting (0 = exact amounts). When rounding,
+    // friends' shares are rounded and the user's own share absorbs the
+    // remainder so the total always adds up.
+    final rounding = state.settings.billSplitRounding;
+    var share = totalAmount / (personIds.length + 1); // User + friends
+    if (rounding > 0) {
+      share = (share / rounding).round() * rounding.toDouble();
+    }
+    final myShare = (totalAmount - share * personIds.length)
+        .clamp(0, double.infinity)
+        .toDouble();
     for (final pid in personIds) {
       updatePersonBalance(pid, share, description ?? 'تقسيم فاتورة');
     }
@@ -742,7 +998,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       tx: FekraTransaction(
         id: DateTime.now().microsecondsSinceEpoch.toString(),
         type: TransactionType.expense,
-        amount: share,
+        amount: myShare,
         category: 'طعام',
         description: 'نصيبي من فاتورة: ${description ?? "مشتركة"}',
         date: DateTime.now(),
@@ -795,11 +1051,18 @@ class FekraNotifier extends StateNotifier<FekraState> {
       ),
     );
     _saveAuthFlag(true);
+    if (kEnableCloudSync) syncFromCloud();
   }
 
   void signOut() {
     _setStateAndPersist(state.copyWith(isGuest: false, authProviderName: 'None'));
     _saveAuthFlag(false);
+    CloudSync.reset();
+    // End the Supabase session too, otherwise the next visit to the sign-in
+    // screen finds the old session and signs straight back in.
+    try {
+      unawaited(Supabase.instance.client.auth.signOut());
+    } catch (_) {}
   }
 
   Future<void> _saveAuthFlag(bool loggedIn) async {
@@ -809,15 +1072,40 @@ class FekraNotifier extends StateNotifier<FekraState> {
     } catch (_) {}
   }
 
-  void syncNow() {
-    _setStateAndPersist(
-      state.copyWith(
-        settings: state.settings.copyWith(lastSyncTime: DateTime.now()),
-      ),
-    );
+  /// Pull the cloud copy for the signed-in user and merge it in.
+  /// No-op while [kEnableCloudSync] is false.
+  Future<void> syncFromCloud() async {
+    if (!kEnableCloudSync) return;
+    unawaited(ChatSync.pull());
+    unawaited(VaultWatchService.sync(state.vault));
+    final merged = await CloudSync.pullAndMerge(_encodeState(state));
+    if (merged == null) {
+      return;
+    }
+    await CloudSync.applyMerged(merged, (m) async {
+      state = _decodeState(m);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(_encodeState(state)));
+    });
+  }
+
+  /// Real manual sync: pushes the full local snapshot to the cloud.
+  /// Returns true on success.
+  Future<bool> syncNow() async {
+    if (!kEnableCloudSync) return false;
+    final ok = await CloudSync.pushNow(() => _encodeState(state));
+    if (ok) {
+      _setStateAndPersist(
+        state.copyWith(
+          settings: state.settings.copyWith(lastSyncTime: DateTime.now()),
+        ),
+      );
+    }
+    return ok;
   }
 
   void resetAppData() {
+    if (kEnableCloudSync) CloudSync.deleteRemote();
     _setStateAndPersist(
       FekraState(
         profile: const UserProfile(

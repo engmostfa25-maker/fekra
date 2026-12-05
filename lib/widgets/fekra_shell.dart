@@ -27,7 +27,7 @@ class FekraTopHeader extends ConsumerWidget {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: const Color(0xFFE5F1FF),
-              border: Border.all(color: Colors.white, width: 2),
+              border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.06),
@@ -57,11 +57,11 @@ class FekraTopHeader extends ConsumerWidget {
               children: [
                 Text(
                   profile.fullName,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Color(0xFF111827)),
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Theme.of(context).colorScheme.onSurface),
                 ),
                 Text(
                   '${profile.profession} • الملف الشخصي',
-                  style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7280)),
+                  style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
