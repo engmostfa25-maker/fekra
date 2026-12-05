@@ -263,6 +263,41 @@ ${noRepeat}${nudgeRule}
 طلب خطة: اسأل عن هدف واحد ومدة واحدة لو مش واضحين، وبعدها اقترح أول خطوة صغيرة لبكرة، مش جدول طويل.
 ${dialectOverride}`;
 
+    // ---- Admin controls: blocked users and per-user monthly AI-cost cap ----
+    if (userId && supaUrl && serviceKey) {
+      try {
+        const sbl = { apikey: serviceKey, authorization: `Bearer ${serviceKey}` };
+        const lRes = await fetch(`${supaUrl}/rest/v1/user_limits?user_id=eq.${userId}&select=blocked,monthly_cap_cents&limit=1`, { headers: sbl });
+        const lim = lRes.ok ? (await lRes.json())?.[0] : null;
+        let stop = "";
+        if (lim?.blocked === true) {
+          stop = "blocked";
+        } else if (lim && lim.monthly_cap_cents != null) {
+          const ms = new Date();
+          ms.setUTCDate(1);
+          ms.setUTCHours(0, 0, 0, 0);
+          const cRes = await fetch(`${supaUrl}/rest/v1/companion_usage?user_id=eq.${userId}&created_at=gte.${ms.toISOString()}&route=neq.layer0&select=cost_usd&limit=10000`, { headers: sbl });
+          const cRows = cRes.ok ? await cRes.json() : [];
+          const cents = cRows.reduce((a: number, r: { cost_usd?: number | string }) => a + (Number(r.cost_usd) || 0), 0) * 100;
+          if (cents >= Number(lim.monthly_cap_cents)) stop = "capped";
+        }
+        if (stop) {
+          return new Response(JSON.stringify({
+            reply: stop === "blocked"
+              ? "حسابك موقوف حالياً من إدارة فكرة. تواصل مع الدعم لو محتاج توضيح. التسجيل العادي (مصاريف ومواعيد) شغال زي ما هو."
+              : "وصلت للحد الشهري المسموح لحسابك. التسجيل العادي (مصاريف ومواعيد) شغال دايماً من غير حد.",
+            memory_summary: mem0,
+            journal_entry: "",
+            progress_note: "",
+            next_step: "",
+            action_text: "",
+            layer: stop,
+            quota: { exceeded: true },
+          }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+      } catch (e) { console.warn("limit check failed, allowing", e); }
+    }
+
     // ---- Monthly quota (model-handled turns only; layer0 is always free) ----
     let quotaInfo: Record<string, unknown> = { unlimited: true };
     const weight = isVoice ? 2 : 1;

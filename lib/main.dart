@@ -40,7 +40,7 @@ import 'screens/settings.dart';
 import 'screens/profile.dart';
 import 'screens/student_hub.dart';
 import 'features/subscription/paywall_screen.dart';
-import 'features/admin/admin_panel_screen.dart';
+import 'features/admin/admin_console_screen.dart';
 import 'features/legal/privacy_policy_screen.dart';
 import 'features/skills/models/skill_roadmap_models.dart';
 import 'features/skills/screens/skills_list_screen.dart';
@@ -291,7 +291,7 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/admin',
-      pageBuilder: (context, state) => const CupertinoPage(child: AdminPanelScreen()),
+      pageBuilder: (context, state) => const CupertinoPage(child: AdminConsoleScreen()),
     ),
     GoRoute(
       path: '/skills',

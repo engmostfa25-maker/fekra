@@ -7,7 +7,6 @@ import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
-import '../core/config/app_config.dart';
 import '../features/account/account_deletion.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -39,81 +38,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     if (_versionTapCount >= 5) {
       _versionTapCount = 0;
-      _showAdminPinDialog(context);
+      _openAdmin(context);
     }
   }
 
-  void _showAdminPinDialog(BuildContext context) {
-    final pinController = TextEditingController();
-    String? errorMessage;
-
-    showCupertinoDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => CupertinoAlertDialog(
-          title: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(CupertinoIcons.lock_shield_fill, color: Color(0xFF5856D6), size: 22),
-              SizedBox(width: 8),
-              Text('لوحة إدارة المالك'),
-            ],
-          ),
-          content: Material(
-            color: Colors.transparent,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 12),
-                const Text(
-                  'أدخل رمز الإدارة السري (Owner PIN) للمتابعة:',
-                  style: TextStyle(fontSize: 13, fontFamily: 'Cairo'),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 14),
-                CupertinoTextField(
-                  controller: pinController,
-                  placeholder: '• • • •',
-                  obscureText: true,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 18, letterSpacing: 4, fontWeight: FontWeight.bold),
-                  autofocus: true,
-                ),
-                if (errorMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    errorMessage!,
-                    style: const TextStyle(color: CupertinoColors.destructiveRed, fontSize: 12, fontFamily: 'Cairo'),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            CupertinoDialogAction(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            CupertinoDialogAction(
-              isDefaultAction: true,
-              onPressed: () {
-                if (pinController.text.trim() == AppConfig.adminPin) {
-                  Navigator.pop(ctx);
-                  context.push('/admin');
-                } else {
-                  setDialogState(() {
-                    errorMessage = 'رمز PIN غير صحيح!';
-                  });
-                }
-              },
-              child: const Text('دخول'),
-            ),
-          ],
-        ),
-      ),
-    );
+  /// The owner entry is checked on the server (admin_users). No PIN in the app.
+  Future<void> _openAdmin(BuildContext context) async {
+    try {
+      final ok = await Supabase.instance.client.rpc('admin_is_admin');
+      if (!context.mounted) return;
+      if (ok == true) {
+        context.push('/admin');
+        return;
+      }
+    } catch (_) {}
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الحساب ده مش أدمن.')));
   }
 
   @override
