@@ -13,6 +13,11 @@ class AdminUserRow {
   final double monthCents;
   final bool blocked;
   final double? capCents;
+  final String tier;
+  final String planInterval;
+  final DateTime? tierExpiresAt;
+  final int paidMessages;
+  final int freeMessages;
   const AdminUserRow({
     required this.id,
     required this.email,
@@ -22,7 +27,14 @@ class AdminUserRow {
     this.monthCents = 0,
     this.blocked = false,
     this.capCents,
+    this.tier = 'free',
+    this.planInterval = 'monthly',
+    this.tierExpiresAt,
+    this.paidMessages = 0,
+    this.freeMessages = 0,
   });
+
+  bool get isPaid => tier == 'pro' || tier == 'founder_pro';
 
   factory AdminUserRow.fromJson(Map<String, dynamic> j) => AdminUserRow(
         id: j['user_id'].toString(),
@@ -33,6 +45,11 @@ class AdminUserRow {
         monthCents: double.tryParse('${j['month_cents']}') ?? 0,
         blocked: j['blocked'] == true,
         capCents: j['monthly_cap_cents'] == null ? null : double.tryParse('${j['monthly_cap_cents']}'),
+        tier: (j['tier'] ?? 'free').toString(),
+        planInterval: (j['plan_interval'] ?? 'monthly').toString(),
+        tierExpiresAt: j['tier_expires_at'] == null ? null : DateTime.tryParse('${j['tier_expires_at']}'),
+        paidMessages: (j['paid_messages'] as num?)?.toInt() ?? 0,
+        freeMessages: (j['free_messages'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -122,6 +139,36 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
     }
   }
 
+  Future<void> _setPlan(AdminUserRow u, String tier, String interval) async {
+    try {
+      await _db.rpc('admin_set_subscription', params: {
+        'p_user': u.id,
+        'p_tier': tier,
+        'p_expires_at': tier == 'free'
+            ? null
+            : DateTime.now().toUtc().add(Duration(days: interval == 'yearly' ? 365 : 30)).toIso8601String(),
+        'p_plan_interval': interval,
+        'p_reason': 'من لوحة المالك',
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tier == 'free' ? 'الباقة اتوقفت' : 'الباقة اتفعّلت')),
+        );
+      }
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      final m = '$e';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(m.contains('cannot_downgrade_self')
+            ? 'متقدرش توقف باقة حسابك انت.'
+            : m.contains('mfa_required')
+                ? 'لازم كود التحقق الأول.'
+                : 'مقدرتش أغيّر الباقة.'),
+      ));
+    }
+  }
+
   void _edit(AdminUserRow u) {
     showModalBottomSheet<void>(
       context: context,
@@ -134,6 +181,10 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
           onSave: (b, c) {
             Navigator.pop(ctx);
             _save(u, b, c);
+          },
+          onPlan: (tier, interval) {
+            Navigator.pop(ctx);
+            _setPlan(u, tier, interval);
           },
         ),
       ),
@@ -294,6 +345,7 @@ class AdminConsoleView extends StatelessWidget {
             Expanded(child: Text(u.email.isEmpty ? u.id.substring(0, 8) : u.email, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5))),
             if (u.blocked) _chip('موقوف', const Color(0xFFEF4444)),
             if (!u.blocked && over) _chip('وصل للحد', const Color(0xFFF59E0B)),
+            if (u.isPaid) _chip('Pro', const Color(0xFF22C55E)),
           ]),
           const SizedBox(height: 6),
           Text('آخر دخول ${_ago(u.lastSignIn)}', style: TextStyle(fontSize: 12, color: t.colorScheme.onSurfaceVariant)),
@@ -302,6 +354,16 @@ class AdminConsoleView extends StatelessWidget {
             Text('${u.monthCents.toStringAsFixed(2)} سنت', style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF5856D6))),
             Text('${u.monthCalls} رسالة', style: const TextStyle(fontSize: 13)),
             Text(u.capCents == null ? 'من غير حد' : 'الحد ${u.capCents!.toStringAsFixed(0)} سنت', style: TextStyle(fontSize: 12.5, color: t.colorScheme.onSurfaceVariant)),
+          ]),
+          const SizedBox(height: 6),
+          Row(children: [
+            const Icon(Icons.smart_toy_outlined, size: 14, color: Color(0xFF5856D6)),
+            const SizedBox(width: 4),
+            Text('مدفوع ${u.paidMessages}', style: const TextStyle(fontSize: 12.5)),
+            const SizedBox(width: 12),
+            const Icon(Icons.offline_bolt_outlined, size: 14, color: Color(0xFF06B6D4)),
+            const SizedBox(width: 4),
+            Text('محلي مجاني ${u.freeMessages}', style: const TextStyle(fontSize: 12.5)),
           ]),
         ]),
       ),
@@ -319,7 +381,8 @@ class AdminConsoleView extends StatelessWidget {
 class AdminUserEditor extends StatefulWidget {
   final AdminUserRow user;
   final void Function(bool blocked, double? capCents) onSave;
-  const AdminUserEditor({Key? key, required this.user, required this.onSave}) : super(key: key);
+  final void Function(String tier, String interval)? onPlan;
+  const AdminUserEditor({Key? key, required this.user, required this.onSave, this.onPlan}) : super(key: key);
 
   @override
   State<AdminUserEditor> createState() => _AdminUserEditorState();
@@ -345,6 +408,45 @@ class _AdminUserEditorState extends State<AdminUserEditor> {
         const SizedBox(height: 4),
         Text('الشهر ده: ${widget.user.monthCents.toStringAsFixed(2)} سنت • ${widget.user.monthCalls} رسالة',
             style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 4),
+        Text(
+          widget.user.isPaid
+              ? 'الباقة: ${widget.user.tier == 'founder_pro' ? 'مؤسس' : 'Pro'} ${widget.user.planInterval == 'yearly' ? 'سنوي' : 'شهري'}'
+                  '${widget.user.tierExpiresAt == null ? ' (من غير تاريخ انتهاء)' : ' لحد ${widget.user.tierExpiresAt!.toLocal().toString().split(' ').first}'}'
+              : 'الباقة: مجانية',
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        ),
+        Text('مدفوع ${widget.user.paidMessages} رسالة • محلي مجاني ${widget.user.freeMessages} رسالة',
+            style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        if (widget.onPlan != null) ...[
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: widget.user.isPaid ? null : () => widget.onPlan!('pro', 'monthly'),
+                child: const Text('فعّل شهر'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: widget.user.isPaid ? null : () => widget.onPlan!('pro', 'yearly'),
+                child: const Text('فعّل سنة'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: widget.user.isPaid ? () => widget.onPlan!('free', 'monthly') : null,
+                style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFEF4444)),
+                child: const Text('وقّف الباقة'),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text('التفعيل أو التوقف بيتسجل باسمك في سجل الحركة.',
+              style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        ],
         const SizedBox(height: 12),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
