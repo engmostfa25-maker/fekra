@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'admin_mfa.dart';
 
 /// One row of the admin user list (from the admin_list_users RPC).
 class AdminUserRow {
@@ -49,6 +50,7 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
   String? _error;
   Map<String, dynamic> _stats = {};
   List<AdminUserRow> _users = [];
+  bool _hasFactor = true;
   final _search = TextEditingController();
 
   SupabaseClient get _db => Supabase.instance.client;
@@ -71,6 +73,20 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
       _error = null;
     });
     try {
+      // Second factor: if this account has one and the session is not upgraded yet, ask for the code.
+      final ms = await AdminMfa.state();
+      if (ms['needs_code'] == true) {
+        final ok = mounted && await AdminMfa.verify(context);
+        if (!ok) {
+          if (!mounted) return;
+          setState(() {
+            _loading = false;
+            _error = 'لازم كود التحقق عشان تفتح لوحة المالك.';
+          });
+          return;
+        }
+      }
+      _hasFactor = ms['has_factor'] == true || ms['needs_code'] == true;
       final d = await _db.rpc('admin_dashboard');
       final u = await _db.rpc('admin_list_users', params: {'p_search': _search.text.trim(), 'p_limit': 100});
       if (!mounted) return;
@@ -127,6 +143,12 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
   @override
   Widget build(BuildContext context) {
     return AdminConsoleView(
+      onEnableMfa: _hasFactor || _loading || _error != null
+          ? null
+          : () async {
+              final ok = await AdminMfa.enrol(context);
+              if (ok) _load();
+            },
       loading: _loading,
       error: _error,
       stats: _stats,
@@ -148,7 +170,9 @@ class AdminConsoleView extends StatelessWidget {
   final TextEditingController? searchController;
   final VoidCallback? onSearch, onRefresh;
   final void Function(AdminUserRow)? onTapUser;
+  final VoidCallback? onEnableMfa;
   const AdminConsoleView({
+    this.onEnableMfa,
     Key? key,
     this.loading = false,
     this.error,
@@ -202,7 +226,11 @@ class AdminConsoleView extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('لوحة المالك'),
-          actions: [IconButton(onPressed: onRefresh, icon: const Icon(Icons.refresh))],
+          actions: [
+            if (onEnableMfa != null)
+              TextButton.icon(onPressed: onEnableMfa, icon: const Icon(Icons.shield_outlined, size: 18), label: const Text('فعّل التحقق بخطوتين')),
+            IconButton(onPressed: onRefresh, icon: const Icon(Icons.refresh)),
+          ],
         ),
         body: loading
             ? const Center(child: CupertinoActivityIndicator(radius: 14))
