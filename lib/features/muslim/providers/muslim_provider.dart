@@ -38,6 +38,16 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
       if (jsonStr != null) {
         final map = jsonDecode(jsonStr) as Map<String, dynamic>;
         state = MuslimSettings.fromJson(map);
+        return;
+      }
+      // Fresh install or a second phone: the settings are also kept in the
+      // account's user metadata, so bring them back instead of starting over.
+      final meta = Supabase.instance.client.auth.currentUser?.userMetadata;
+      final cloud = meta?['muslim_settings'];
+      if (cloud is Map) {
+        final map = Map<String, dynamic>.from(cloud);
+        state = MuslimSettings.fromJson(map);
+        await prefs.setString(_storageKey, jsonEncode(map));
       }
     } catch (e) {
       debugPrint('Error loading MuslimSettings from storage: $e');

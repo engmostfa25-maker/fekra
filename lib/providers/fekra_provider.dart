@@ -5,6 +5,7 @@ import '../features/sync/cloud_sync.dart';
 import '../features/ai_companion/services/local_usage_counter.dart';
 import '../features/subscription/entitlement_service.dart';
 import '../features/vault/vault_watch_service.dart';
+import '../features/skills/services/skill_roadmap_service.dart';
 import '../features/widget/home_widget_service.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -195,9 +196,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
         );
 
   /// Hydrate state from SharedPreferences and merge persisted Drift DB rows on app startup.
+  AppDatabase? _db;
+
   Future<void> hydrateFromLocalAndDb([AppDatabase? db]) async {
     if (_hasHydrated) return;
     _hasHydrated = true;
+    _db = db;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1191,10 +1195,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (!kEnableCloudSync) return true;
     unawaited(ChatSync.pull());
     unawaited(VaultWatchService.sync(state.vault));
-    return CloudSync.syncNow(
+    final ok = await CloudSync.syncNow(
       readLocal: () => _encodeState(state),
       apply: _applyCloudState,
     );
+    // Skills live in the local database and in their own account tables, so
+    // they are restored separately from the state snapshot.
+    final db = _db;
+    if (ok && db != null) {
+      unawaited(SkillRoadmapService(supabase: Supabase.instance.client, db: db).pullAll());
+    }
+    return ok;
   }
 
   /// Real manual sync: pushes the full local snapshot to the cloud.

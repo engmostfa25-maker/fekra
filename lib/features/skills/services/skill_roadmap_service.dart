@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -192,7 +193,7 @@ class SkillRoadmapService {
     });
 
     // C. Non-blocking cloud sync if Supabase is connected
-    _syncToSupabase(roadmap).catchError((_) {});
+    unawaited(pushAll());
   }
 
   /// 3. Toggle step completion & update progress percent
@@ -225,6 +226,7 @@ class SkillRoadmapService {
         );
       }
     });
+    unawaited(pushAll());
   }
 
   /// 4. Delete Roadmap, steps, and linked events
@@ -239,6 +241,12 @@ class SkillRoadmapService {
       await (db.delete(db.skillStepsTable)..where((t) => t.roadmapId.equals(roadmapId))).go();
       await (db.delete(db.skillRoadmapsTable)..where((t) => t.id.equals(roadmapId))).go();
     });
+    try {
+      await supabase.from('skill_steps').delete().eq('roadmap_id', roadmapId);
+      await supabase.from('skill_roadmaps').delete().eq('id', roadmapId);
+    } catch (e) {
+      debugPrint('SkillRoadmapService delete sync failed: $e');
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -390,21 +398,139 @@ class SkillRoadmapService {
     );
   }
 
-  Future<void> _syncToSupabase(SkillRoadmapItem roadmap) async {
+  /// Pushes every local roadmap and its steps to the account, so a reinstall
+  /// or a second phone can restore them. Never throws.
+  Future<void> pushAll() async {
     try {
       final user = supabase.auth.currentUser;
       if (user == null) return;
+      final roadmaps = await db.select(db.skillRoadmapsTable).get();
+      if (roadmaps.isEmpty) return;
+      final ids = roadmaps.map((r) => r.id).toSet();
 
-      await supabase.from('skill_roadmaps').upsert({
-        'id': roadmap.id,
-        'user_id': user.id,
-        'skill_title': roadmap.skillTitle,
-        'current_level': roadmap.currentLevel,
-        'daily_minutes': roadmap.dailyMinutes,
-        'target_weeks': roadmap.targetWeeks,
-        'preferred_anchor': roadmap.preferredAnchor,
-        'progress_percent': roadmap.progressPercent,
-      });
-    } catch (_) {}
+      await supabase.from('skill_roadmaps').upsert([
+        for (final r in roadmaps)
+          {
+            'id': r.id,
+            'user_id': user.id,
+            'skill_title': r.skillTitle,
+            'current_level': r.currentLevel,
+            'daily_minutes': r.dailyMinutes,
+            'target_weeks': r.targetWeeks,
+            'preferred_anchor': r.preferredAnchor,
+            'progress_percent': r.progressPercent,
+          }
+      ]);
+
+      final steps = await db.select(db.skillStepsTable).get();
+      final rows = [
+        for (final s in steps)
+          if (ids.contains(s.roadmapId))
+            {
+              'id': s.id,
+              'roadmap_id': s.roadmapId,
+              'week_number': s.weekNumber,
+              'step_order': s.stepOrder,
+              'title': s.title,
+              'description': s.description,
+              'resource_platform': s.resourcePlatform,
+              'resource_search_query': s.resourceSearchQuery,
+              'custom_url': s.customUrl,
+              // The event link is device-side only, so it is not uploaded.
+              'scheduled_event_id': null,
+              'is_completed': s.isCompleted,
+            }
+      ];
+      if (rows.isNotEmpty) await supabase.from('skill_steps').upsert(rows);
+    } catch (e) {
+      debugPrint('SkillRoadmapService push failed (retries on next change): $e');
+    }
+  }
+
+  /// Reads the account's roadmaps and steps and fills in what this device is
+  /// missing. Never removes or un-completes anything locally. Never throws.
+  Future<void> pullAll() async {
+    try {
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+      final rawRoadmaps =
+          await supabase.from('skill_roadmaps').select().eq('user_id', user.id);
+      if (rawRoadmaps is! List || rawRoadmaps.isEmpty) return;
+
+      final localRoadmaps = await db.select(db.skillRoadmapsTable).get();
+      final localById = {for (final r in localRoadmaps) r.id: r};
+      final cloudIds = <String>[];
+
+      for (final raw in rawRoadmaps) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final id = m['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        cloudIds.add(id);
+        final progress = (m['progress_percent'] as num?)?.toDouble() ?? 0;
+        final existing = localById[id];
+        if (existing == null) {
+          await db.into(db.skillRoadmapsTable).insertOnConflictUpdate(
+                SkillRoadmapsTableCompanion.insert(
+                  id: id,
+                  userId: Value(user.id),
+                  skillTitle: m['skill_title']?.toString() ?? 'مهارة',
+                  currentLevel: Value(m['current_level']?.toString() ?? 'beginner'),
+                  dailyMinutes: Value((m['daily_minutes'] as num?)?.toInt() ?? 60),
+                  targetWeeks: Value((m['target_weeks'] as num?)?.toInt() ?? 4),
+                  preferredAnchor: Value(m['preferred_anchor']?.toString() ?? 'evening'),
+                  progressPercent: Value(progress),
+                  createdAt: Value(
+                    DateTime.tryParse(m['created_at']?.toString() ?? '') ?? DateTime.now(),
+                  ),
+                ),
+              );
+        } else if (progress > existing.progressPercent) {
+          await (db.update(db.skillRoadmapsTable)..where((t) => t.id.equals(id))).write(
+            SkillRoadmapsTableCompanion(progressPercent: Value(progress)),
+          );
+        }
+      }
+
+      if (cloudIds.isEmpty) return;
+      final rawSteps = await supabase
+          .from('skill_steps')
+          .select()
+          .inFilter('roadmap_id', cloudIds);
+      if (rawSteps is! List) return;
+
+      final localSteps = await db.select(db.skillStepsTable).get();
+      final stepById = {for (final s in localSteps) s.id: s};
+
+      for (final raw in rawSteps) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final id = m['id']?.toString() ?? '';
+        final roadmapId = m['roadmap_id']?.toString() ?? '';
+        if (id.isEmpty || roadmapId.isEmpty || !cloudIds.contains(roadmapId)) continue;
+        final done = m['is_completed'] == true;
+        final existing = stepById[id];
+        if (existing == null) {
+          await db.into(db.skillStepsTable).insertOnConflictUpdate(
+                SkillStepsTableCompanion.insert(
+                  id: id,
+                  roadmapId: roadmapId,
+                  weekNumber: (m['week_number'] as num?)?.toInt() ?? 1,
+                  stepOrder: (m['step_order'] as num?)?.toInt() ?? 1,
+                  title: m['title']?.toString() ?? '',
+                  description: m['description']?.toString() ?? '',
+                  resourcePlatform: Value(m['resource_platform']?.toString() ?? 'YouTube'),
+                  resourceSearchQuery: m['resource_search_query']?.toString() ?? '',
+                  customUrl: Value(m['custom_url']?.toString()),
+                  isCompleted: Value(done),
+                ),
+              );
+        } else if (done && !existing.isCompleted) {
+          await (db.update(db.skillStepsTable)..where((t) => t.id.equals(id))).write(
+            const SkillStepsTableCompanion(isCompleted: Value(true)),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('SkillRoadmapService pull failed (retries on next open): $e');
+    }
   }
 }
