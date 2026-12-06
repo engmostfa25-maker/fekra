@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
 
@@ -171,7 +172,9 @@ class PeopleLedgerScreen extends ConsumerWidget {
                     : (isPositive ? const Color(0xFF34C759) : const Color(0xFFFF3B30));
                 final statusLabel = isZero ? 'خالص' : (isPositive ? 'ليك عنده' : 'عليك ليه');
 
-                return Container(
+                return GestureDetector(
+                  onTap: () => context.go('/person', extra: p.id),
+                  child: Container(
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -253,6 +256,7 @@ class PeopleLedgerScreen extends ConsumerWidget {
                       ),
                     ],
                   ),
+                ),
                 );
               }),
               const SizedBox(height: 8),
@@ -315,10 +319,13 @@ class PeopleLedgerScreen extends ConsumerWidget {
             onPressed: () {
               final amt = double.tryParse(amountCtrl.text) ?? 0;
               if (amt <= 0) return;
-              ref.read(fekraProvider.notifier).updatePersonBalance(
-                    personId,
-                    isLent ? amt : -amt,
-                    noteCtrl.text.trim().isEmpty ? 'حركة مالية' : noteCtrl.text.trim(),
+              ref.read(fekraProvider.notifier).recordPersonDebt(
+                    name: name,
+                    amount: amt,
+                    direction: isLent ? 'lent_to_them' : 'borrowed_from_them',
+                    note: noteCtrl.text.trim().isEmpty
+                        ? (isLent ? 'سلفته' : 'استلفت منه / سداد')
+                        : noteCtrl.text.trim(),
                   );
               Navigator.pop(ctx);
             },

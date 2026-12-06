@@ -35,6 +35,7 @@ import 'screens/dashboard.dart';
 import 'screens/calendar.dart';
 import 'screens/wallet.dart';
 import 'screens/people_ledger.dart';
+import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
 import 'screens/profile.dart';
@@ -264,6 +265,13 @@ final _router = GoRouter(
     GoRoute(
       path: '/people',
       pageBuilder: (context, state) => const CupertinoPage(child: PeopleLedgerScreen()),
+    ),
+    GoRoute(
+      path: '/person',
+      pageBuilder: (context, state) {
+        final personId = (state.extra as String?) ?? '';
+        return CupertinoPage(child: PersonLedgerScreen(personId: personId));
+      },
     ),
     GoRoute(
       path: '/goals',

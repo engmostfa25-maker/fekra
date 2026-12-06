@@ -15,6 +15,7 @@ import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../muslim/providers/muslim_provider.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
+import '../../people/person_ledger.dart';
 import '../models/parsed_command_models.dart';
 import '../services/command_execution_router.dart';
 import 'confirmation_bottom_sheet.dart';
@@ -647,10 +648,15 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     }
 
     for (final d in response.debts) {
-      final delta = (d.direction == 'lent_to_them' || d.direction == 'repayment_paid')
-          ? d.amount
-          : -d.amount;
-      notifier.updatePersonBalanceByName(d.personName, delta, d.note);
+      // The preposition in the sentence decides the direction; when it does
+      // not settle it, the row is saved unclassified instead of guessed.
+      final direction = directionFromArabic(_textCtrl.text) ?? d.direction;
+      notifier.recordPersonDebt(
+        name: d.personName,
+        amount: d.amount,
+        direction: direction,
+        note: d.note,
+      );
     }
   }
 
