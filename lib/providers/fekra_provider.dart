@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
+import '../features/subscription/entitlement_service.dart';
 import '../features/vault/vault_watch_service.dart';
 import '../features/widget/home_widget_service.dart';
 import 'dart:convert';
@@ -214,6 +215,18 @@ class FekraNotifier extends StateNotifier<FekraState> {
       await _mergeDriftRows(db);
     }
     _syncReminders(state);
+    // The server owns the paid plan; adopt its answer once we can reach it.
+    unawaited(refreshEntitlement());
+  }
+
+  /// Ask the server what plan this account has and adopt that answer.
+  /// If the server cannot be reached the local value is kept untouched, so an
+  /// offline paying user does not lose Pro by opening the app without network.
+  Future<void> refreshEntitlement() async {
+    final active = await EntitlementService.fetchActive();
+    if (active == null) return;
+    if (state.settings.isPro == active) return;
+    updateSettings(state.settings.copyWith(isPro: active));
   }
 
   /// Merge rows that only exist in the local Drift database into [state].

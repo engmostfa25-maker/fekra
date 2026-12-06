@@ -305,12 +305,17 @@ ${dialectOverride}`;
     if (userId && supaUrl && serviceKey) {
       try {
         const sb = { apikey: serviceKey, authorization: `Bearer ${serviceKey}` };
+        // Plan comes from the server-side entitlement table only.
+        // user_state is the user's own writable JSON and is never trusted for billing.
         let plan = "free";
-        const stRes = await fetch(`${supaUrl}/rest/v1/user_state?user_id=eq.${userId}&select=state&limit=1`, { headers: sb });
-        if (stRes.ok) {
-          const rows = await stRes.json();
-          const settings = rows?.[0]?.state?.settings ?? {};
-          if (settings.isPro === true) plan = (settings.planInterval === "yearly" || settings.plan_interval === "yearly") ? "yearly" : "monthly";
+        const entRes = await fetch(`${supaUrl}/rest/v1/user_subscriptions?user_id=eq.${userId}&select=tier,expires_at,plan_interval&limit=1`, { headers: sb });
+        if (entRes.ok) {
+          const entRows = await entRes.json();
+          const ent = Array.isArray(entRows) ? entRows[0] : null;
+          const tier = typeof ent?.tier === "string" ? ent.tier : "free";
+          const expMs = ent?.expires_at ? new Date(ent.expires_at).getTime() : null;
+          const entitled = (tier === "pro" || tier === "founder_pro") && (expMs === null || expMs > Date.now());
+          if (entitled) plan = ent?.plan_interval === "yearly" ? "yearly" : "monthly";
         }
         const pqRes = await fetch(`${supaUrl}/rest/v1/plan_quotas?plan=eq.${plan}&select=monthly_messages&limit=1`, { headers: sb });
         const allowance = pqRes.ok ? (await pqRes.json())?.[0]?.monthly_messages : null;

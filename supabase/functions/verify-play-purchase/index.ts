@@ -85,12 +85,35 @@ Deno.serve(async (req: Request) => {
           { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: "{}" },
         );
       }
-      await admin.from("users").upsert({
-        id: u.user.id,
-        subscription_tier: "pro",
-        subscription_expires_at: expiry,
-        updated_at: new Date().toISOString(),
-      });
+      const { data: existing } = await admin
+        .from("user_subscriptions")
+        .select("admin_override")
+        .eq("user_id", u.user.id)
+        .maybeSingle();
+      if (!existing?.admin_override) {
+        await admin.from("user_subscriptions").upsert({
+          user_id: u.user.id,
+          tier: "pro",
+          expires_at: expiry,
+          source: "play",
+          plan_interval: productId === "fekra_pro_annual" ? "yearly" : "monthly",
+          admin_override: false,
+          updated_at: new Date().toISOString(),
+        });
+      }
+    } else {
+      // Play says the subscription is no longer active: drop Pro unless an admin overrode it.
+      const { data: existing } = await admin
+        .from("user_subscriptions")
+        .select("admin_override,source")
+        .eq("user_id", u.user.id)
+        .maybeSingle();
+      if (existing && existing.source === "play" && !existing.admin_override) {
+        await admin
+          .from("user_subscriptions")
+          .update({ tier: "free", updated_at: new Date().toISOString() })
+          .eq("user_id", u.user.id);
+      }
     }
     return json({ active, expiresAt: expiry });
   } catch (e) {

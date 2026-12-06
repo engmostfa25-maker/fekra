@@ -51,8 +51,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     };
     _billing.onProUnlocked = () {
       if (!mounted) return;
-      final st = ref.read(fekraProvider).settings;
-      ref.read(fekraProvider.notifier).updateSettings(st.copyWith(isPro: true));
+      // The server verified the purchase; re-read the plan from it.
+      ref.read(fekraProvider.notifier).refreshEntitlement();
       setState(() => _buying = false);
       if (Navigator.canPop(context)) Navigator.pop(context);
     };
@@ -86,9 +86,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       final success = res is Map && res['success'] == true;
 
       if (success) {
-        // Unlock Pro in local Riverpod settings
-        final s = ref.read(fekraProvider).settings;
-        ref.read(fekraProvider.notifier).updateSettings(s.copyWith(isPro: true));
+        // The redemption granted the plan on the server; re-read it from there.
+        ref.read(fekraProvider.notifier).refreshEntitlement();
 
         if (!mounted) return;
 
