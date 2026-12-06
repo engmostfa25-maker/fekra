@@ -1,7 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import '../features/agenda/agenda_common.dart';
+import '../features/agenda/views/agenda_view_switcher.dart';
+import '../features/agenda/views/calendar_month_view.dart';
+import '../features/agenda/views/kanban_view.dart';
+import '../features/agenda/views/timeline_view.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
@@ -9,35 +13,66 @@ import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
 
-class CalendarScreen extends ConsumerWidget {
-  const CalendarScreen({Key? key}) : super(key: key);
+class CalendarScreen extends ConsumerStatefulWidget {
+  /// الشكل اللي الأجندة تفتح بيه: قائمة، كالندر، كانبان، تايم لاين.
+  final AgendaViewMode initialMode;
+
+  const CalendarScreen({Key? key, this.initialMode = AgendaViewMode.calendar}) : super(key: key);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
+}
+
+class _CalendarScreenState extends ConsumerState<CalendarScreen> {
+  late AgendaViewMode _mode;
+  late DateTime _visibleMonth;
+  late DateTime _selectedDay;
+  late DateTime _timelineStart;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _mode = widget.initialMode;
+    _visibleMonth = DateTime(now.year, now.month, 1);
+    _selectedDay = agendaDayOf(now);
+    _timelineStart = agendaDayOf(now);
+  }
+
+  /// نقل ميعاد من عمود لعمود في الكانبان = تغيير تاريخه (أو حالته لو اتنقل لـ"خلص").
+  void _moveEventToBucket(FekraEvent event, AgendaBucket bucket) {
+    final notifier = ref.read(fekraProvider.notifier);
+    if (bucket == AgendaBucket.done) {
+      notifier.setEventCompleted(event.id, !event.isCompleted);
+      return;
+    }
+    final target = agendaTargetDateForBucket(bucket, DateTime.now());
+    if (target == null) return;
+    final start = DateTime(target.year, target.month, target.day, event.startTime.hour, event.startTime.minute);
+    notifier.rescheduleEvent(event.id, start);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('اتنقل لـ ${agendaBucketLabel(bucket)}'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(fekraProvider);
     final notifier = ref.read(fekraProvider.notifier);
     final muslimSettings = ref.watch(muslimSettingsProvider);
     final todayPrayers = ref.watch(todayPrayersProvider);
-
-    final List<_TimelineEntry> timelineEntries = [];
-    for (final ev in state.events) {
-      timelineEntries.add(_TimelineEntry.event(ev));
-    }
-
-    if (muslimSettings.isEnabled && muslimSettings.showPrayersOnTimeline) {
-      for (final p in todayPrayers.mandatoryPrayers) {
-        timelineEntries.add(_TimelineEntry.prayer(p));
-      }
-    }
-
-    timelineEntries.sort((a, b) => a.time.compareTo(b.time));
     final theme = Theme.of(context);
+    final now = DateTime.now();
+    final hint = agendaViewHints[_mode] ?? '';
 
     return Scaffold(
       extendBody: true,
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('الأجندة الذكية'),
+        title: const Text('مواعيدي'),
         actions: [
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -48,10 +83,9 @@ class CalendarScreen extends ConsumerWidget {
                 type: EventType.skill,
                 startTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 19),
                 endTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 30),
-                scheduleReminders: true,
               );
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم إضافة جلسة تطوير مهارة (Anti-Burnout)')),
+                const SnackBar(content: Text('ضفنا جلسة تطوير مهارة')),
               );
             },
             child: const Row(
@@ -67,7 +101,97 @@ class CalendarScreen extends ConsumerWidget {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                child: AgendaViewSwitcher(
+                  value: _mode,
+                  onChanged: (mode) => setState(() => _mode = mode),
+                ),
+              ),
+              if (hint.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                  child: Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              Expanded(child: _buildModeBody(state, notifier, muslimSettings, todayPrayers, now)),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: const FekraBottomNav(currentIndex: 1),
+    );
+  }
+
+  Widget _buildModeBody(
+    FekraState state,
+    FekraNotifier notifier,
+    MuslimSettings muslimSettings,
+    DailyPrayerTimes todayPrayers,
+    DateTime now,
+  ) {
+    switch (_mode) {
+      case AgendaViewMode.list:
+        return _buildListView(state, notifier, muslimSettings, todayPrayers);
+      case AgendaViewMode.calendar:
+        return CalendarMonthView(
+          events: state.events,
+          currency: state.profile.currency,
+          visibleMonth: _visibleMonth,
+          selectedDay: _selectedDay,
+          now: now,
+          onSelectDay: (day) => setState(() => _selectedDay = day),
+          onShiftMonth: (month) => setState(() => _visibleMonth = month),
+          onToggleComplete: (event) => notifier.toggleEventCompleted(event.id),
+          onAddEvent: () => _showAddEventDialog(context, ref, day: _selectedDay),
+        );
+      case AgendaViewMode.kanban:
+        return KanbanBoardView(
+          events: state.events,
+          currency: state.profile.currency,
+          now: now,
+          onMoveTo: _moveEventToBucket,
+          onToggleComplete: (event) => notifier.toggleEventCompleted(event.id),
+        );
+      case AgendaViewMode.timeline:
+        return TimelineAgendaView(
+          events: state.events,
+          windowStart: _timelineStart,
+          days: 7,
+          now: now,
+          onShiftDays: (delta) => setState(() => _timelineStart = _timelineStart.add(Duration(days: delta))),
+          onToggleComplete: (event) => notifier.toggleEventCompleted(event.id),
+        );
+    }
+  }
+
+  Widget _buildListView(
+    FekraState state,
+    FekraNotifier notifier,
+    MuslimSettings muslimSettings,
+    DailyPrayerTimes todayPrayers,
+  ) {
+    final theme = Theme.of(context);
+
+    final List<_TimelineEntry> timelineEntries = [];
+    for (final ev in state.events) {
+      timelineEntries.add(_TimelineEntry.event(ev));
+    }
+
+    if (muslimSettings.isEnabled && muslimSettings.showPrayersOnTimeline) {
+      for (final p in todayPrayers.mandatoryPrayers) {
+        timelineEntries.add(_TimelineEntry.prayer(p));
+      }
+    }
+
+    timelineEntries.sort((a, b) => a.time.compareTo(b.time));
+
+    return ListView(
             physics: const BouncingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
@@ -104,7 +228,7 @@ class CalendarScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                'لا توجد مواعيد أو حصص مسجلة اليوم',
+                                'مفيش مواعيد النهاردة',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -113,7 +237,7 @@ class CalendarScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'اضغط على زر "إضافة ميعاد جديد" بالأسفل أو استخدم المساعد الصوتي',
+                                'دوس على زرار "ضيف ميعاد" تحت، أو قولها للمساعد الصوتي',
                                 style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                                 textAlign: TextAlign.center,
                               ),
@@ -145,7 +269,7 @@ class CalendarScreen extends ConsumerWidget {
                     SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'إضافة ميعاد جديد',
+                        'ضيف ميعاد جديد',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: Colors.white, fontFamily: 'Cairo', fontWeight: FontWeight.w600),
@@ -155,11 +279,7 @@ class CalendarScreen extends ConsumerWidget {
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-      bottomNavigationBar: const FekraBottomNav(currentIndex: 1),
-    );
+          );
   }
 
   Widget _buildEventTile(BuildContext context, FekraEvent ev, String cur, FekraNotifier notifier) {
@@ -200,7 +320,7 @@ class CalendarScreen extends ConsumerWidget {
                   ),
                 ),
                 Text(
-                  '${ev.startTime.day}/${ev.startTime.month} • ${ev.startTime.hour.toString().padLeft(2, '0')}:${ev.startTime.minute.toString().padLeft(2, '0')} - ${ev.endTime.hour.toString().padLeft(2, '0')}:${ev.endTime.minute.toString().padLeft(2, '0')}',
+                  '${ev.startTime.day}/${ev.startTime.month} • ${agendaTimeRange(ev)}',
                   style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                 ),
               ],
@@ -236,7 +356,7 @@ class CalendarScreen extends ConsumerWidget {
     }
   }
 
-  void _showAddEventDialog(BuildContext context, WidgetRef ref) {
+  void _showAddEventDialog(BuildContext context, WidgetRef ref, {DateTime? day}) {
     final titleCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     EventType selectedType = EventType.personal;
@@ -246,7 +366,8 @@ class CalendarScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
-          final start = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day, selectedHour);
+          final base = day ?? DateTime.now();
+          final start = DateTime(base.year, base.month, base.day, selectedHour);
           final end = start.add(const Duration(hours: 1));
           final conflict = ref.read(fekraProvider.notifier).isDuringWorkHours(start) &&
               selectedType != EventType.work;
@@ -265,7 +386,7 @@ class CalendarScreen extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const SizedBox(height: 10),
-                  CupertinoTextField(controller: titleCtrl, placeholder: 'عنوان الميعاد'),
+                  CupertinoTextField(controller: titleCtrl, placeholder: 'اسم الميعاد'),
                   const SizedBox(height: 8),
                   CupertinoSlidingSegmentedControl<EventType>(
                     groupValue: selectedType,
@@ -298,7 +419,7 @@ class CalendarScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
-                        'تنبيه (BR-04): يتقاطع مع ساعات العمل الرسمية!',
+                        'خد بالك: الميعاد ده جوه ساعات شغلك!',
                         style: TextStyle(fontSize: 11, color: Color(0xFFB45309)),
                       ),
                     ),
@@ -328,7 +449,7 @@ class CalendarScreen extends ConsumerWidget {
                   CupertinoTextField(
                     controller: amountCtrl,
                     keyboardType: TextInputType.number,
-                    placeholder: 'مبلغ مالي مرتبط (اختياري)',
+                    placeholder: 'مبلغ مرتبط (اختياري)',
                   ),
                 ],
               ),
@@ -408,7 +529,7 @@ class CalendarScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          'فاصل زمني ثابت',
+                          'وقت ثابت',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -423,7 +544,7 @@ class CalendarScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 1),
                 Text(
-                  'محطة إيمانية للصلاة والراحة',
+                  'وقفة للصلاة والراحة',
                   style: TextStyle(fontSize: 11, color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF4A7C6A)),
                 ),
               ],

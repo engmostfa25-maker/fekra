@@ -68,7 +68,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
   Future<void> _redeemCode() async {
     final code = _codeCtrl.text.trim().toUpperCase();
     if (code.isEmpty) {
-      setState(() => _redeemError = 'برجاء إدخال كود التفعيل');
+      setState(() => _redeemError = 'اكتب كود التفعيل');
       return;
     }
 
@@ -98,9 +98,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         showCupertinoDialog(
           context: context,
           builder: (ctx) => CupertinoAlertDialog(
-            title: const Text('🎉 مبروك! تم تفعيل فكرة Pro'),
+            title: const Text('🎉 مبروك! فكرة Pro اتفعّلت'),
             content: Text(
-              'تم شحن اشتراكك بنجاح لمدة $durationDays يوم'
+              'اشتراكك اتفعّل لمدة $durationDays يوم'
               '${expiresAtStr.isNotEmpty ? " (حتى $expiresAtStr)" : ""}.\n\nاستمتع الآن بكافة مزايا الذكاء الاصطناعي والمكالمات الصوتية والمزامنة السحابية غير المحدودة!',
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
@@ -115,7 +115,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     context.go('/dashboard');
                   }
                 },
-                child: const Text('ابدأ التجربة الآن'),
+                child: const Text('ابدأ التجربة'),
               ),
             ],
           ),
@@ -134,7 +134,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       }
     } catch (e) {
       setState(() {
-        _redeemError = 'تعذر التحقق من الكود مع الخادم. تأكد من اتصالك بالإنترنت أو تفعيل دالة الكود في Supabase.';
+        _redeemError = 'مش قادر أتأكد من الكود مع السيرفر. اتأكد من النت أو إن دالة الكود متفعّلة في Supabase.';
       });
     } finally {
       if (mounted) setState(() => _isRedeeming = false);
@@ -192,7 +192,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            'ذكاء اصطناعي بلا حدود • إنتاجية كاملة',
+                            'ذكاء اصطناعي من غير حدود • إنتاجية كاملة',
                             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -204,7 +204,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 const SizedBox(height: 14),
                 Center(
                   child: Text(
-                    'اختر باقتك وانطلق بقوة 🚀',
+                    'اختار باقتك وابدأ 🚀',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
@@ -215,7 +215,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 const SizedBox(height: 6),
                 Center(
                   child: Text(
-                    'تنظيم مصاريفك، جدولك، وحصصك مع مكالمات التذكير التلقائية',
+                    'رتّب مصاريفك ومواعيدك وحصصك، مع مكالمات تذكير تلقائية',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
@@ -248,28 +248,28 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         icon: CupertinoIcons.waveform,
                         color: Color(0xFF007AFF),
                         title: 'ذكاء اصطناعي غير محدود (Gemini 2.5 Flash)',
-                        subtitle: 'تسجيل صوتي وتحليل متقدم للمصاريف والمواعيد بدون حد يومي',
+                        subtitle: 'تسجيل صوتي وتحليل لمصاريفك ومواعيدك من غير حد يومي',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.phone_fill,
                         color: Color(0xFF34C759),
                         title: 'مكالمات تذكير حقيقية (CallKit + Arabic TTS)',
-                        subtitle: 'شاشة رنين كاملة ونطق اسم الموعد والحصة صوتياً حتى لو الهاتف مقفول',
+                        subtitle: 'شاشة رنين كاملة بتنطق اسم الميعاد والحصة حتى لو الموبايل مقفول',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.moon_stars_fill,
                         color: Color(0xFF00897B),
                         title: 'وضع المسلم الفلكي المتقدم Offline',
-                        subtitle: 'مواقيت صلاة مصرية دقيقة وتوجيه المواعيد التلقائي حسب الصلاة',
+                        subtitle: 'مواقيت صلاة مصرية دقيقة، وتنبيهات المواعيد بتحسب الصلاة',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.person_2_fill,
                         color: Color(0xFF8B5CF6),
-                        title: 'دفتر حسابات الأشخاص وتقارير PDF',
-                        subtitle: 'إدارة السلف، الديون، ومشاركة كشوفات الحساب الأنيقة عبر واتساب',
+                        title: 'دفتر حسابات الناس وتقارير PDF',
+                        subtitle: 'إدارة السلف والديون، ومشاركة كشف الحساب على واتساب',
                       ),
                     ],
                   ),

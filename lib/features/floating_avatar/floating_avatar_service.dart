@@ -87,7 +87,7 @@ class FloatingAvatarService {
       startPosition: OverlayPosition(screenW - kBubbleDp - 8, 220),
       flag: OverlayFlag.defaultFlag,
       overlayTitle: 'الأفاتار العائم شغال',
-      overlayContent: 'اضغط على الفقاعة للدردشة. تقدر توقفه من الإعدادات.',
+      overlayContent: 'دوس على الفقاعة تتكلم معايا، وتقدر توقفه من الإعدادات.',
     );
   }
 

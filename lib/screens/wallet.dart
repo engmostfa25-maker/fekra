@@ -54,7 +54,7 @@ class WalletScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('إجمالي الرصيد', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13)),
+                      Text('إجمالي فلوسك', style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13)),
                       const SizedBox(height: 4),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -97,7 +97,7 @@ class WalletScreen extends ConsumerWidget {
                               ),
                               child: Column(
                                 children: [
-                                  Text('الالتزامات القادمة',
+                                  Text('الالتزامات الجاية',
                                       style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
                                   const SizedBox(height: 4),
                                   Text(
@@ -122,7 +122,7 @@ class WalletScreen extends ConsumerWidget {
                               ),
                               child: Column(
                                 children: [
-                                  Text('الفائض الحقيقي',
+                                  Text('الفايض الحقيقي',
                                       style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant)),
                                   const SizedBox(height: 4),
                                   Text(
@@ -162,7 +162,7 @@ class WalletScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'حدود الصرف الشهرية',
+                        'حد الصرف الشهري',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -177,7 +177,7 @@ class WalletScreen extends ConsumerWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              'المصروف حتى الآن',
+                              'صرفت لحد دلوقتي',
                               style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -212,7 +212,7 @@ class WalletScreen extends ConsumerWidget {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    'مشاريع الفريلانس (${state.projects.length})',
+                                    'شغل الفريلانس (${state.projects.length})',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF0EA5E9)),
                                   ),
@@ -239,7 +239,7 @@ class WalletScreen extends ConsumerWidget {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    'عرض الجمعيات والأقساط (${state.commitments.length})',
+                                    'شوف الجمعيات والأقساط (${state.commitments.length})',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700, fontSize: 13.5, color: Color(0xFF5856D6)),
                                   ),
@@ -264,7 +264,7 @@ class WalletScreen extends ConsumerWidget {
                             children: [
                               Flexible(
                                 child: Text(
-                                  'إضافة قسط أو جمعية جديدة',
+                                  'ضيف قسط أو جمعية',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 13.5,
@@ -295,7 +295,7 @@ class WalletScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'المعاملات',
+                        'العمليات',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -305,7 +305,7 @@ class WalletScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Text('الحديثة', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                          Text('الآخر', style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
                           const SizedBox(width: 8),
                           Expanded(child: Divider(color: theme.colorScheme.outlineVariant)),
                         ],
@@ -324,7 +324,7 @@ class WalletScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'لا توجد معاملات بعد',
+                                  'لسه مفيش معاملات',
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -333,7 +333,7 @@ class WalletScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'أضف دخلك أو مصروفاتك لتبدأ في تتبع الفائض الحقيقي',
+                                  'سجّل دخلك ومصاريفك وابدأ تتابع الفايض الحقيقي',
                                   style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                                   textAlign: TextAlign.center,
                                 ),
@@ -424,7 +424,7 @@ class WalletScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => CupertinoAlertDialog(
-          title: const Text('إضافة التزام / جمعية'),
+          title: const Text('ضيف التزام / جمعية'),
           content: Material(
             color: Colors.transparent,
             child: Column(
@@ -436,13 +436,13 @@ class WalletScreen extends ConsumerWidget {
                 CupertinoTextField(
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
-                  placeholder: 'القسط الشهري',
+                  placeholder: 'القسط في الشهر',
                 ),
                 const SizedBox(height: 8),
                 CupertinoTextField(
                   controller: monthsCtrl,
                   keyboardType: TextInputType.number,
-                  placeholder: 'عدد الشهور',
+                  placeholder: 'كام شهر',
                 ),
                 const SizedBox(height: 8),
                 CupertinoSlidingSegmentedControl<CommitmentType>(

@@ -96,7 +96,7 @@ class GoalPlannerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'لا توجد أهداف مالية بعد',
+                          'لسه مفيش أهداف مالية',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -105,7 +105,7 @@ class GoalPlannerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'اضغط على زر "+ هدف جديد" بالأسفل لبدء الادخار لهدفك القادم',
+                          'دوس على "+ هدف جديد" تحت وابدأ تدخر لهدفك الجاي',
                           style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                           textAlign: TextAlign.center,
                         ),

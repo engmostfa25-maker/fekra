@@ -17,7 +17,7 @@ class PeopleLedgerScreen extends ConsumerWidget {
       extendBody: true,
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('دفتر الأشخاص'),
+        title: const Text('دفتر الناس'),
         actions: [
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -94,7 +94,7 @@ class PeopleLedgerScreen extends ConsumerWidget {
                           builder: (ctx) => CupertinoAlertDialog(
                             title: const Text('تذكير مجمع بالمستحقات'),
                             content: Text(
-                              owed.isEmpty ? 'لا توجد مستحقات حالياً.' : summary,
+                              owed.isEmpty ? 'مفيش مستحقات دلوقتي.' : summary,
                               textAlign: TextAlign.right,
                             ),
                             actions: [
@@ -145,7 +145,7 @@ class PeopleLedgerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'دفتر الأشخاص فارغ حالياً',
+                          'دفتر الناس لسه فاضي',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -154,7 +154,7 @@ class PeopleLedgerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'اضغط على زر "+ شخص جديد" بالأسفل أو سجل ديونك ومستحقاتك بالصوت',
+                          'دوس على "+ شخص جديد" تحت، أو سجّل ديونك ومستحقاتك بالصوت',
                           style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                           textAlign: TextAlign.center,
                         ),

@@ -105,7 +105,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const SizedBox(height: 8),
 
               // 1. الملف الشخصي والروتين الوظيفي
-              const _SectionTitle('1. الملف الشخصي والروتين الوظيفي'),
+              const _SectionTitle('1. بياناتك وروتين شغلك'),
               _SettingsGroup(
                 children: [
                   _SettingsTile(
@@ -143,7 +143,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
 
               // 2. إعدادات المحفظة والأتمتة المالية
-              const _SectionTitle('2. المحفظة والأتمتة المالية'),
+              const _SectionTitle('2. الفلوس والأتمتة'),
               _SettingsGroup(
                 children: [
                   _SettingsTile(
@@ -252,7 +252,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
 
               // 4. الإشعارات والتنبيهات الذكية
-              const _SectionTitle('4. الإشعارات والتنبيهات الذكية'),
+              const _SectionTitle('4. الإشعارات والتنبيهات'),
               _SettingsGroup(
                 children: [
                   _SwitchTile(
@@ -365,7 +365,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
 
               // 6. المزامنة، النسخ الاحتياطي، وإدارة البيانات
-              const _SectionTitle('6. المزامنة وإدارة البيانات'),
+              const _SectionTitle('6. المزامنة وبياناتك'),
               _SettingsGroup(
                 children: [
                   _SettingsTile(
@@ -436,7 +436,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
 
               // 7. المظهر والدعم
-              const _SectionTitle('7. المظهر والدعم'),
+              const _SectionTitle('7. الشكل والدعم'),
               _SettingsGroup(
                 children: [
                   _SettingsTile(
@@ -498,7 +498,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: s.isPro ? 'باقة فكرة Pro مفعّلة' : 'الترقية إلى باقة فكرة Pro',
                     subtitle: s.isPro
                         ? 'اشتراك نشط • تحليلات ومكالمات AI غير محدودة'
-                        : 'أنت على الباقة المجانية — اضغط للاشتراك أو التجديد',
+                        : 'انت على الباقة المجانية — دوس تشترك أو تجدد',
                     onTap: () => context.push('/paywall'),
                   ),
                   _SettingsTile(

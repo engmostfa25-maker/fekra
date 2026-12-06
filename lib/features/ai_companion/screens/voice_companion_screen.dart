@@ -55,7 +55,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   bool _failedOffline = false;
   String _memorySummary = '';
   String _liveTranscript = '';
-  String _status = 'اضغط على الميكروفون واحكيلي عن يومك.';
+  String _status = 'دوس على المايك واحكيلي عن يومك.';
   bool _isLoaded = false;
   bool _isListening = false;
   bool _isSending = false;
@@ -115,7 +115,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         return 'بفكر...';
       default:
         return _liveMode && _messages.isEmpty
-            ? 'اضغط عليا واحكيلي'
+            ? 'دوس عليّا واحكيلي'
             : 'أنا معاك';
     }
   }

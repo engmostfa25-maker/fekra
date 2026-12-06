@@ -764,6 +764,34 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(events: updated));
   }
 
+  void setEventCompleted(String id, bool value) {
+    final updated = state.events.map((e) {
+      if (e.id == id) return e.copyWith(isCompleted: value);
+      return e;
+    }).toList();
+    _setStateAndPersist(state.copyWith(events: updated));
+  }
+
+  /// تغيير تاريخ ميعاد موجود مع الحفاظ على مدته — بيستخدمه الكانبان والتايم لاين.
+  void rescheduleEvent(String id, DateTime newStart) {
+    final updated = state.events.map((e) {
+      if (e.id != id) return e;
+      final duration = e.endTime.difference(e.startTime);
+      final safeDuration = duration.inMinutes <= 0 ? const Duration(hours: 1) : duration;
+      return FekraEvent(
+        id: e.id,
+        title: e.title,
+        type: e.type,
+        startTime: newStart,
+        endTime: newStart.add(safeDuration),
+        linkedAmount: e.linkedAmount,
+        linkedTxType: e.linkedTxType,
+        isCompleted: e.isCompleted,
+      );
+    }).toList();
+    _setStateAndPersist(state.copyWith(events: updated));
+  }
+
   void addTransaction({
     TransactionType? type,
     double? amount,

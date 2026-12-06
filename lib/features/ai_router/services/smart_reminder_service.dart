@@ -197,8 +197,8 @@ class SmartReminderService {
             id: _workId(wd, isStart),
             title: isStart ? '⏰ يلا على الشغل' : '🏁 خلصت ساعات الشغل',
             body: isStart
-                ? 'ميعاد بداية الشغل دلوقتي. يوم موفق!'
-                : 'انتهى يوم الشغل. فاضي تذاكر أو تسجل مصاريف النهاردة؟',
+                ? 'بدأ وقت الشغل. يوم سعيد!'
+                : 'خلص يوم الشغل. تحب تذاكر أو تسجل مصاريف النهاردة؟',
             scheduledDate: when,
             notificationDetails: const NotificationDetails(
               android: AndroidNotificationDetails(
@@ -247,7 +247,7 @@ class SmartReminderService {
         await _zonedScheduleWithExactFallback(
           id: notifId,
           title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
-          body: 'متبقي $lead دقيقة على موعد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
+          body: 'فاضل $lead دقيقة على ميعاد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
           scheduledDate: tzBefore,
           notificationDetails: const NotificationDetails(
             android: AndroidNotificationDetails(
@@ -278,8 +278,8 @@ class SmartReminderService {
         final tzStart = tz.TZDateTime.from(eventStart, tz.local);
         await _zonedScheduleWithExactFallback(
           id: notifId,
-          title: isVoiceCall ? '📞 مكالمة تذكير: ${event.title}' : '🔔 حان الآن موعد: ${event.title}',
-          body: 'بدء الميعاد الآن: ${event.title} ${event.instructorOrPlace != null ? "في ${event.instructorOrPlace}" : ""}',
+          title: isVoiceCall ? '📞 مكالمة تذكير: ${event.title}' : '🔔 دلوقتي ميعاد: ${event.title}',
+          body: 'الميعاد بدأ دلوقتي: ${event.title} ${event.instructorOrPlace != null ? "في ${event.instructorOrPlace}" : ""}',
           scheduledDate: tzStart,
           notificationDetails: const NotificationDetails(
             android: AndroidNotificationDetails(

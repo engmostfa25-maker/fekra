@@ -328,7 +328,7 @@ class DashboardScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'لا توجد عمليات مسجلة بعد',
+                                  'لسه مفيش عمليات مسجلة',
                                   style: TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -337,7 +337,7 @@ class DashboardScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'اضغط على + إيراد أو + مصروف لإضافة أول معاملة',
+                                  'دوس على + إيراد أو + مصروف تسجّل أول عملية',
                                   style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                                   textAlign: TextAlign.center,
                                 ),

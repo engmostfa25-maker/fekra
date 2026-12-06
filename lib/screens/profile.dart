@@ -60,7 +60,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('تم حفظ التعديلات وتحديث الفائض ومعدل الصرف اليومي الآمن'),
+        content: Text('اتحفظت التعديلات، واتحدّث الفايض ومعدل الصرف اليومي'),
         backgroundColor: Color(0xFF34C759),
       ),
     );

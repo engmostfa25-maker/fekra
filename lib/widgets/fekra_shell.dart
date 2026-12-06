@@ -522,13 +522,13 @@ class FekraBottomNav extends ConsumerWidget {
                   ),
                   _PillTab(
                     icon: CupertinoIcons.calendar,
-                    label: 'الأجندة',
+                    label: 'مواعيدي',
                     selected: currentIndex == 1,
                     onTap: () => context.go('/calendar'),
                   ),
                   _PillTab(
                     icon: CupertinoIcons.person_2_fill,
-                    label: 'الأشخاص',
+                    label: 'الناس',
                     selected: currentIndex == 3,
                     onTap: () => context.go('/people'),
                   ),
@@ -693,7 +693,7 @@ void showActionableNotificationsSheet(BuildContext context, WidgetRef ref) {
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            'لا توجد إشعارات جديدة حالياً',
+                            'مفيش إشعارات جديدة دلوقتي',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,

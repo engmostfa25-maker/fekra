@@ -494,13 +494,13 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
           Icon(CupertinoIcons.book_circle, size: 56, color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4)),
           const SizedBox(height: 12),
           Text(
-            'لا توجد حصص أو جلسات مذاكرة مجدولة في هذا التصنيف',
+            'مفيش حصص أو جلسات مذاكرة متسجلة في التصنيف ده',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.onSurface),
           ),
           const SizedBox(height: 6),
           Text(
-            'اضغط على "حجز حصة جديدة" أو استخدم الزر الصوتي السريع للتسجيل بالعامية المصرية',
+            'دوس على "احجز حصة جديدة" أو استخدم الزرار الصوتي السريع وسجّل بالعامية',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
           ),
