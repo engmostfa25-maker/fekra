@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -11,10 +10,34 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Returns false on any problem so the caller can fall back to device TTS.
 class GeminiTtsService {
   static AudioPlayer? _player;
+  static bool _contextApplied = false;
   static final Map<String, Uint8List> _cache = {};
   static final List<String> _order = [];
   static int _token = 0;
   static Timer? _levelTimer;
+
+  /// Silence put in front of every reply, in milliseconds.
+  ///
+  /// The phone needs a moment to move its audio route from the microphone that
+  /// was just recording to media playback, and whatever plays during that
+  /// moment never reaches the speaker. The words must not be in that window,
+  /// so the reply starts with silence and the first word lands after it.
+  static const int leadInMs = 300;
+
+  /// Media playback that takes audio focus like a spoken reply, not a
+  /// notification. Applied once, before the first reply is prepared, so the
+  /// phone is not still in the voice-call route the microphone left it in.
+  static final AudioContext _speechContext = AudioContext(
+    android: const AudioContextAndroid(
+      isSpeakerphoneOn: true,
+      audioMode: AndroidAudioMode.normal,
+      stayAwake: false,
+      contentType: AndroidContentType.speech,
+      usageType: AndroidUsageType.media,
+      audioFocus: AndroidAudioFocus.gain,
+    ),
+    iOS: AudioContextIOS(category: AVAudioSessionCategory.playback),
+  );
 
   /// Live loudness (0..1) of the Gemini audio being played, in sync with
   /// playback. -1 when nothing from Gemini is playing.
@@ -37,7 +60,8 @@ class GeminiTtsService {
         dataLen = math.min(size, wav.length - dataStart);
         break;
       }
-      offset += 8 + size;
+      if (size > wav.length) break;
+      offset += 8 + size + (size.isOdd ? 1 : 0);
     }
     if (dataStart < 0 || rate < 8000) return const [];
     final win = (rate * 0.04).round();
@@ -57,6 +81,70 @@ class GeminiTtsService {
     return [
       for (final v in out) math.pow((v / peak).clamp(0.0, 1.0), 0.7).toDouble()
     ];
+  }
+
+  /// Where the PCM lives inside a RIFF/WAVE file, and how long each frame is.
+  static WavLayout? layout(Uint8List wav) {
+    if (wav.length < 44) return null;
+    if (String.fromCharCodes(wav.sublist(0, 4)) != 'RIFF') return null;
+    if (String.fromCharCodes(wav.sublist(8, 12)) != 'WAVE') return null;
+    final bd = ByteData.sublistView(wav);
+    int? rate;
+    int? blockAlign;
+    var offset = 12;
+    while (offset + 8 <= wav.length) {
+      final id = String.fromCharCodes(wav.sublist(offset, offset + 4));
+      final size = bd.getUint32(offset + 4, Endian.little);
+      final body = offset + 8;
+      if (id == 'fmt ' && body + 16 <= wav.length) {
+        final channels = bd.getUint16(body + 2, Endian.little);
+        final bits = bd.getUint16(body + 14, Endian.little);
+        rate = bd.getUint32(body + 4, Endian.little);
+        blockAlign = bd.getUint16(body + 12, Endian.little);
+        if (blockAlign == 0 && channels > 0 && bits > 0) {
+          blockAlign = channels * (bits ~/ 8);
+        }
+      } else if (id == 'data') {
+        if (rate == null || rate < 8000 || blockAlign == null) return null;
+        if (blockAlign <= 0) return null;
+        var len = size;
+        if (len == 0 || body + len > wav.length) len = wav.length - body;
+        return WavLayout(
+          rate: rate,
+          blockAlign: blockAlign,
+          dataStart: body,
+          dataSize: len,
+          sizeOffset: offset + 4,
+        );
+      }
+      if (size > wav.length) return null;
+      offset = body + size + (size.isOdd ? 1 : 0);
+    }
+    return null;
+  }
+
+  /// [wav] with [ms] of digital silence inserted before its first sample.
+  ///
+  /// The header is rewritten so the file still describes itself correctly:
+  /// the RIFF size covers the new file and the data chunk covers the silence
+  /// plus the original audio, which follows byte for byte. Anything that is
+  /// not a PCM WAV comes back untouched.
+  @visibleForTesting
+  static Uint8List withLeadIn(Uint8List wav, {int ms = leadInMs}) {
+    if (ms <= 0) return wav;
+    final l = layout(wav);
+    if (l == null) return wav;
+    final frames = (l.rate * ms / 1000).round();
+    final pad = frames * l.blockAlign;
+    if (pad <= 0) return wav;
+    final out = Uint8List(wav.length + pad);
+    out.setRange(0, l.dataStart, wav);
+    // The inserted range is already zero, which is digital silence.
+    out.setRange(l.dataStart + pad, out.length, wav, l.dataStart);
+    final bd = ByteData.sublistView(out);
+    bd.setUint32(4, out.length - 8, Endian.little);
+    bd.setUint32(l.sizeOffset, l.dataSize + pad, Endian.little);
+    return out;
   }
 
   static void _startLevels(List<double> env) {
@@ -106,8 +194,10 @@ class GeminiTtsService {
       return false;
     }
     final token = ++_token;
+    var announced = false;
     try {
       var bytes = _cache[spoken];
+      var mimeType = 'audio/wav';
       if (bytes == null) {
         final res = await Supabase.instance.client.functions.invoke(
             'companion-tts',
@@ -117,16 +207,35 @@ class GeminiTtsService {
         if (res.status < 200 ||
             res.status >= 300 ||
             data is! Map ||
-            data['audio'] is! String) return false;
-        bytes = base64Decode(data['audio'] as String);
-        if (bytes.length < 1000) return false;
+            data['audio'] is! String) {
+          return false;
+        }
+        final raw = base64Decode(data['audio'] as String);
+        if (raw.length < 1000) return false;
+        mimeType = (data['mime_type'] as String?) ?? mimeType;
+        // Silence first, so a route or focus change at the start of playback
+        // eats the lead-in and not the first word.
+        bytes = withLeadIn(raw);
         _cache[spoken] = bytes;
         _order.add(spoken);
         if (_order.length > 12) _cache.remove(_order.removeAt(0));
       }
       if (token != _token) return true; // a newer request or stop() took over
       final player = _player ??= AudioPlayer();
-      await player.stop();
+      if (!_contextApplied) {
+        // Before any source exists: the native player keeps the attributes and
+        // the audio mode the microphone left behind until it is told.
+        try {
+          await player.setAudioContext(_speechContext);
+          _contextApplied = true;
+        } catch (e) {
+          debugPrint('Gemini TTS audio context skipped: $e');
+        }
+      }
+      if (player.state == PlayerState.playing ||
+          player.state == PlayerState.paused) {
+        await player.stop();
+      }
       player.onPlayerComplete.first.then((_) {
         if (token == _token) {
           _stopLevels();
@@ -134,12 +243,19 @@ class GeminiTtsService {
         }
       });
       onStart?.call();
-      final env = envelope(bytes);
-      await player.play(BytesSource(bytes, mimeType: 'audio/wav'));
-      if (token == _token) _startLevels(env);
+      announced = true;
+      // Prepare, then start: the reply is decoded and the output route is
+      // chosen before the first sample, instead of during it.
+      await player.setSource(BytesSource(bytes, mimeType: mimeType));
+      if (token != _token) return true;
+      await player.resume();
+      if (token == _token) _startLevels(envelope(bytes));
       return true;
     } catch (e) {
       debugPrint('Gemini TTS failed, falling back to device voice: $e');
+      if (announced && token == _token) {
+        onEnd?.call();
+      }
       return false;
     }
   }
@@ -151,4 +267,21 @@ class GeminiTtsService {
       await _player?.stop();
     } catch (_) {}
   }
+}
+
+/// Where the audio sits in a RIFF/WAVE file.
+class WavLayout {
+  final int rate;
+  final int blockAlign;
+  final int dataStart;
+  final int dataSize;
+  final int sizeOffset;
+
+  const WavLayout({
+    required this.rate,
+    required this.blockAlign,
+    required this.dataStart,
+    required this.dataSize,
+    required this.sizeOffset,
+  });
 }
