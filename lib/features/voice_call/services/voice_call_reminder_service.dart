@@ -46,7 +46,6 @@ class VoiceCallReminderService {
       await _configureTts();
 
       // Load the chosen sounds before anything can ring.
-      await AlertSoundService.load();
 
       // Listen to CallKit incoming/accepted/declined events
       _setupCallKitListener();
@@ -176,7 +175,7 @@ class VoiceCallReminderService {
       android: AndroidParams(
         isCustomNotification: false,
         isShowLogo: false,
-        ringtonePath: AlertSoundService.ringtoneRaw,
+        ringtonePath: 'system_ringtone_default',
         backgroundColor: '#090A10',
         actionColor: '#10B981',
         textColor: '#FFFFFF',
@@ -270,11 +269,11 @@ class VoiceCallReminderService {
         scheduledDate: snoozeTime,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            'fekra_smart_reminders_v2',
-            'تنبيهات فكرة الذكية',
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
             importance: Importance.max,
             priority: Priority.high,
-            sound: RawResourceAndroidNotificationSound('fekra_notification'),
+            sound: const RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
             playSound: true,
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),

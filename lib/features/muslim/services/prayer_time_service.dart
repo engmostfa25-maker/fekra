@@ -223,7 +223,7 @@ class PrayerTimeService {
                 importance: Importance.max,
                 priority: Priority.high,
                 enableVibration: true,
-                sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+                sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
                 playSound: true,
               ),
               iOS: DarwinNotificationDetails(

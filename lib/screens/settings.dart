@@ -10,12 +10,10 @@ import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/account/account_deletion.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:audioplayers/audioplayers.dart';
 import '../features/auth/services/app_lock_service.dart';
 import '../features/wallet/services/bank_notification_service.dart';
 import '../core/services/data_export.dart';
 import '../core/utils/platform_settings.dart';
-import '../core/services/alert_sound_service.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -304,7 +302,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       return Column(
                         children: [
                           _SwitchTile(
-                            icon: CupertinoIcons.phone_fill,                            iconBg: const Color(0xFF34C759),
+                            icon: CupertinoIcons.phone_fill,
+                            iconBg: const Color(0xFF34C759),
                             title: 'تذكير كمكالمة صوتية (Voice Call)',
                             subtitle: 'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة',
                             value: isVoiceCall,
@@ -313,17 +312,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               if (v) {
                                 await SmartReminderService.ensureExactAndFullScreenPermissions();
                               }
-                              setLocalState(() {});
-                            },
-                          ),
-                          _SettingsTile(
-                            icon: CupertinoIcons.speaker_2_fill,
-                            iconBg: const Color(0xFF007AFF),
-                            title: 'أصوات فكرة',
-                            subtitle:
-                                'الرنة: ${AlertSoundService.ringtone.label} • الإشعار: ${AlertSoundService.notification.label}',
-                            onTap: () async {
-                              await _showFekraSoundsDialog(context);
                               setLocalState(() {});
                             },
                           ),
@@ -1235,141 +1223,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: const Text('إغلاق'),
           ),
         ],
-      ),
-    );
-  }
-
-  static final AudioPlayer _soundPreviewPlayer = AudioPlayer();
-
-  /// Lets him pick and preview the app's ringtone and notification sound.
-  Future<void> _showFekraSoundsDialog(BuildContext context) async {
-    await showCupertinoDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          Future<void> preview(String asset) async {
-            try {
-              await _soundPreviewPlayer.stop();
-              await _soundPreviewPlayer.play(AssetSource(asset));
-            } catch (_) {}
-          }
-
-          Widget sectionTitle(String text) => Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 2),
-                child: Text(
-                  text,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-              );
-
-          Widget optionRow(AlertSoundOption option, bool selected, Future<void> Function() onPick) =>
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                onPressed: () async {
-                  await onPick();
-                  await preview(option.asset);
-                  setDialogState(() {});
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 7),
-                  child: Row(
-                    children: [
-                      Icon(
-                        selected
-                            ? CupertinoIcons.checkmark_circle_fill
-                            : CupertinoIcons.circle,
-                        size: 22,
-                        color: selected ? const Color(0xFF4F46E5) : const Color(0xFFC7C7CC),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              option.label,
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: CupertinoColors.label,
-                              ),
-                            ),
-                            Text(
-                              option.hint,
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: CupertinoColors.secondaryLabel,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      CupertinoButton(
-                        padding: EdgeInsets.zero,
-                        minimumSize: Size.zero,
-                        onPressed: () => preview(option.asset),
-                        child: const Icon(
-                          CupertinoIcons.play_circle_fill,
-                          size: 26,
-                          color: Color(0xFF4F46E5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-
-          return CupertinoAlertDialog(
-            title: const Text('أصوات فكرة'),
-            content: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 360),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    sectionTitle('رنة مكالمة التذكير'),
-                    for (final o in AlertSoundService.ringtones)
-                      optionRow(
-                        o,
-                        AlertSoundService.ringtoneId == o.id,
-                        () => AlertSoundService.setRingtone(o.id),
-                      ),
-                    sectionTitle('نغمة الإشعارات'),
-                    for (final o in AlertSoundService.notifications)
-                      optionRow(
-                        o,
-                        AlertSoundService.notificationId == o.id,
-                        () async {
-                          await AlertSoundService.setNotification(o.id);
-                          await SmartReminderService.refreshAlertChannels();
-                        },
-                      ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'التغيير بيسري على التنبيهات الجديدة. دوس على علامة التشغيل تسمعها الأول.',
-                      textAlign: TextAlign.right,
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              CupertinoDialogAction(
-                isDefaultAction: true,
-                onPressed: () async {
-                  await _soundPreviewPlayer.stop();
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('قفل'),
-              ),
-            ],
-          );
-        },
       ),
     );
   }

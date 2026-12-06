@@ -59,7 +59,6 @@ class SmartReminderService {
       final androidPlugin = _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (androidPlugin != null) {
         await androidPlugin.requestNotificationsPermission();
-        await AlertSoundService.load();
         await AlertSoundService.ensureChannels(_notifications);
       }
 
@@ -212,7 +211,7 @@ class SmartReminderService {
                 importance: Importance.max,
                 priority: Priority.high,
                 playSound: true,
-                sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+                sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
               ),
               iOS: DarwinNotificationDetails(sound: 'default'),
             ),
@@ -263,7 +262,7 @@ class SmartReminderService {
               importance: Importance.max,
               priority: Priority.high,
               playSound: true,
-              sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+              sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
             ),
             iOS: DarwinNotificationDetails(sound: 'default'),
           ),
@@ -298,7 +297,7 @@ class SmartReminderService {
               priority: Priority.high,
               fullScreenIntent: true,
               playSound: true,
-              sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+              sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
             ),
             iOS: DarwinNotificationDetails(sound: 'default'),
           ),
@@ -377,7 +376,7 @@ class SmartReminderService {
             importance: Importance.max,
             priority: Priority.high,
             playSound: true,
-            sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),
         ),
@@ -396,7 +395,7 @@ class SmartReminderService {
       importance: Importance.max,
       priority: Priority.high,
       playSound: true,
-      sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+      sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
     ),
     iOS: DarwinNotificationDetails(sound: 'default'),
   );
@@ -501,7 +500,7 @@ class SmartReminderService {
             importance: Importance.high,
             priority: Priority.high,
             playSound: true,
-            sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),
         ),
