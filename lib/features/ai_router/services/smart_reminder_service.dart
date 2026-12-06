@@ -521,7 +521,11 @@ class SmartReminderService {
   // The body and the slot it offers are computed by GapSuggestionService from
   // work hours, appointments, quiet hours and prayer times, then handed here;
   // tapping it adds the session (see the gap_suggest payload in main).
-  static const int _gapSuggestId = 99997;
+  // Outside every other id space in the app: events use (hash % 100000) * 2,
+  // voice calls * 3 + 7, radar 60000+, instant 70000+, work shifts 90000+ and
+  // the nightly review 99999. A shared id would silently overwrite one alert
+  // with another.
+  static const int _gapSuggestId = 700001;
 
   static Future<void> syncGapSuggestion({
     required bool enabled,
