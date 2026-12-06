@@ -86,6 +86,7 @@ class _NotificationHealthCardState extends State<NotificationHealthCard> {
     required String title,
     required String state,
     required bool ok,
+    bool neutral = false,
     required String actionLabel,
     required VoidCallback onTap,
   }) {
@@ -116,7 +117,9 @@ class _NotificationHealthCardState extends State<NotificationHealthCard> {
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 12,
-                      color: ok ? const Color(0xFF1F9D55) : const Color(0xFFD9534F),
+                      color: neutral
+                          ? CupertinoColors.secondaryLabel
+                          : (ok ? const Color(0xFF1F9D55) : const Color(0xFFD9534F)),
                     )),
               ],
             ),
@@ -184,38 +187,56 @@ class _NotificationHealthCardState extends State<NotificationHealthCard> {
           icon: CupertinoIcons.battery_25,
           color: const Color(0xFF34C759),
           title: 'البطارية',
-          state: 'خلي النظام يسمح لفكرة تشتغل في الخلفية',
+          state: 'اسمح لها تشتغل في الخلفية',
           ok: true,
+          neutral: true,
           actionLabel: 'اسمح',
           onTap: () => _open(() => PlatformSettings.requestBatteryExemption(_packageId)),
         ),
+        Container(
+          height: 1,
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+          color: const Color(0xFFEDEDF0),
+        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 2, 14, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _pending == 0
-                      ? 'مفيش تنبيهات متسجلة دلوقتي'
-                      : 'في $_pending تنبيه متسجل عند النظام',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontFamily: 'Cairo', fontSize: 12, color: CupertinoColors.secondaryLabel),
-                ),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              _pending == 0
+                  ? 'مفيش تنبيهات متسجلة دلوقتي'
+                  : 'في $_pending تنبيه متسجل عند النظام',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 12,
+                  color: CupertinoColors.secondaryLabel),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: CupertinoButton(
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            onPressed: _testing ? null : _test,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFF4F46E5).withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
               ),
-              CupertinoButton(
-                padding: EdgeInsets.zero,
-                minimumSize: Size.zero,
-                onPressed: _testing ? null : _test,
-                child: Text(
-                  _testing ? 'بيتسجل...' : 'جرّب إشعار بعد دقيقة',
-                  style: const TextStyle(
-                      fontFamily: 'Cairo',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF4F46E5)),
-                ),
+              child: Text(
+                _testing ? 'بيتسجل...' : 'جرّب إشعار بعد دقيقة',
+                style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF4F46E5)),
               ),
-            ],
+            ),
           ),
         ),
       ],
