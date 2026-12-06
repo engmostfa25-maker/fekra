@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
+import '../../../core/services/alert_sound_service.dart';
 
 class SmartReminderService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
@@ -58,17 +59,8 @@ class SmartReminderService {
       final androidPlugin = _notifications.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
       if (androidPlugin != null) {
         await androidPlugin.requestNotificationsPermission();
-        await androidPlugin.createNotificationChannel(
-          const AndroidNotificationChannel(
-            channelId,
-            channelName,
-            description: channelDescription,
-            importance: Importance.max,
-            enableVibration: true,
-            sound: RawResourceAndroidNotificationSound('fekra_notification'),
-            playSound: true,
-          ),
-        );
+        await AlertSoundService.load();
+        await AlertSoundService.ensureChannels(_notifications);
       }
 
       _isInitialized = true;
@@ -78,6 +70,13 @@ class SmartReminderService {
     } catch (e) {
       debugPrint('Error initializing SmartReminderService: $e');
     }
+  }
+
+  /// Creates the channels for the sound the user just picked, so the next
+  /// notification already carries it.
+  static Future<void> refreshAlertChannels() async {
+    if (!_isInitialized) await initialize();
+    await AlertSoundService.ensureChannels(_notifications);
   }
 
   /// Request Android 14+ Exact Alarm & Full Screen Intent permissions when user enables Voice Call Reminders
@@ -205,13 +204,15 @@ class SmartReminderService {
                 ? 'بدأ وقت الشغل. يوم سعيد!'
                 : 'خلص يوم الشغل. تحب تذاكر أو تسجل مصاريف النهاردة؟',
             scheduledDate: when,
-            notificationDetails: const NotificationDetails(
+            notificationDetails: NotificationDetails(
               android: AndroidNotificationDetails(
-                channelId,
-                channelName,
+                AlertSoundService.notificationChannelId,
+                AlertSoundService.notificationChannelName,
                 channelDescription: channelDescription,
                 importance: Importance.max,
                 priority: Priority.high,
+                playSound: true,
+                sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
               ),
               iOS: DarwinNotificationDetails(sound: 'default'),
             ),
@@ -254,13 +255,15 @@ class SmartReminderService {
           title: '⏰ تذكير باقتراب الميعاد: ${event.title}',
           body: 'فاضل $lead دقيقة على ميعاد: ${event.title} ${event.subjectName != null ? "(${event.subjectName})" : ""}',
           scheduledDate: tzBefore,
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
-              channelId,
-              channelName,
+              AlertSoundService.notificationChannelId,
+              AlertSoundService.notificationChannelName,
               channelDescription: channelDescription,
               importance: Importance.max,
               priority: Priority.high,
+              playSound: true,
+              sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
             ),
             iOS: DarwinNotificationDetails(sound: 'default'),
           ),
@@ -286,14 +289,16 @@ class SmartReminderService {
           title: isVoiceCall ? '📞 مكالمة تذكير: ${event.title}' : '🔔 دلوقتي ميعاد: ${event.title}',
           body: 'الميعاد بدأ دلوقتي: ${event.title} ${event.instructorOrPlace != null ? "في ${event.instructorOrPlace}" : ""}',
           scheduledDate: tzStart,
-          notificationDetails: const NotificationDetails(
+          notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
-              channelId,
-              channelName,
+              AlertSoundService.notificationChannelId,
+              AlertSoundService.notificationChannelName,
               channelDescription: channelDescription,
               importance: Importance.max,
               priority: Priority.high,
               fullScreenIntent: true,
+              playSound: true,
+              sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
             ),
             iOS: DarwinNotificationDetails(sound: 'default'),
           ),
@@ -364,13 +369,15 @@ class SmartReminderService {
         id: _instantNotifId++,
         title: title,
         body: body,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            channelId,
-            channelName,
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
             channelDescription: channelDescription,
             importance: Importance.max,
             priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),
         ),
@@ -381,13 +388,15 @@ class SmartReminderService {
     }
   }
 
-  static const _notifDetails = NotificationDetails(
+  static NotificationDetails get _notifDetails => NotificationDetails(
     android: AndroidNotificationDetails(
-      channelId,
-      channelName,
+      AlertSoundService.notificationChannelId,
+      AlertSoundService.notificationChannelName,
       channelDescription: channelDescription,
       importance: Importance.max,
       priority: Priority.high,
+      playSound: true,
+      sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
     ),
     iOS: DarwinNotificationDetails(sound: 'default'),
   );
@@ -484,13 +493,15 @@ class SmartReminderService {
         title: '🌙 مراجعة اليوم في فكرة',
         body: 'هل سجلت حصصك ومواعيد مذاكرتك ومصاريف النهاردة؟ اضغط للتسجيل الصوتي السريع',
         scheduledDate: adjustForFocus(scheduledDate),
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            channelId,
-            channelName,
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
             channelDescription: channelDescription,
             importance: Importance.high,
             priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),
         ),

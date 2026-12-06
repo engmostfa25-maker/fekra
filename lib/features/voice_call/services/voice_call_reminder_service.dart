@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../../../main.dart';
 import '../widgets/in_call_screen.dart';
+import '../../../core/services/alert_sound_service.dart';
 
 class VoiceCallReminderService {
   static final FlutterTts _tts = FlutterTts();
@@ -43,6 +44,9 @@ class VoiceCallReminderService {
 
       // Configure Arabic Text-to-Speech
       await _configureTts();
+
+      // Load the chosen sounds before anything can ring.
+      await AlertSoundService.load();
 
       // Listen to CallKit incoming/accepted/declined events
       _setupCallKitListener();
@@ -169,10 +173,10 @@ class VoiceCallReminderService {
         'category': category ?? 'general',
         'instructorOrPlace': instructorOrPlace ?? '',
       },
-      android: const AndroidParams(
+      android: AndroidParams(
         isCustomNotification: false,
         isShowLogo: false,
-        ringtonePath: 'fekra_ringtone',
+        ringtonePath: AlertSoundService.ringtoneRaw,
         backgroundColor: '#090A10',
         actionColor: '#10B981',
         textColor: '#FFFFFF',
@@ -264,7 +268,7 @@ class VoiceCallReminderService {
         title: '⏰ تذكير مؤجل: $title',
         body: 'مرت 10 دقائق على تأجيل موعد: $title',
         scheduledDate: snoozeTime,
-        notificationDetails: const NotificationDetails(
+        notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             'fekra_smart_reminders_v2',
             'تنبيهات فكرة الذكية',

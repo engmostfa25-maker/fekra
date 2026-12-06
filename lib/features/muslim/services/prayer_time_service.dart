@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/muslim_settings_model.dart';
+import '../../../core/services/alert_sound_service.dart';
 
 class PrayerTimeService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
@@ -214,15 +215,15 @@ class PrayerTimeService {
             title: title,
             body: body,
             scheduledDate: tzTime,
-            notificationDetails: const NotificationDetails(
+            notificationDetails: NotificationDetails(
               android: AndroidNotificationDetails(
-                prayerChannelId,
-                prayerChannelName,
+                AlertSoundService.prayerChannelId,
+                AlertSoundService.prayerChannelName,
                 channelDescription: prayerChannelDesc,
                 importance: Importance.max,
                 priority: Priority.high,
                 enableVibration: true,
-                sound: RawResourceAndroidNotificationSound('fekra_notification'),
+                sound: RawResourceAndroidNotificationSound(AlertSoundService.notificationRaw),
                 playSound: true,
               ),
               iOS: DarwinNotificationDetails(
