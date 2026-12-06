@@ -101,9 +101,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     // install, cleared data, other device) skips setup.
     final hasCompletedProfileSetup = await ProfileRestore.alreadySetUp();
     if (hasCompletedProfileSetup) {
+      // The account copy is read and merged before the app opens. Until then
+      // the person waits here; opening an empty dashboard is what made a
+      // customer think his data was gone.
+      var synced = false;
       try {
-        await ref.read(fekraProvider.notifier).syncFromCloud().timeout(const Duration(seconds: 8));
-      } catch (_) {}
+        synced = await ref.read(fekraProvider.notifier).syncFromCloud();
+      } catch (_) {
+        synced = false;
+      }
+      if (!mounted) return;
+      if (!synced) {
+        setState(() {
+          _isLoading = false;
+          _errorMsg =
+              'مش قادرين نجيب بيانات حسابك دلوقتي. اتأكد من الإنترنت وجرب تسجيل الدخول تاني — بياناتك على السيرفر زي ما هي ومش هتتأثر.';
+        });
+        return;
+      }
     }
 
     if (!mounted) return;

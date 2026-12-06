@@ -1185,11 +1185,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   /// Pull the cloud copy for the signed-in user and merge it in.
   /// No-op while [kEnableCloudSync] is false.
-  Future<void> syncFromCloud() async {
-    if (!kEnableCloudSync) return;
+  /// Returns false when the account copy could not be read at all (offline,
+  /// server unreachable). Callers use that to avoid showing an empty app.
+  Future<bool> syncFromCloud() async {
+    if (!kEnableCloudSync) return true;
     unawaited(ChatSync.pull());
     unawaited(VaultWatchService.sync(state.vault));
-    await CloudSync.syncNow(
+    return CloudSync.syncNow(
       readLocal: () => _encodeState(state),
       apply: _applyCloudState,
     );
