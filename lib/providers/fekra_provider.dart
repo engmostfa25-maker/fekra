@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
+import '../features/ai_companion/services/local_usage_counter.dart';
 import '../features/subscription/entitlement_service.dart';
 import '../features/vault/vault_watch_service.dart';
 import '../features/widget/home_widget_service.dart';
@@ -217,6 +218,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _syncReminders(state);
     // The server owns the paid plan; adopt its answer once we can reach it.
     unawaited(refreshEntitlement());
+    // Report the device-side free replies counted since the last report.
+    unawaited(LocalUsageCounter.flush());
   }
 
   /// Ask the server what plan this account has and adopt that answer.

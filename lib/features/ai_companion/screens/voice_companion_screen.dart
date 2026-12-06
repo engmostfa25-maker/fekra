@@ -28,6 +28,7 @@ import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../services/companion_context.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
+import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
@@ -407,6 +408,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final localHit = offlineLayer0(
           text, buildCompanionContext(ref.read(fekraProvider), DateTime.now()));
       if (localHit != null) {
+        LocalUsageCounter.increment();
         _messages.add(CompanionMessage(
           role: 'assistant',
           text: localHit.reply,
