@@ -14,6 +14,7 @@ import '../features/auth/services/app_lock_service.dart';
 import '../features/wallet/services/bank_notification_service.dart';
 import '../core/services/data_export.dart';
 import '../core/utils/platform_settings.dart';
+import '../features/notifications/widgets/notification_health_card.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -255,6 +256,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _SectionTitle('4. الإشعارات والتنبيهات'),
               _SettingsGroup(
                 children: [
+                  const NotificationHealthCard(),
                   _SwitchTile(
                     icon: CupertinoIcons.moon_zzz_fill,
                     iconBg: const Color(0xFF5856D6),
@@ -1863,3 +1865,4 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
     );
   }
 }
+

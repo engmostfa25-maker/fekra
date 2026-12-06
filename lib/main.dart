@@ -329,9 +329,12 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     Future.microtask(() {
       if (!mounted) return;
       final db = ref.read(appDatabaseProvider);
-      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then(
-            (_) => ref.read(fekraProvider.notifier).syncFromCloud(),
-          );
+      ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then((_) {
+        // Re-arm every upcoming reminder, so events from an earlier install
+        // (or whose alarm the system dropped) ring again.
+        SmartReminderService.rescheduleUpcomingEvents(db);
+        ref.read(fekraProvider.notifier).syncFromCloud();
+      });
       _initBankListener();
     });
   }

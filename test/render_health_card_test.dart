@@ -1,0 +1,77 @@
+// توليد صورة للمعاينة فقط (مش جزء من التطبيق).
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fekra/core/theme/app_theme.dart';
+import 'package:fekra/features/notifications/widgets/notification_health_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> _loadFont(String family, String path) async {
+  final file = File(path);
+  if (!file.existsSync()) return;
+  final bytes = file.readAsBytesSync();
+  final loader = FontLoader(family)
+    ..addFont(Future.value(ByteData.view(Uint8List.fromList(bytes).buffer)));
+  await loader.load();
+}
+
+void main() {
+  setUpAll(() async {
+    await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
+    await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
+    await _loadFont('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+    await _loadFont('CupertinoIcons',
+        '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf');
+    await _loadFont('packages/cupertino_icons/CupertinoIcons',
+        '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf');
+    await _loadFont('MaterialIcons',
+        '/tmp/fl/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  });
+
+  testWidgets('notification health card at 390', (tester) async {
+    tester.view.physicalSize = const Size(390 * 2, 844 * 2);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.lightTheme,
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: const Scaffold(
+          backgroundColor: Color(0xFFF5F5F7),
+          body: Center(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.all(Radius.circular(16)),
+                child: NotificationHealthCard(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Let the async state checks settle.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+
+    expect(find.text('إشعارات فكرة'), findsOneWidget);
+    expect(find.text('جرّب إشعار بعد دقيقة'), findsOneWidget);
+
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/notification_health.png'),
+    );
+  });
+}

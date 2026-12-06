@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
 import '../../../core/services/alert_sound_service.dart';
+import '../../../database/app_database.dart';
 
 class SmartReminderService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
@@ -510,6 +511,115 @@ class SmartReminderService {
       );
     } catch (e) {
       debugPrint('Error scheduling nightly review notification: $e');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notification health: the states that decide whether an alert can arrive
+  // while the app is closed, plus a real background test.
+  // ---------------------------------------------------------------------------
+
+  static AndroidFlutterLocalNotificationsPlugin? _android() {
+    if (kIsWeb) return null;
+    try {
+      return _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Whether the OS will show our notifications at all (Android 13+ permission).
+  static Future<bool> notificationsAllowed() async {
+    if (!_isInitialized) await initialize();
+    final p = _android();
+    if (p == null) return true;
+    try {
+      return await p.areNotificationsEnabled() ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Whether reminders may use exact alarms. Without it they still fire, but
+  /// the system is free to delay them.
+  static Future<bool> exactAlarmsAllowed() async {
+    if (!_isInitialized) await initialize();
+    final p = _android();
+    if (p == null) return true;
+    try {
+      return await p.canScheduleExactNotifications() ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// How many alerts are actually armed with the system right now.
+  static Future<int> pendingAlertCount() async {
+    if (!_isInitialized) await initialize();
+    try {
+      return (await _notifications.pendingNotificationRequests()).length;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Asks for the notification permission and exact alarms, then reports the
+  /// state that matters: can a notification be shown at all.
+  static Future<bool> requestAlertPermissions() async {
+    await ensureExactAndFullScreenPermissions();
+    return notificationsAllowed();
+  }
+
+  /// A real alarm [after] from now, posted by the system even if the app is
+  /// killed in the meantime. This is the only honest test of background
+  /// delivery: schedule it, close the app completely, wait, see if it lands.
+  static Future<void> scheduleTestAlert({Duration after = const Duration(seconds: 60)}) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    final when = tz.TZDateTime.now(tz.local).add(after);
+    await _zonedScheduleWithExactFallback(
+      id: 990011,
+      title: '🔔 تجربة إشعار فكرة',
+      body: 'لو وصلك ده والتطبيق مقفول، يبقى الإشعارات شغالة بره التطبيق.',
+      scheduledDate: when,
+      notificationDetails: _notifDetails,
+      payload: 'test_alert',
+    );
+  }
+
+  /// Re-arms every upcoming event. Reminders are otherwise only scheduled at
+  /// the moment they are created, so events made in an earlier install (or
+  /// whose alarm the system dropped) would never ring again.
+  static Future<int> rescheduleUpcomingEvents(AppDatabase db) async {
+    if (kIsWeb) return 0;
+    if (!_isInitialized) await initialize();
+    try {
+      final all = await db.select(db.eventsTable).get();
+      final now = DateTime.now();
+      final rows = all
+          .where((r) => !r.isCompleted && r.startTime.isAfter(now))
+          .take(200)
+          .toList();
+      var armed = 0;
+      for (final r in rows) {
+        await scheduleEventNotifications(ParsedEventItem(
+          id: r.id,
+          title: r.title,
+          category: r.category,
+          subjectName: r.subjectName,
+          instructorOrPlace: r.instructorOrPlace,
+          startTime: r.startTime,
+          durationMinutes: r.endTime.difference(r.startTime).inMinutes,
+          reminderType: r.reminderType,
+        ));
+        armed++;
+      }
+      debugPrint('rescheduleUpcomingEvents armed $armed reminder(s)');
+      return armed;
+    } catch (e) {
+      debugPrint('rescheduleUpcomingEvents failed: $e');
+      return 0;
     }
   }
 }
