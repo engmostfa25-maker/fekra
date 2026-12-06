@@ -12,15 +12,26 @@ import 'state_merge.dart';
 const bool kEnableCloudSync = true;
 
 /// Syncs the app state snapshot to `public.user_state` for the signed-in user.
+///
+/// The only write path is: read the account copy, merge it with this device,
+/// apply the result, then write it back guarded by the version that was read.
+/// Nothing is ever pushed blind, and nothing is pushed before the account copy
+/// has been read.
 class CloudSync {
   CloudSync._();
 
-  static const _localAtKey = 'fekra_state_local_at';
   static const _uidKey = 'fekra_sync_uid';
+  static const _baseKey = 'fekra_sync_base_v2';
+  static const _tombKey = 'fekra_sync_tomb_v2';
   static const _backupKey = 'fekra_app_state_v1_prebackup';
+  static const _localAtKey = 'fekra_state_local_at';
+
   static Timer? _debounce;
   static bool _applying = false;
   static bool _pulled = false;
+  static bool _syncing = false;
+  static bool _again = false;
+  static int _conflicts = 0;
 
   /// Set from the app's wifiOnlySync setting. When true, pushes and pulls
   /// only happen on unmetered connections (wifi/ethernet).
@@ -46,151 +57,258 @@ class CloudSync {
     }
   }
 
-  /// Called by the notifier after every user-originated change.
+  /// True once this session has read the account copy at least once.
+  static bool get hasPulled => _pulled;
+
+  /// Called when the account changes or on sign-out.
   static void reset() {
     _debounce?.cancel();
     _pulled = false;
+    _conflicts = 0;
   }
 
-  static Future<void> markLocalChange() async {
+  /// Debounced sync after a local change. Safe to call on every edit.
+  static void scheduleSync(
+    Map<String, dynamic> Function() readLocal,
+    FutureOr<void> Function(Map<String, dynamic>) apply,
+  ) {
     if (_applying) return;
-    final p = await SharedPreferences.getInstance();
-    await p.setString(_localAtKey, DateTime.now().toUtc().toIso8601String());
-  }
-
-  static void schedulePush(Map<String, dynamic> Function() snapshot) {
-    // Never push before the first pull finished, and never push an empty
-    // state (that would wipe the cloud copy).
-    if (_applying || !_pulled || _userId == null) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 4), () {
-      final s = snapshot();
-      if (isEmptySnapshot(s)) return;
-      _push(s);
+    _debounce = Timer(const Duration(seconds: 3), () {
+      unawaited(syncNow(readLocal: readLocal, apply: apply));
     });
   }
 
-  /// Push the current snapshot right now. Returns true on success, false
-  /// when sync is unavailable (signed out, first pull not done, empty state)
-  /// or the request failed. Never throws.
-  static Future<bool> pushNow(Map<String, dynamic> Function() snapshot) async {
-    if (_applying || !_pulled) return false;
-    if (!await _connectionAllowsSync()) return false;
-    final uid = _userId;
-    if (uid == null) return false;
-    final s = snapshot();
-    if (isEmptySnapshot(s)) return false;
-    try {
-      final p = await SharedPreferences.getInstance();
-      final at = DateTime.now().toUtc().toIso8601String();
-      await p.setString(_localAtKey, at);
-      await Supabase.instance.client.from('user_state').upsert({
-        'user_id': uid,
-        'state': stripForUpload(s),
-        'updated_at': at,
-      });
-      return true;
-    } catch (e) {
-      debugPrint('CloudSync pushNow failed: $e');
-      return false;
+  /// Pull, merge, apply, write. Returns true when the account copy was read
+  /// (so the caller knows the device is in sync with the account). Never
+  /// throws.
+  static Future<bool> syncNow({
+    required Map<String, dynamic> Function() readLocal,
+    required FutureOr<void> Function(Map<String, dynamic>) apply,
+  }) async {
+    if (_syncing) {
+      // One sync at a time; run again right after so a change made during a
+      // sync is not lost.
+      _again = true;
+      return _pulled;
     }
+    _syncing = true;
+    var ok = false;
+    try {
+      var guard = 0;
+      do {
+        _again = false;
+        ok = await _syncOnce(readLocal: readLocal, apply: apply);
+        guard++;
+      } while (_again && guard < 4);
+    } catch (e) {
+      debugPrint('CloudSync sync failed: $e');
+    } finally {
+      _syncing = false;
+    }
+    return ok;
   }
 
-  static Future<void> _push(Map<String, dynamic> snapshot) async {
-    final uid = _userId;
-    if (uid == null) return;
-    if (!await _connectionAllowsSync()) return;
-    try {
-      final p = await SharedPreferences.getInstance();
-      final at = p.getString(_localAtKey) ?? DateTime.now().toUtc().toIso8601String();
-      await Supabase.instance.client.from('user_state').upsert({
-        'user_id': uid,
-        'state': stripForUpload(snapshot),
-        'updated_at': at,
-      });
-    } catch (e) {
-      debugPrint('CloudSync push failed (will retry on next change): $e');
-    }
-  }
-
-  /// Pulls, merges and returns the merged snapshot to apply, or null when
-  /// nothing should change. Never throws.
+  /// Kept for callers that only want the merged snapshot; prefer [syncNow].
   static Future<Map<String, dynamic>?> pullAndMerge(
     Map<String, dynamic> localSnapshot,
   ) async {
+    final result = await _pull(localSnapshot);
+    return result?.merged;
+  }
+
+  static Future<bool> _syncOnce({
+    required Map<String, dynamic> Function() readLocal,
+    required FutureOr<void> Function(Map<String, dynamic>) apply,
+  }) async {
+    final uid = _userId;
+    if (uid == null) return false;
+    if (!await _connectionAllowsSync()) return false;
+
+    final prefs = await SharedPreferences.getInstance();
+    var local = readLocal();
+
+    final prevUid = prefs.getString(_uidKey);
+    if (prevUid != null && prevUid != uid) {
+      // A different account is signed in on this device: its copy must not be
+      // mixed with the previous account's local data.
+      await prefs.setString('${_backupKey}_$prevUid', jsonEncode(local));
+      local = <String, dynamic>{};
+    }
+    await prefs.setString(_uidKey, uid);
+
+    final tombstones = _readJsonMap(prefs.getString('${_tombKey}_$uid'));
+    if (tombstones.isNotEmpty) local = {...local, 'deleted': tombstones};
+
+    final pulled = await _pull(local);
+    _pulled = true;
+    if (pulled == null) return false;
+
+    final merged = pulled.merged;
+    final remote = pulled.remote;
+    final remoteAtRaw = pulled.updatedAt;
+
+    // One-time safety copy of the local state before the first merge.
+    if (prefs.getString(_backupKey) == null) {
+      await prefs.setString(_backupKey, jsonEncode(local));
+    }
+
+    final mergedTombstones = merged['deleted'];
+    if (mergedTombstones is Map) {
+      await prefs.setString('${_tombKey}_$uid', jsonEncode(mergedTombstones));
+    }
+
+    if (!sameSnapshot(merged, local)) {
+      _applying = true;
+      try {
+        await apply(merged);
+      } finally {
+        _applying = false;
+      }
+    }
+
+    if (remote == null) {
+      if (isEmptySnapshot(merged)) return true;
+      final wrote = await _write(uid, merged, expectedUpdatedAt: null);
+      if (wrote) await _saveBase(uid, merged);
+      return wrote;
+    }
+
+    if (sameSnapshot(merged, remote)) {
+      await _saveBase(uid, merged);
+      return true;
+    }
+
+    final wrote = await _write(uid, merged, expectedUpdatedAt: remoteAtRaw);
+    if (wrote) {
+      await _saveBase(uid, merged);
+      _conflicts = 0;
+      return true;
+    }
+
+    // Someone else wrote between our read and our write: read again, merge
+    // again, write again.
+    _conflicts++;
+    if (_conflicts <= 3) _again = true;
+    return true;
+  }
+
+  static Map<String, dynamic> _readJsonMap(String? raw) {
+    if (raw == null || raw.isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return <String, dynamic>{};
+  }
+
+  static Future<void> _saveBase(String uid, Map<String, dynamic> snapshot) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setString('${_baseKey}_$uid', jsonEncode(stripForUpload(snapshot)));
+    } catch (_) {}
+  }
+
+  static Future<String?> _readBase(String uid) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      return p.getString('${_baseKey}_$uid');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<_Pulled?> _pull(Map<String, dynamic> local) async {
     final uid = _userId;
     if (uid == null) return null;
     if (!await _connectionAllowsSync()) return null;
     try {
-      final p = await SharedPreferences.getInstance();
-      _pulled = false;
-      // A different account signed in on this device: its cloud copy must not
-      // be mixed with the previous account's local data.
-      final prevUid = p.getString(_uidKey);
-      if (prevUid != null && prevUid != uid) {
-        await p.setString('${_backupKey}_$prevUid', jsonEncode(localSnapshot));
-        localSnapshot = <String, dynamic>{};
-      }
-      await p.setString(_uidKey, uid);
+      final prefs = await SharedPreferences.getInstance();
       final row = await Supabase.instance.client
           .from('user_state')
           .select('state, updated_at')
           .eq('user_id', uid)
-          .maybeSingle();
+          .maybeSingle()
+          .timeout(const Duration(seconds: 20));
 
-      final localAt = DateTime.tryParse(p.getString(_localAtKey) ?? '') ??
+      final localAt = DateTime.tryParse(prefs.getString(_localAtKey) ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
       if (row == null) {
-        // First device: upload what we have.
-        _pulled = true;
-        if (!isEmptySnapshot(localSnapshot)) await _push(localSnapshot);
-        return null;
+        return _Pulled(
+          merged: local,
+          remote: null,
+          updatedAt: null,
+        );
       }
-      final remote = Map<String, dynamic>.from(row['state'] as Map);
+
+      final remote = Map<String, dynamic>.from(row['state'] as Map? ?? {});
       final remoteAt = DateTime.tryParse(row['updated_at'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
-      // One-time safety copy of the local state before the first merge.
-      if (p.getString(_backupKey) == null) {
-        await p.setString(_backupKey, jsonEncode(localSnapshot));
+      Map<String, dynamic>? base;
+      final rawBase = await _readBase(uid);
+      if (rawBase != null && rawBase.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawBase);
+          if (decoded is Map) base = Map<String, dynamic>.from(decoded);
+        } catch (_) {}
       }
 
       final merged = mergeSnapshots(
-        local: localSnapshot,
+        local: local,
         remote: remote,
+        base: base,
         localAt: localAt,
         remoteAt: remoteAt,
       );
-      _pulled = true;
-      if (jsonEncode(merged) == jsonEncode(localSnapshot)) {
-        // Nothing new from the cloud; make sure the cloud has our changes.
-        if (localAt.isAfter(remoteAt)) await _push(localSnapshot);
-        return null;
-      }
-      return merged;
+      return _Pulled(
+        merged: merged,
+        remote: remote,
+        updatedAt: row['updated_at'] as String?,
+      );
     } catch (e) {
       debugPrint('CloudSync pull failed: $e');
       return null;
     }
   }
 
-  /// Wraps applying a merged snapshot so it is not echoed back as a local edit,
-  /// then uploads the merged result.
-  static Future<void> applyMerged(
-    Map<String, dynamic> merged,
-    FutureOr<void> Function(Map<String, dynamic>) apply,
-  ) async {
-    _applying = true;
-    try {
-      await apply(merged);
-      final p = await SharedPreferences.getInstance();
-      await p.setString(_localAtKey, DateTime.now().toUtc().toIso8601String());
-    } finally {
-      _applying = false;
+  /// Writes the snapshot. With [expectedUpdatedAt] the write only lands when
+  /// the row still has that version; returns false when someone else wrote in
+  /// the meantime.
+  static Future<bool> _write(
+    String uid,
+    Map<String, dynamic> snapshot, {
+    required String? expectedUpdatedAt,
+  }) async {
+    final payload = {
+      'state': stripForUpload(snapshot),
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
+    final client = Supabase.instance.client;
+    if (expectedUpdatedAt == null) {
+      await client.from('user_state').upsert({'user_id': uid, ...payload});
+      return true;
     }
-    _pulled = true;
-    await _push(merged);
+    final res = await client
+        .from('user_state')
+        .update(payload)
+        .eq('user_id', uid)
+        .eq('updated_at', expectedUpdatedAt)
+        .select('user_id')
+        .timeout(const Duration(seconds: 20));
+    return (res as List).isNotEmpty;
+  }
+
+  /// Real manual sync from Settings.
+  static Future<bool> pushNow(
+    Map<String, dynamic> Function() snapshot,
+    FutureOr<void> Function(Map<String, dynamic>)? apply,
+  ) async {
+    return syncNow(
+      readLocal: snapshot,
+      apply: apply ?? (_) {},
+    );
   }
 
   static Future<void> deleteRemote() async {
@@ -198,6 +316,21 @@ class CloudSync {
     if (uid == null) return;
     try {
       await Supabase.instance.client.from('user_state').delete().eq('user_id', uid);
+      final p = await SharedPreferences.getInstance();
+      await p.remove('${_baseKey}_$uid');
+      await p.remove('${_tombKey}_$uid');
     } catch (_) {}
   }
+}
+
+class _Pulled {
+  final Map<String, dynamic> merged;
+  final Map<String, dynamic>? remote;
+  final String? updatedAt;
+
+  const _Pulled({
+    required this.merged,
+    required this.remote,
+    required this.updatedAt,
+  });
 }

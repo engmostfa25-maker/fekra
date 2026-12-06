@@ -1,22 +1,43 @@
 /// Pure merge rules for the cloud state snapshot. No Flutter or Supabase
 /// imports so they can be unit tested.
 ///
-/// Rules (chosen so a merge never loses user data):
-/// * Lists (events, transactions, people, commitments, goals) are united by
-///   `id`. An item that exists on only one side is kept. When both sides have
-///   the same id, the version from the newer snapshot wins.
-/// * Sections (profile, settings, vault, flags) come from the newer snapshot,
-///   except device-local keys, which always keep the local value.
-/// * An empty side never wipes a non-empty one.
+/// The rule that matters most: a device that has nothing of its own must never
+/// replace what the account already holds. So the merge is three-way when a
+/// baseline exists (the last snapshot this device and the server agreed on),
+/// and server-first when it does not:
+///
+/// * Sections (profile, settings, vault, muslim) are merged field by field.
+///   A whole section is never replaced, so one missing number on the device
+///   cannot wipe the account's copy of it.
+/// * Lists (events, transactions, people, commitments, goals, projects,
+///   offlineVoiceLogs, skills) are united by `id`. An item that exists on one
+///   side only is kept. When both sides have the same id, the side that
+///   actually changed it since the baseline wins.
+/// * Deletions are recorded as tombstones so a deleted item does not come back
+///   from the other phone.
+/// * An empty side never wipes a non-empty one, and a blank value never
+///   overwrites a real one.
 library;
 
+import 'dart:convert';
+
+/// Bumped when the snapshot shape changes.
+const int kSnapshotVersion = 2;
+
+/// Lists merged item by item, by id.
 const List<String> kSyncedLists = [
   'events',
   'transactions',
   'people',
   'commitments',
   'goals',
+  'projects',
+  'offlineVoiceLogs',
+  'skills',
 ];
+
+/// Map sections merged field by field.
+const List<String> kSyncedSections = ['profile', 'settings', 'vault', 'muslim'];
 
 /// Keys that belong to this device and must not be overwritten by the cloud.
 const Map<String, List<String>> kDeviceLocalKeys = {
@@ -36,22 +57,71 @@ const Map<String, List<String>> kDeviceLocalKeys = {
 
 const List<String> kDeviceLocalTop = ['isGuest', 'authProviderName'];
 
-bool isEmptySnapshot(Map<String, dynamic> m) => _isEmptyState(m);
+/// Tombstones older than this are dropped from the snapshot.
+const Duration kTombstoneTtl = Duration(days: 90);
 
-bool _isEmptyState(Map<String, dynamic> m) {
+/// True for values that carry no information: null, an empty string, zero,
+/// an empty list or map. Used so a default value never overwrites real data.
+bool isBlankValue(dynamic v) {
+  if (v == null) return true;
+  if (v is String) return v.trim().isEmpty;
+  if (v is num) return v == 0;
+  if (v is List) return v.isEmpty;
+  if (v is Map) return v.isEmpty;
+  return false;
+}
+
+bool _same(dynamic a, dynamic b) {
+  if (identical(a, b)) return true;
+  try {
+    return jsonEncode(a) == jsonEncode(b);
+  } catch (_) {
+    return a == b;
+  }
+}
+
+bool _sameSnapshot(Map<String, dynamic> a, Map<String, dynamic> b) {
+  try {
+    return jsonEncode(stripForUpload(a)) == jsonEncode(stripForUpload(b));
+  } catch (_) {
+    return false;
+  }
+}
+
+/// True when the snapshot holds something worth keeping for this account.
+/// A display name alone does not count: Google fills that in on every fresh
+/// install, and that was exactly what used to make an empty device look full.
+bool hasUserData(Map<String, dynamic> m) {
   for (final k in kSyncedLists) {
     final v = m[k];
-    if (v is List && v.isNotEmpty) return false;
+    if (v is List && v.isNotEmpty) return true;
   }
   final p = m['profile'];
-  if (p is Map && (p['fullName'] as String? ?? '').isNotEmpty) return false;
-  return true;
+  if (p is Map) {
+    for (final k in ['profession', 'targetSkill', 'avatarUrl']) {
+      final v = p[k];
+      if (v is String && v.trim().isNotEmpty) return true;
+    }
+    final salary = p['monthlySalary'];
+    if (salary is num && salary != 0) return true;
+  }
+  final v = m['vault'];
+  if (v is Map && (v['enabled'] == true || !isBlankValue(v['trustedName']))) {
+    return true;
+  }
+  return false;
 }
+
+bool isEmptySnapshot(Map<String, dynamic> m) => !hasUserData(m);
+
+bool sameSnapshot(Map<String, dynamic> a, Map<String, dynamic> b) =>
+    _sameSnapshot(a, b);
 
 Map<String, dynamic> _copy(Map<String, dynamic> m) =>
     Map<String, dynamic>.from(m);
 
-/// Removes device-local keys before a snapshot is uploaded.
+/// Removes device-local keys and stale tombstones before a snapshot is
+/// uploaded.
 Map<String, dynamic> stripForUpload(Map<String, dynamic> snapshot) {
   final out = _copy(snapshot);
   for (final k in kDeviceLocalTop) {
@@ -67,85 +137,69 @@ Map<String, dynamic> stripForUpload(Map<String, dynamic> snapshot) {
       out[section] = c;
     }
   });
+  final deleted = out['deleted'];
+  if (deleted is Map) {
+    out['deleted'] = _pruneTombstones(deleted);
+  }
   return out;
 }
 
-List<dynamic> _mergeList(
-  List<dynamic> local,
-  List<dynamic> remote,
-  bool remoteIsNewer,
-) {
-  final byId = <String, dynamic>{};
-  final order = <String>[];
-  void put(dynamic item, bool overwrite) {
-    if (item is! Map) return;
-    final id = item['id']?.toString();
-    if (id == null || id.isEmpty) return;
-    if (!byId.containsKey(id)) {
-      order.add(id);
-      byId[id] = item;
-    } else if (overwrite) {
-      byId[id] = item;
-    }
-  }
-
-  for (final i in local) {
-    put(i, false);
-  }
-  for (final i in remote) {
-    put(i, remoteIsNewer);
-  }
-  return [for (final id in order) byId[id]];
+Map<String, dynamic> _pruneTombstones(Map deleted) {
+  final cutoff = DateTime.now().toUtc().subtract(kTombstoneTtl);
+  final out = <String, dynamic>{};
+  deleted.forEach((listName, ids) {
+    if (ids is! Map) return;
+    final kept = <String, dynamic>{};
+    ids.forEach((id, at) {
+      final t = DateTime.tryParse(at?.toString() ?? '');
+      if (t != null && t.toUtc().isAfter(cutoff)) kept[id.toString()] = at;
+    });
+    if (kept.isNotEmpty) out[listName.toString()] = kept;
+  });
+  return out;
 }
 
-/// Returns the merged snapshot to keep on this device (and upload).
-Map<String, dynamic> mergeSnapshots({
-  required Map<String, dynamic> local,
-  required Map<String, dynamic> remote,
-  required DateTime localAt,
-  required DateTime remoteAt,
-}) {
-  if (_isEmptyState(remote)) return _copy(local);
-  if (_isEmptyState(local)) {
-    final out = _copy(remote);
-    // Keep this device's own device-local values.
-    for (final k in kDeviceLocalTop) {
-      if (local.containsKey(k)) out[k] = local[k];
-    }
-    kDeviceLocalKeys.forEach((section, keys) {
-      final ls = local[section];
-      final rs = out[section];
-      if (ls is Map && rs is Map) {
-        final c = Map<String, dynamic>.from(rs);
-        for (final k in keys) {
-          if (ls.containsKey(k)) c[k] = ls[k];
-        }
-        out[section] = c;
-      }
-    });
-    return out;
-  }
+/// Tombstones from one side, as `{listName: {id: iso}}`.
+Map<String, Map<String, String>> _readTombstones(Map<String, dynamic> m) {
+  final out = <String, Map<String, String>>{};
+  final deleted = m['deleted'];
+  if (deleted is! Map) return out;
+  deleted.forEach((listName, ids) {
+    if (ids is! Map) return;
+    final entry = <String, String>{};
+    ids.forEach((id, at) => entry[id.toString()] = at?.toString() ?? '');
+    if (entry.isNotEmpty) out[listName.toString()] = entry;
+  });
+  return out;
+}
 
-  final remoteIsNewer = remoteAt.isAfter(localAt);
-  final base = _copy(remoteIsNewer ? remote : local);
+Map<String, dynamic> _writeTombstones(Map<String, Map<String, String>> t) {
+  final out = <String, dynamic>{};
+  t.forEach((listName, ids) {
+    if (ids.isNotEmpty) out[listName] = Map<String, String>.from(ids);
+  });
+  return out;
+}
 
-  for (final k in kSyncedLists) {
-    final l = (local[k] as List?) ?? const [];
-    final r = (remote[k] as List?) ?? const [];
-    base[k] = _mergeList(l, r, remoteIsNewer);
-  }
+/// Keeps this device's own values for keys that must never come from the
+/// cloud.
+Map<String, dynamic> _keepDeviceLocal(
+  Map<String, dynamic> winner,
+  Map<String, dynamic> local,
+) {
+  final out = _copy(winner);
   for (final k in kDeviceLocalTop) {
     if (local.containsKey(k)) {
-      base[k] = local[k];
+      out[k] = local[k];
     } else {
-      base.remove(k);
+      out.remove(k);
     }
   }
   kDeviceLocalKeys.forEach((section, keys) {
     final ls = local[section];
-    final bs = base[section];
-    if (bs is Map) {
-      final c = Map<String, dynamic>.from(bs);
+    final ws = out[section];
+    if (ws is Map) {
+      final c = Map<String, dynamic>.from(ws);
       for (final k in keys) {
         if (ls is Map && ls.containsKey(k)) {
           c[k] = ls[k];
@@ -153,8 +207,307 @@ Map<String, dynamic> mergeSnapshots({
           c.remove(k);
         }
       }
-      base[section] = c;
+      out[section] = c;
+    } else if (ls is Map) {
+      final c = <String, dynamic>{};
+      for (final k in keys) {
+        if (ls.containsKey(k)) c[k] = ls[k];
+      }
+      out[section] = c;
     }
   });
-  return base;
+  return out;
+}
+
+dynamic _mergeField(
+  dynamic lv,
+  dynamic rv,
+  dynamic bv, {
+  required bool hasBase,
+  required bool remoteIsNewer,
+  required bool localFirst,
+}) {
+  if (!hasBase) {
+    // No baseline: this device has never synced this account. The account's
+    // copy is the authority; the device only fills what the account lacks.
+    if (localFirst) {
+      return isBlankValue(lv) ? rv : lv;
+    }
+    return isBlankValue(rv) ? lv : rv;
+  }
+  final localChanged = !_same(lv, bv);
+  final remoteChanged = !_same(rv, bv);
+  if (localChanged && !remoteChanged) return lv;
+  if (remoteChanged && !localChanged) return rv;
+  if (!localChanged && !remoteChanged) return rv ?? lv;
+  // Both sides changed the same field.
+  if (isBlankValue(lv) && !isBlankValue(rv)) return rv;
+  if (isBlankValue(rv) && !isBlankValue(lv)) return lv;
+  return remoteIsNewer ? rv : lv;
+}
+
+Map<String, dynamic> _mergeSection(
+  String section,
+  Map<String, dynamic> local,
+  Map<String, dynamic> remote,
+  Map<String, dynamic>? base, {
+  required bool remoteIsNewer,
+  required bool localFirst,
+}) {
+  final keys = <String>{
+    ...local.keys,
+    ...remote.keys,
+    ...?base?.keys,
+  };
+  final out = <String, dynamic>{};
+  for (final k in keys) {
+    final lv = local[k];
+    final rv = remote[k];
+    if (kDeviceLocalKeys[section]?.contains(k) == true) {
+      if (local.containsKey(k)) out[k] = lv;
+      continue;
+    }
+    out[k] = _mergeField(
+      lv,
+      rv,
+      base?[k],
+      hasBase: base != null,
+      remoteIsNewer: remoteIsNewer,
+      localFirst: localFirst,
+    );
+  }
+  return out;
+}
+
+List<dynamic> _mergeList(
+  String name,
+  List<dynamic> local,
+  List<dynamic> remote,
+  List<dynamic>? base, {
+  required bool remoteIsNewer,
+  required bool localFirst,
+  required Map<String, String> tombstones,
+}) {
+  final byId = <String, dynamic>{};
+  final order = <String>[];
+  final baseById = <String, dynamic>{};
+
+  void index(List<dynamic> items, Map<String, dynamic> into, List<String>? order) {
+    for (final item in items) {
+      if (item is! Map) continue;
+      final id = item['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      if (!into.containsKey(id)) {
+        into[id] = item;
+        order?.add(id);
+      }
+    }
+  }
+
+  final localById = <String, dynamic>{};
+  index(local, localById, null);
+  final remoteById = <String, dynamic>{};
+  index(remote, remoteById, null);
+  if (base != null) index(base, baseById, null);
+
+  final ids = <String>[];
+  for (final item in [...local, ...remote]) {
+    if (item is! Map) continue;
+    final id = item['id']?.toString();
+    if (id == null || id.isEmpty || ids.contains(id)) continue;
+    ids.add(id);
+  }
+
+  for (final id in ids) {
+    if (tombstones.containsKey(id)) continue;
+    final li = localById[id];
+    final ri = remoteById[id];
+    final bi = baseById[id];
+
+    if (li != null && ri == null) {
+      // Gone from the account: either this device never had the newer copy,
+      // or the other side deleted it.
+      if (base != null && bi != null) {
+        // The account deleted it after the baseline: respect the deletion.
+        tombstones[id] = DateTime.now().toUtc().toIso8601String();
+        continue;
+      }
+      order.add(id);
+      byId[id] = li;
+      continue;
+    }
+    if (ri != null && li == null) {
+      // Gone from this device: a local deletion when the baseline had it.
+      if (base != null && bi != null) {
+        tombstones[id] = DateTime.now().toUtc().toIso8601String();
+        continue;
+      }
+      order.add(id);
+      byId[id] = ri;
+      continue;
+    }
+    if (ri == null && li == null) continue;
+
+    dynamic picked;
+    if (base == null) {
+      picked = localFirst ? (isBlankValue(li) ? ri : li) : ri;
+    } else {
+      final localChanged = !_same(li, bi);
+      final remoteChanged = !_same(ri, bi);
+      if (localChanged && !remoteChanged) {
+        picked = li;
+      } else if (remoteChanged && !localChanged) {
+        picked = ri;
+      } else if (!localChanged && !remoteChanged) {
+        picked = ri;
+      } else {
+        picked = remoteIsNewer ? ri : li;
+      }
+    }
+    order.add(id);
+    byId[id] = picked;
+  }
+
+  // Items without an id cannot be matched; keep them from both sides once.
+  final seen = <String>{};
+  for (final item in [...local, ...remote]) {
+    if (item is! Map) continue;
+    final id = item['id']?.toString();
+    if (id != null && id.isNotEmpty) continue;
+    final key = jsonEncode(item);
+    if (seen.add(key)) {
+      order.add(key);
+      byId[key] = item;
+    }
+  }
+
+  return [for (final id in order) byId[id]];
+}
+
+/// Returns the merged snapshot to keep on this device (and upload).
+///
+/// [base] is the last snapshot this device and the server agreed on. When it
+/// is null the device has never synced this account, so the account copy wins
+/// and the device only fills gaps.
+Map<String, dynamic> mergeSnapshots({
+  required Map<String, dynamic> local,
+  required Map<String, dynamic> remote,
+  Map<String, dynamic>? base,
+  required DateTime localAt,
+  required DateTime remoteAt,
+}) {
+  final remoteIsNewer = remoteAt.isAfter(localAt);
+  final localHasData = hasUserData(local);
+  final remoteHasData = hasUserData(remote);
+
+  if (!remoteHasData && localHasData) return _keepDeviceLocal(local, local);
+  if (!localHasData && remoteHasData) return _keepDeviceLocal(remote, local);
+
+  // No baseline yet (first sync on this device after an upgrade). A guest
+  // using the app before signing in owns the local data on this phone, and so
+  // does a device whose own real data is newer than the account copy. A
+  // device with nothing of its own never gets this: that was the bug.
+  final localFirst = base == null &&
+      (local['isGuest'] == true || (localHasData && localAt.isAfter(remoteAt)));
+
+  final out = <String, dynamic>{};
+  out.addAll(remote);
+
+  final sectionNames = <String>{
+    ...kSyncedSections,
+    ...local.keys.where((k) => local[k] is Map),
+    ...remote.keys.where((k) => remote[k] is Map),
+  };
+  for (final section in sectionNames) {
+    final l = local[section];
+    final r = remote[section];
+    final b = base?[section];
+    if (l is! Map && r is! Map) continue;
+    out[section] = _mergeSection(
+      section,
+      l is Map ? Map<String, dynamic>.from(l) : <String, dynamic>{},
+      r is Map ? Map<String, dynamic>.from(r) : <String, dynamic>{},
+      b is Map ? Map<String, dynamic>.from(b) : null,
+      remoteIsNewer: remoteIsNewer,
+      localFirst: localFirst,
+    );
+  }
+
+  // Top-level scalars (hideBalances and anything added later).
+  final scalarKeys = <String>{
+    ...local.keys.where((k) => local[k] is! Map && local[k] is! List),
+    ...remote.keys.where((k) => remote[k] is! Map && remote[k] is! List),
+  }..removeAll([...kDeviceLocalTop, 'deleted', '_v', '_savedAt']);
+  for (final k in scalarKeys) {
+    out[k] = _mergeField(
+      local[k],
+      remote[k],
+      base?[k],
+      hasBase: base != null,
+      remoteIsNewer: remoteIsNewer,
+      localFirst: localFirst,
+    );
+  }
+
+  final tombstones = <String, Map<String, String>>{};
+  void addTombstones(Map<String, Map<String, String>> from) {
+    from.forEach((listName, ids) {
+      final bucket = tombstones.putIfAbsent(listName, () => <String, String>{});
+      ids.forEach((id, at) {
+        final prev = bucket[id];
+        if (prev == null || prev.compareTo(at) < 0) bucket[id] = at;
+      });
+    });
+  }
+
+  addTombstones(_readTombstones(remote));
+  addTombstones(_readTombstones(local));
+
+  final listNames = <String>{
+    ...kSyncedLists,
+    ...local.keys.where((k) => local[k] is List),
+    ...remote.keys.where((k) => remote[k] is List),
+  }..remove('deleted');
+  for (final name in listNames) {
+    final l = (local[name] as List?) ?? const [];
+    final r = (remote[name] as List?) ?? const [];
+    final b = base?[name];
+    final bucket = tombstones.putIfAbsent(name, () => <String, String>{});
+    final merged = _mergeList(
+      name,
+      l,
+      r,
+      b is List ? b : null,
+      remoteIsNewer: remoteIsNewer,
+      localFirst: localFirst,
+      tombstones: bucket,
+    );
+    out[name] = merged;
+  }
+
+  // Anything back in the list is not deleted any more.
+  for (final name in listNames) {
+    final bucket = tombstones[name];
+    if (bucket == null || bucket.isEmpty) continue;
+    final liveIds = <String>{
+      for (final item in (out[name] as List? ?? const []))
+        if (item is Map) item['id']?.toString() ?? '',
+    };
+    bucket.removeWhere((id, _) => liveIds.contains(id));
+  }
+  final pruned = <String, Map<String, String>>{};
+  tombstones.forEach((k, v) {
+    if (v.isNotEmpty) pruned[k] = v;
+  });
+  out['deleted'] = _writeTombstones(pruned);
+
+  for (final k in kDeviceLocalTop) {
+    if (local.containsKey(k)) {
+      out[k] = local[k];
+    } else {
+      out.remove(k);
+    }
+  }
+  out['_v'] = kSnapshotVersion;
+  return out;
 }

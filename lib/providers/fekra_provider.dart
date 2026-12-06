@@ -373,13 +373,27 @@ class FekraNotifier extends StateNotifier<FekraState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(_encodeState(snapshot)));
+      await prefs.setString(
+        'fekra_state_local_at',
+        DateTime.now().toUtc().toIso8601String(),
+      );
       if (kEnableCloudSync) {
-        await CloudSync.markLocalChange();
-        CloudSync.schedulePush(() => _encodeState(snapshot));
+        // Never a blind push: the cloud copy is read, merged with this device
+        // and only then written back.
+        CloudSync.scheduleSync(() => _encodeState(state), _applyCloudState);
       }
     } catch (_) {
       // Safe no-op in pure unit tests without widget binding
     }
+  }
+
+  /// Applies a merged snapshot coming from the cloud.
+  Future<void> _applyCloudState(Map<String, dynamic> merged) async {
+    state = _decodeState(merged);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(_encodeState(state)));
+    } catch (_) {}
   }
 
   Map<String, dynamic> _encodeState(FekraState s) => {
@@ -498,6 +512,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'totalAmount': p.totalAmount,
                   'receivedAmount': p.receivedAmount,
                   'delivered': p.delivered,
+                })
+            .toList(),
+        'offlineVoiceLogs': s.offlineVoiceLogs
+            .map((l) => {
+                  'id': l.id,
+                  'rawText': l.rawText,
+                  'createdAt': l.createdAt.toIso8601String(),
                 })
             .toList(),
         'goals': s.goals
@@ -655,6 +676,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
           savedAmount: (g['savedAmount'] as num?)?.toDouble() ?? 0,
           planType: g['planType'] as String? ?? 'خطة مريحة',
           monthlyAllocation: (g['monthlyAllocation'] as num?)?.toDouble() ?? 0,
+        );
+      }).toList(),
+      offlineVoiceLogs: (map['offlineVoiceLogs'] as List? ?? []).map((raw) {
+        final l = raw as Map<String, dynamic>;
+        return OfflineVoiceLog(
+          id: l['id'] as String? ?? '',
+          rawText: l['rawText'] as String? ?? '',
+          createdAt: DateTime.tryParse(l['createdAt'] as String? ?? '') ?? DateTime.now(),
         );
       }).toList(),
     );
@@ -1122,17 +1151,18 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   void completeAuth(AuthResult result) {
-    _setStateAndPersist(
-      state.copyWith(
-        isGuest: result.provider == 'guest',
-        authProviderName: result.provider,
-        profile: result.displayName != null && result.displayName!.isNotEmpty
-            ? state.profile.copyWith(fullName: result.displayName)
-            : state.profile,
-      ),
+    // In memory only. Writing the state (or stamping it as newer) before the
+    // account copy is read is what let an empty install overwrite a full
+    // account; the pull below is what decides.
+    state = state.copyWith(
+      isGuest: result.provider == 'guest',
+      authProviderName: result.provider,
+      profile: result.displayName != null && result.displayName!.isNotEmpty
+          ? state.profile.copyWith(fullName: result.displayName)
+          : state.profile,
     );
     _saveAuthFlag(true);
-    if (kEnableCloudSync) syncFromCloud();
+    if (kEnableCloudSync) unawaited(syncFromCloud());
   }
 
   void signOut() {
@@ -1159,22 +1189,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (!kEnableCloudSync) return;
     unawaited(ChatSync.pull());
     unawaited(VaultWatchService.sync(state.vault));
-    final merged = await CloudSync.pullAndMerge(_encodeState(state));
-    if (merged == null) {
-      return;
-    }
-    await CloudSync.applyMerged(merged, (m) async {
-      state = _decodeState(m);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(_encodeState(state)));
-    });
+    await CloudSync.syncNow(
+      readLocal: () => _encodeState(state),
+      apply: _applyCloudState,
+    );
   }
 
   /// Real manual sync: pushes the full local snapshot to the cloud.
   /// Returns true on success.
   Future<bool> syncNow() async {
     if (!kEnableCloudSync) return false;
-    final ok = await CloudSync.pushNow(() => _encodeState(state));
+    final ok = await CloudSync.pushNow(() => _encodeState(state), _applyCloudState);
     if (ok) {
       _setStateAndPersist(
         state.copyWith(
