@@ -4,6 +4,49 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+// ---- Free-tier guard rails (single place to change) ----
+// The project is on the Gemini free tier, where the fallback model allows 500
+// model requests a day for the WHOLE project, not per user. One user with a big
+// allowance could spend half of that in an hour and starve everyone else, so
+// every account gets a daily cap on model-handled turns. Device-side scripted
+// replies never reach this function and do not count against it.
+// When Google Cloud billing is switched on, raise DAILY_MODEL_MESSAGE_CAP (or
+// set it to 0 for no cap) and update PROJECT_DAILY_REQUEST_CEILING to match the
+// new quota so the admin screen keeps telling the truth.
+const DAILY_MODEL_MESSAGE_CAP = 20;
+const PROJECT_DAILY_REQUEST_CEILING = 500;
+
+/// Minutes that Africa/Cairo is ahead of UTC at instant [d] (handles Egypt's DST).
+function cairoOffsetMinutes(d: Date): number {
+  const dtf = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo", hour12: false,
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  const p: Record<string, string> = {};
+  for (const part of dtf.formatToParts(d)) p[part.type] = part.value;
+  const asUtc = Date.UTC(
+    Number(p.year), Number(p.month) - 1, Number(p.day),
+    Number(p.hour) % 24, Number(p.minute), Number(p.second),
+  );
+  return (asUtc - d.getTime()) / 60000;
+}
+
+/// UTC instant of the most recent midnight in Cairo.
+function cairoDayStart(now = new Date()): Date {
+  const off = cairoOffsetMinutes(now);
+  const localMs = now.getTime() + off * 60000;
+  const localMidnight = Math.floor(localMs / 86400000) * 86400000;
+  // Re-read the offset at that midnight: DST may have changed in between.
+  const offAtMidnight = cairoOffsetMinutes(new Date(localMidnight - off * 60000));
+  return new Date(localMidnight - offAtMidnight * 60000);
+}
+
+const BUSY_REPLY =
+  "السيرفر مشغول دلوقتي ومقدرتش أجهزلك رد. استنى دقيقة وجرّب تاني. ولو كررت ومفيش رد، التسجيل العادي (مصاريف ومواعيد) شغال عادي ومش متأثر.";
+const DAILY_CAP_REPLY =
+  `وصلت لحد الرسايل النهارده (${DAILY_MODEL_MESSAGE_CAP} رسالة في اليوم). الحد بيرجع من أول جديد بكرة الصبح، والتسجيل العادي (مصاريف ومواعيد) شغال عادي ومش بيتحسب من الحد.`;
+
 const responseSchema = {
   type: "object",
   properties: {
@@ -346,6 +389,31 @@ ${dialectOverride}`;
           }
         }
       } catch (e) { console.warn("quota check failed, allowing", e); }
+
+      // ---- Per-user daily cap on model turns (free-tier protection) ----
+      if (DAILY_MODEL_MESSAGE_CAP > 0) {
+        try {
+          const dayStart = cairoDayStart().toISOString();
+          const dRes = await fetch(
+            `${supaUrl}/rest/v1/companion_usage?user_id=eq.${userId}&created_at=gte.${dayStart}&route=not.in.(layer0,local_device)&select=route`,
+            { headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}` } },
+          );
+          const todayRows = dRes.ok ? await dRes.json() : [];
+          const todayCount = Array.isArray(todayRows) ? todayRows.length : 0;
+          if (todayCount >= DAILY_MODEL_MESSAGE_CAP) {
+            return new Response(JSON.stringify({
+              reply: DAILY_CAP_REPLY,
+              memory_summary: mem0,
+              journal_entry: "",
+              progress_note: "",
+              next_step: "",
+              action_text: "",
+              layer: "daily_cap",
+              daily: { cap: DAILY_MODEL_MESSAGE_CAP, used: todayCount, exceeded: true },
+            }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          }
+        } catch (e) { console.warn("daily cap check failed, allowing", e); }
+      }
     }
 
     const requestGemini = async (model: string, maxOut: number): Promise<Response | undefined> => {
@@ -397,8 +465,20 @@ ${dialectOverride}`;
 
     if (!geminiResponse?.ok) {
       const errorDetails = await geminiResponse?.text() ?? "No response from Gemini";
-      console.error("Gemini API rejected companion request", geminiResponse?.status, errorDetails.slice(0, 1000));
-      return jsonResponse({ error: "تعذر تجهيز الرد الآن. تحقق من إعداد Gemini وحاول مرة أخرى." }, 502);
+      const busy = !geminiResponse || geminiResponse.status === 429 || geminiResponse.status === 503;
+      console.error("Gemini API rejected companion request", geminiResponse?.status, busy ? "(busy)" : "", errorDetails.slice(0, 1000));
+      // Answer with a readable message rather than a bare error: the app renders
+      // `reply` like any other answer, so the user is told what happened and what
+      // to do next instead of seeing a generic failure.
+      return new Response(JSON.stringify({
+        reply: BUSY_REPLY,
+        memory_summary: mem0,
+        journal_entry: "",
+        progress_note: "",
+        next_step: "",
+        action_text: "",
+        layer: busy ? "busy" : "unavailable",
+      }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const result = await geminiResponse.json();

@@ -309,6 +309,7 @@ class AdminConsoleView extends StatelessWidget {
                       child: Text('متوسط التكلفة للمستخدم: ${perUser.toStringAsFixed(2)} سنت في الشهر',
                           style: TextStyle(fontSize: 12.5, color: t.colorScheme.onSurfaceVariant)),
                     ),
+                    _todayLine(context),
                     const SizedBox(height: 16),
                     TextField(
                       controller: searchController,
@@ -367,6 +368,41 @@ class AdminConsoleView extends StatelessWidget {
           ]),
         ]),
       ),
+    );
+  }
+
+  /// Today's model calls against the project's daily ceiling, so the cliff is
+  /// visible before it is hit.
+  Widget _todayLine(BuildContext context) {
+    final t = Theme.of(context);
+    final calls = (stats['today_calls'] as num?)?.toInt() ?? 0;
+    final ceiling = (stats['today_ceiling'] as num?)?.toInt() ?? 500;
+    final users = (stats['today_users'] as num?)?.toInt() ?? 0;
+    final cap = (stats['daily_cap'] as num?)?.toInt() ?? 20;
+    final ratio = ceiling > 0 ? calls / ceiling : 0.0;
+    final color = ratio >= 0.9
+        ? const Color(0xFFEF4444)
+        : ratio >= 0.7
+            ? const Color(0xFFF59E0B)
+            : t.colorScheme.onSurfaceVariant;
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: t.colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.35)),
+      ),
+      child: Row(children: [
+        Icon(Icons.speed_rounded, size: 16, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'النهارده على السيرفر: $calls من $ceiling رسالة • $users حساب • حد الحساب $cap رسالة',
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color),
+          ),
+        ),
+      ]),
     );
   }
 
