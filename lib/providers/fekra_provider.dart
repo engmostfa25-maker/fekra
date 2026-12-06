@@ -397,12 +397,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   Future<void> _applyCloudState(Map<String, dynamic> merged) async {
     state = _decodeState(merged);
     if (state.people.isNotEmpty) {
-      state = state.copyWith(people: [
-        for (final p in state.people)
-          p.copyWith(
-            netBalance: buildPersonLedger(person: p, transactions: state.transactions).closingBalance,
-          ),
-      ]);
+      state = state.copyWith(people: [for (final p in state.people) _rebalanced(p)]);
     }
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1113,13 +1108,22 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// deleting a transaction moves the balance with it.
   void refreshPeopleBalances() {
     if (state.people.isEmpty) return;
-    final updated = [
-      for (final p in state.people)
-        p.copyWith(
-          netBalance: buildPersonLedger(person: p, transactions: state.transactions).closingBalance,
-        ),
-    ];
+    final updated = [for (final p in state.people) _rebalanced(p)];
     _setStateAndPersist(state.copyWith(people: updated));
+  }
+
+  /// A person who already had a balance before the ledger existed keeps that
+  /// number as their opening balance, so nobody's total drops to zero when
+  /// this ships.
+  PersonAccount _rebalanced(PersonAccount p) {
+    final ledger = buildPersonLedger(person: p, transactions: state.transactions);
+    if (ledger.entries.isEmpty && ledger.unclassified.isEmpty) {
+      if (p.openingBalance == 0 && p.netBalance != 0) {
+        return p.copyWith(openingBalance: p.netBalance);
+      }
+      return p;
+    }
+    return p.copyWith(netBalance: ledger.closingBalance);
   }
 
   /// Finds a person the way people actually type names.
