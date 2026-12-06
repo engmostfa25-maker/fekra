@@ -293,6 +293,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       subtitle: 'من ${fmtHour12(s.quietStartHour)} إلى ${fmtHour12(s.quietEndHour)}',
                       onTap: () => _configureQuietHours(context, ref),
                     ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.sparkles,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'اقتراح مواعيد من الفراغات',
+                    subtitle: s.gapSuggestEnabled
+                        ? 'الساعة ${fmtHour12(s.gapSuggestHour)}: نقترح جلسة في فراغ بكرة'
+                        : 'مقفول: مفيش اقتراح بوقت فاضي',
+                    value: s.gapSuggestEnabled,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(gapSuggestEnabled: v)),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.bell_fill,
                     iconBg: const Color(0xFFFF3B30),

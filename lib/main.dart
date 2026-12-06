@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/utils/time_format.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
 import 'models/fekra_models.dart';
 import 'features/wallet/services/bank_notification_service.dart';
@@ -488,6 +489,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       }
     } else if (payload == 'sub_radar') {
       rootNavigatorKey.currentContext?.go('/wallet');
+    } else if (payload != null && payload.startsWith('gap_suggest:')) {
+      _acceptGapSuggestion(payload.substring('gap_suggest:'.length));
     } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {
@@ -511,6 +514,50 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
         category: category,
       );
     }
+  }
+
+  /// The evening suggestion was tapped: put the session in that stretch, but
+  /// only while it is still free. The agenda may have changed since the alert
+  /// was scheduled, and a session dropped on top of a booking is worse than
+  /// no session at all.
+  void _acceptGapSuggestion(String json) {
+    final navContext = rootNavigatorKey.currentContext;
+    DateTime? start;
+    DateTime? end;
+    var title = 'جلسة تطوير مهارة';
+    try {
+      final m = jsonDecode(json) as Map<String, dynamic>;
+      start = DateTime.tryParse(m['s'] as String? ?? '');
+      end = DateTime.tryParse(m['e'] as String? ?? '');
+      final asked = (m['t'] as String? ?? '').trim();
+      if (asked.isNotEmpty) title = asked;
+    } catch (e) {
+      debugPrint('gap_suggest payload parse failed: $e');
+    }
+
+    void say(String message) {
+      if (navContext == null || !navContext.mounted) return;
+      ScaffoldMessenger.of(navContext).showSnackBar(SnackBar(content: Text(message)));
+      navContext.go('/calendar');
+    }
+
+    if (start == null || end == null || !end.isAfter(start) || !start.isAfter(DateTime.now())) {
+      say('الفراغ ده عدّى. هجيبلك فراغ جديد بكرة بالليل');
+      return;
+    }
+    final state = ref.read(fekraProvider);
+    if (!state.isSlotFree(start, end)) {
+      say('الفراغ ده اتغيّر، مش هضيف جلسة فوق ميعاد. شوف الأجندة');
+      return;
+    }
+    ref.read(fekraProvider.notifier).addEvent(
+          title: title,
+          type: EventType.skill,
+          startTime: start,
+          endTime: end,
+          scheduleReminders: true,
+        );
+    say('ضفنا «$title» من ${fmtTime12(start)} لـ ${fmtTime12(end)} ✅');
   }
 
   @override

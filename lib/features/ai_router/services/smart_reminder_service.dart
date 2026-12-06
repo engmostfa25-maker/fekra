@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../../core/services/device_timezone.dart';
@@ -103,14 +105,20 @@ class SmartReminderService {
     _quietEnd = endHour;
   }
 
+  /// True when [hour] falls inside the user's quiet hours.
+  static bool inQuietHours(int hour) {
+    final start = _quietStart;
+    if (start == null || start == _quietEnd) return false;
+    return start > _quietEnd
+        ? (hour >= start || hour < _quietEnd)
+        : (hour >= start && hour < _quietEnd);
+  }
+
   /// Moves a scheduled time out of the quiet-hours window to its end.
   static tz.TZDateTime _applyQuietHours(tz.TZDateTime t) {
-    final start = _quietStart;
-    if (start == null || start == _quietEnd) return t;
-    final h = t.hour;
-    final inQuiet = start > _quietEnd ? (h >= start || h < _quietEnd) : (h >= start && h < _quietEnd);
-    if (!inQuiet) return t;
-    var end = tz.TZDateTime(t.location, t.year, t.month, t.day, _quietEnd);
+    if (!inQuietHours(t.hour)) return t;
+    final endHour = _quietEnd;
+    var end = tz.TZDateTime(t.location, t.year, t.month, t.day, endHour);
     if (!end.isAfter(t)) end = end.add(const Duration(days: 1));
     return end;
   }
@@ -506,6 +514,48 @@ class SmartReminderService {
       );
     } catch (e) {
       debugPrint('Error scheduling nightly review notification: $e');
+    }
+  }
+
+  // Gap suggestion: one evening alert that names tomorrow's free stretch.
+  // The body and the slot it offers are computed by GapSuggestionService from
+  // work hours, appointments, quiet hours and prayer times, then handed here;
+  // tapping it adds the session (see the gap_suggest payload in main).
+  static const int _gapSuggestId = 99997;
+
+  static Future<void> syncGapSuggestion({
+    required bool enabled,
+    required DateTime fireAt,
+    DateTime? sessionStart,
+    DateTime? sessionEnd,
+    String title = '📅 فراغ بكرة في فكرتك',
+    String body = '',
+    String sessionTitle = '',
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.cancel(id: _gapSuggestId);
+      if (!enabled || sessionStart == null || sessionEnd == null) return;
+      final when = tz.TZDateTime.from(fireAt, tz.local);
+      if (!when.isAfter(tz.TZDateTime.now(tz.local))) return;
+      // Quiet hours are respected by not asking at all, not by moving the
+      // question to the morning, where "tomorrow" would name the wrong day.
+      if (inQuietHours(when.hour)) return;
+      await _zonedScheduleWithExactFallback(
+        id: _gapSuggestId,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: _notifDetails,
+        payload: 'gap_suggest:${jsonEncode({
+          's': sessionStart.toIso8601String(),
+          'e': sessionEnd.toIso8601String(),
+          't': sessionTitle,
+        })}',
+      );
+    } catch (e) {
+      debugPrint('syncGapSuggestion failed: $e');
     }
   }
 

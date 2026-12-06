@@ -10,6 +10,9 @@ import '../features/agenda/views/timeline_view.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
+import '../features/suggestions/gap_finder.dart';
+import '../features/suggestions/gap_suggestion_service.dart';
+import '../core/utils/time_format.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
@@ -78,15 +81,33 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             onPressed: () {
+              // The same free-gap finder the evening suggestion uses, so this
+              // button never drops a session on top of work or an appointment.
               final tomorrow = DateTime.now().add(const Duration(days: 1));
+              final day = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+              final gap = state.bestGapFor(day);
+              if (gap == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('مفيش فراغ مناسب بكرة. عدّل مواعيدك أو ساعات شغلك وجرب تاني'),
+                  ),
+                );
+                return;
+              }
+              final session = sessionLengthFor(gap);
+              final end = gap.start.add(session);
               notifier.addEvent(
-                title: 'قناص الفراغات: ${state.profile.targetSkill}',
+                title: GapSuggestionService.sessionTitleFor(state.profile),
                 type: EventType.skill,
-                startTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 19),
-                endTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 30),
+                startTime: gap.start,
+                endTime: end,
               );
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('ضفنا جلسة تطوير مهارة')),
+                SnackBar(
+                  content: Text(
+                    'ضفنا جلسة من ${fmtTime12(gap.start)} لـ ${fmtTime12(end)}',
+                  ),
+                ),
               );
             },
             child: const Row(

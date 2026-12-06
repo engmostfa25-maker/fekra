@@ -6,6 +6,8 @@ import '../models/fekra_models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/fekra_provider.dart';
 import '../core/utils/time_format.dart';
+import '../features/suggestions/gap_finder.dart';
+import '../features/suggestions/gap_suggestion_service.dart';
 import '../widgets/time_picker_12h.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -534,16 +536,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       borderRadius: BorderRadius.circular(14),
                       padding: const EdgeInsets.symmetric(vertical: 11),
                       onPressed: () {
-                        final tomorrow = DateTime.now().add(const Duration(days: 1));
-                        final start = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 11);
+                        // Next day off, then the free-gap finder: work hours,
+                        // appointments, quiet hours and prayer times all count.
+                        final day = GapSuggestionService.nextDayOff(p, DateTime.now());
+                        final gap = day == null ? null : ref.read(fekraProvider).bestGapFor(day);
+                        if (day == null || gap == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('مفيش يوم إجازة فيه فراغ في الأسبوعين الجايين. عدّل مواعيدك وجرب تاني'),
+                            ),
+                          );
+                          return;
+                        }
+                        final wanted = Duration(minutes: p.vacationStudyMinutes);
+                        final session = gap.length >= wanted ? wanted : sessionLengthFor(gap);
+                        final skill = p.targetSkill.trim();
                         notifier.addEvent(
-                          title: 'تطوير ذات: ${p.targetSkill}',
+                          title: skill.isEmpty ? 'تطوير ذات' : 'تطوير ذات: $skill',
                           type: EventType.skill,
-                          startTime: start,
-                          endTime: start.add(Duration(minutes: p.vacationStudyMinutes)),
+                          startTime: gap.start,
+                          endTime: gap.start.add(session),
                         );
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('تمت جدولة جلسة التعلم في إجازتك القادمة داخل الأجندة')),
+                          SnackBar(
+                            content: Text(
+                              'حجزنا جلسة ${GapSuggestionService.lengthWord(session)} '
+                              'يوم ${arabicWeekdayName(day.weekday)} '
+                              'من ${fmtTime12(gap.start)} لـ ${fmtTime12(gap.start.add(session))}',
+                            ),
+                          ),
                         );
                       },
                       child: const Text(
