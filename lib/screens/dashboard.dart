@@ -74,7 +74,7 @@ class DashboardScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'احكي يومك لمساعدك الصوتي...',
+                                'احكي يومك لميرا...',
                                 style: TextStyle(
                                   color: theme.colorScheme.onSurfaceVariant,
                                   fontSize: 12.5,

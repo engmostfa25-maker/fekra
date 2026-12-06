@@ -707,13 +707,13 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('فكرة معاك',
+                  const Text('ميرا معاك',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
                   Text(
                     q == null
-                        ? 'مساعدك الصوتي'
+                        ? 'ميرا'
                         : quotaOut
                             ? 'خلصت رسايل الشهر'
                             : 'باقي ${q.remaining} رسالة من ${q.allowance}',

@@ -195,7 +195,7 @@ Deno.serve(async (req: Request) => {
     const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${JSON.stringify(compactCtx).slice(0, 2500)}\n\n`;
     const conversationInput = dataBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
 
-    const systemInstruction = `أنت «فكرة»، صاحب المستخدم اللي بيسمعه ويعرف أرقامه. ${dialectRule}
+    const systemInstruction = `أنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.

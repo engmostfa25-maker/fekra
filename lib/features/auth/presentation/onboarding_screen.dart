@@ -16,9 +16,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   final List<_OnboardingSlideData> _slides = const [
     _OnboardingSlideData(
-      title: 'صاحبك الصوتي اللي يفتكر معاك',
+      title: 'ميرا.. صاحبتك اللي بتفتكر معاك',
       subtitle:
-          'احكيله يومك، فضفضله، وراجعوا أهدافك وتقدمك سوا. هيسمعك بالمصري، يفتكر المهم، ويقترح عليك خطوة عملية تناسبك.',
+          'احكيلها يومك، فضفضلها، وراجعوا أهدافك وتقدمك سوا. ميرا بتسمعك بالمصري، بتفتكر المهم، وبتقترح عليك خطوة عملية تناسبك.',
       icon: CupertinoIcons.mic_fill,
       accentColor: Color(0xFF007AFF),
       gradient: [Color(0xFF007AFF), Color(0xFF5856D6)],

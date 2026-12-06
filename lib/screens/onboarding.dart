@@ -115,7 +115,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'مساعدك الشخصي في الوقت، المصاريف، الالتزامات، دفتر الناس، وأهدافك.',
+                        'ميرا مساعدتك الشخصية في الوقت، المصاريف، الالتزامات، دفتر الناس، وأهدافك.',
                         style: TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                     ],
