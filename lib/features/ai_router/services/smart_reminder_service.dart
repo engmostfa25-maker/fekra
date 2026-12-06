@@ -8,7 +8,10 @@ class SmartReminderService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
   static bool _isInitialized = false;
 
-  static const String channelId = 'fekra_smart_reminders';
+  // v2: the sound lives on the channel, and Android freezes a channel's sound
+  // once it exists. A new id is the only way to give existing installs the
+  // app's own notification sound instead of the phone default.
+  static const String channelId = 'fekra_smart_reminders_v2';
   static const String channelName = 'تنبيهات فكرة الذكية';
   static const String channelDescription = 'تنبيهات الحصص والمذاكرة والمراجعة اليومية';
 
@@ -62,6 +65,8 @@ class SmartReminderService {
             description: channelDescription,
             importance: Importance.max,
             enableVibration: true,
+            sound: RawResourceAndroidNotificationSound('fekra_notification'),
+            playSound: true,
           ),
         );
       }

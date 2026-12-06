@@ -47,6 +47,10 @@ class VoiceCallReminderService {
       // Listen to CallKit incoming/accepted/declined events
       _setupCallKitListener();
 
+      // Drop any call left ringing by an earlier session (old test call or a
+      // reminder that was never answered), so it cannot resurface later.
+      await clearStaleCalls();
+
       _isInitialized = true;
       debugPrint('VoiceCallReminderService initialized successfully (enabled: $_isVoiceCallEnabled)');
     } catch (e) {
@@ -168,7 +172,7 @@ class VoiceCallReminderService {
       android: const AndroidParams(
         isCustomNotification: false,
         isShowLogo: false,
-        ringtonePath: 'system_ringtone_default',
+        ringtonePath: 'fekra_ringtone',
         backgroundColor: '#090A10',
         actionColor: '#10B981',
         textColor: '#FFFFFF',
@@ -262,10 +266,12 @@ class VoiceCallReminderService {
         scheduledDate: snoozeTime,
         notificationDetails: const NotificationDetails(
           android: AndroidNotificationDetails(
-            'fekra_smart_reminders',
+            'fekra_smart_reminders_v2',
             'تنبيهات فكرة الذكية',
             importance: Importance.max,
             priority: Priority.high,
+            sound: RawResourceAndroidNotificationSound('fekra_notification'),
+            playSound: true,
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),
         ),
@@ -279,33 +285,29 @@ class VoiceCallReminderService {
     }
   }
 
-  /// Test simulator: allows the user to immediately preview the ringing call and TTS speech
-  static Future<void> testSimulateCall([BuildContext? context]) async {
-    const testId = 'test_preview_call_101';
-    const testTitle = 'جلسة مراجعة فيزياء وحل تدريبات';
-    const testCat = 'study_session';
-    const testPlace = 'السنتر التعليمي';
-
-    if (kIsWeb) {
-      final navContext = context ?? rootNavigatorKey.currentContext;
-      if (navContext != null) {
-        InCallScreen.show(
-          navContext,
-          eventId: testId,
-          title: testTitle,
-          category: testCat,
-          instructorOrPlace: testPlace,
-        );
+  /// Ends any call still marked active from an earlier session.
+  ///
+  /// The call plugin keeps the last shown call around, and a call that was
+  /// never answered or declined can be shown again the next time the app is
+  /// opened. Nothing real survives a restart, so everything active is ended
+  /// here at startup.
+  static Future<void> clearStaleCalls() async {
+    if (kIsWeb) return;
+    try {
+      final active = await FlutterCallkitIncoming.activeCalls();
+      for (final call in active) {
+        final id = call.id;
+        if (id.isNotEmpty) {
+          await FlutterCallkitIncoming.endCall(id);
+        }
       }
-      return;
+      await FlutterCallkitIncoming.endAllCalls();
+      if (active.isNotEmpty) {
+        debugPrint('Cleared ${active.length} stale call(s) on startup');
+      }
+    } catch (e) {
+      debugPrint('clearStaleCalls skipped: $e');
     }
-
-    await triggerIncomingCall(
-      id: testId,
-      title: testTitle,
-      category: testCat,
-      instructorOrPlace: testPlace,
-    );
   }
 
   /// Speaks an assistant conversational reply in Arabic using FlutterTts when enabled.

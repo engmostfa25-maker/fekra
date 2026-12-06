@@ -10,6 +10,7 @@ import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/account/account_deletion.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:audioplayers/audioplayers.dart';
 import '../features/auth/services/app_lock_service.dart';
 import '../features/wallet/services/bank_notification_service.dart';
 import '../core/services/data_export.dart';
@@ -302,8 +303,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       return Column(
                         children: [
                           _SwitchTile(
-                            icon: CupertinoIcons.phone_fill,
-                            iconBg: const Color(0xFF34C759),
+                            icon: CupertinoIcons.phone_fill,                            iconBg: const Color(0xFF34C759),
                             title: 'تذكير كمكالمة صوتية (Voice Call)',
                             subtitle: 'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة',
                             value: isVoiceCall,
@@ -318,11 +318,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           _SettingsTile(
                             icon: CupertinoIcons.speaker_2_fill,
                             iconBg: const Color(0xFF007AFF),
-                            title: 'تجربة مكالمة تذكير الآن',
-                            subtitle: 'اختبار شاشة الرنين الكاملة ومحرك النطق الصوتي العربي',
-                            onTap: () {
-                              VoiceCallReminderService.testSimulateCall(context);
-                            },
+                            title: 'أصوات فكرة',
+                            subtitle: 'رنة المكالمة ونغمة الإشعار من التطبيق نفسه',
+                            onTap: () => _showFekraSoundsDialog(context),
                           ),
                         ],
                       );
@@ -1232,6 +1230,75 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: const Text('إغلاق'),
           ),
         ],
+      ),
+    );
+  }
+
+  static final AudioPlayer _soundPreviewPlayer = AudioPlayer();
+
+  /// Lets him hear the app's own ringtone and notification sound.
+  void _showFekraSoundsDialog(BuildContext context) {
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          Future<void> play(String file) async {
+            try {
+              await _soundPreviewPlayer.stop();
+              await _soundPreviewPlayer.play(AssetSource('sounds/$file'));
+            } catch (_) {}
+          }
+
+          Widget row(IconData icon, String label, String file) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      onPressed: () => play(file),
+                      child: Icon(icon, size: 30, color: const Color(0xFF4F46E5)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+
+          return CupertinoAlertDialog(
+            title: const Text('أصوات فكرة'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 6),
+                const Text(
+                  'دي الرنة اللي هتشتغل لما مكالمة تذكير تجيلك، والنغمة اللي هتنبهك على أي إشعار من فكرة.',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 10),
+                row(CupertinoIcons.phone_fill, 'رنة المكالمة', 'fekra_ringtone.ogg'),
+                row(CupertinoIcons.bell_fill, 'نغمة الإشعار', 'fekra_notification.ogg'),
+              ],
+            ),
+            actions: [
+              CupertinoDialogAction(
+                isDefaultAction: true,
+                onPressed: () async {
+                  await _soundPreviewPlayer.stop();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('قفل'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

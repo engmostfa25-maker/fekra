@@ -9,7 +9,7 @@ import '../models/muslim_settings_model.dart';
 class PrayerTimeService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
 
-  static const String prayerChannelId = 'fekra_prayer_times_channel';
+  static const String prayerChannelId = 'fekra_prayer_times_channel_v2';
   static const String prayerChannelName = 'مواقيت الصلاة والأذان (فكرة)';
   static const String prayerChannelDesc = 'تنبيهات ومواقيت الصلوات الخمس في تطبيق فكرة';
 
@@ -222,6 +222,8 @@ class PrayerTimeService {
                 importance: Importance.max,
                 priority: Priority.high,
                 enableVibration: true,
+                sound: RawResourceAndroidNotificationSound('fekra_notification'),
+                playSound: true,
               ),
               iOS: DarwinNotificationDetails(
                 sound: 'default',
