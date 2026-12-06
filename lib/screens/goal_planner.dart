@@ -2,8 +2,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
+
+/// Product decision pending: when cancelling a goal that holds money, either
+/// release it straight to available-to-spend (false) or ask at that moment
+/// whether to release it or move it to another goal (true).
+const bool kAskWhereSavedMoneyGoes = false;
 
 class GoalPlannerScreen extends ConsumerWidget {
   const GoalPlannerScreen({Key? key}) : super(key: key);
@@ -72,7 +78,7 @@ class GoalPlannerScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${state.totalGoalReserved.toStringAsFixed(0)} $cur',
+                      '${state.totalLockedInGoals.toStringAsFixed(0)} $cur',
                       style: const TextStyle(color: Color(0xFF64D2FF), fontSize: 22, fontWeight: FontWeight.w800),
                     ),
                   ],
@@ -125,7 +131,17 @@ class GoalPlannerScreen extends ConsumerWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(g.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface)),
+                          Expanded(child: Text(g.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(CupertinoIcons.pencil, size: 18),
+                            onPressed: () => _showEditGoalDialog(context, ref, g),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(CupertinoIcons.trash, size: 18, color: Color(0xFFFF3B30)),
+                            onPressed: () => _confirmCancelGoal(context, ref, g, cur),
+                          ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
@@ -212,6 +228,96 @@ class GoalPlannerScreen extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: const FekraBottomNav(currentIndex: 0),
+    );
+  }
+
+  void _showEditGoalDialog(BuildContext context, WidgetRef ref, SavingsGoal g) {
+    final titleCtrl = TextEditingController(text: g.title);
+    final targetCtrl = TextEditingController(text: g.targetAmount.toStringAsFixed(0));
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('تعديل الهدف'),
+        content: Material(
+          color: Colors.transparent,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 10),
+            CupertinoTextField(controller: titleCtrl, placeholder: 'اسم الهدف'),
+            const SizedBox(height: 8),
+            CupertinoTextField(controller: targetCtrl, keyboardType: TextInputType.number, placeholder: 'المبلغ المستهدف'),
+            const SizedBox(height: 8),
+            Text('المحوش ${g.savedAmount.toStringAsFixed(0)} هيفضل زي ما هو',
+                style: const TextStyle(fontSize: 12)),
+          ]),
+        ),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              final amt = double.tryParse(targetCtrl.text) ?? 0;
+              if (titleCtrl.text.trim().isEmpty || amt <= 0) return;
+              ref.read(fekraProvider.notifier).updateGoal(g.id, title: titleCtrl.text, targetAmount: amt);
+              Navigator.pop(ctx);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmCancelGoal(BuildContext context, WidgetRef ref, SavingsGoal g, String cur) {
+    final notifier = ref.read(fekraProvider.notifier);
+    final others = ref.read(fekraProvider).goals.where((x) => x.id != g.id).toList();
+    final saved = g.savedAmount.toStringAsFixed(0);
+    final hasMoney = g.savedAmount > 0;
+    final msg = hasMoney
+        ? 'هتلغي هدف "${g.title}". المبلغ المحوش $saved $cur '
+            '${kAskWhereSavedMoneyGoes ? 'اختار هيروح فين.' : 'هيرجع للمتاح للصرف.'} '
+            'عمليات الحصالة القديمة هتفضل في السجل.'
+        : 'هتلغي هدف "${g.title}". مفيش فلوس محوشة فيه.';
+    showCupertinoDialog(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('إلغاء الهدف'),
+        content: Text(msg),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              notifier.cancelGoal(g.id);
+              Navigator.pop(ctx);
+            },
+            child: Text(hasMoney ? 'إلغاء ورجّع $saved $cur للمتاح' : 'إلغاء الهدف'),
+          ),
+          if (kAskWhereSavedMoneyGoes && hasMoney && others.isNotEmpty)
+            CupertinoDialogAction(
+              onPressed: () {
+                Navigator.pop(ctx);
+                showCupertinoDialog(
+                  context: context,
+                  builder: (c2) => CupertinoAlertDialog(
+                    title: const Text('انقل المحوش لهدف'),
+                    actions: [
+                      for (final o in others)
+                        CupertinoDialogAction(
+                          onPressed: () {
+                            notifier.cancelGoal(g.id, moveToGoalId: o.id);
+                            Navigator.pop(c2);
+                          },
+                          child: Text(o.title),
+                        ),
+                      CupertinoDialogAction(onPressed: () => Navigator.pop(c2), child: const Text('رجوع')),
+                    ],
+                  ),
+                );
+              },
+              child: const Text('انقل المبلغ لهدف تاني'),
+            ),
+        ],
+      ),
     );
   }
 

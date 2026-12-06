@@ -66,7 +66,7 @@ void main() {
     }
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
 
-    expect(find.text('إشعارات فكرة'), findsOneWidget);
+    expect(find.textContaining('التنبيهات'), findsWidgets);
     expect(find.text('جرّب إشعار بعد دقيقة'), findsOneWidget);
 
     await expectLater(

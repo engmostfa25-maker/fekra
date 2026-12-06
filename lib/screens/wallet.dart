@@ -60,7 +60,7 @@ class WalletScreen extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            fmt(state.availableBalance),
+                            fmt(state.totalMoney),
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w800,
@@ -84,6 +84,13 @@ class WalletScreen extends ConsumerWidget {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        state.totalLockedInGoals > 0
+                            ? 'منها ${fmt(state.totalLockedInGoals)} محجوزة في الحصالة • المتاح للصرف ${fmt(state.availableBalance)}'
+                            : 'كله متاح للصرف',
+                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 16),
                       Row(

@@ -251,11 +251,11 @@ class SavingsGoal {
   double get progress =>
       targetAmount <= 0 ? 0 : (savedAmount / targetAmount).clamp(0.0, 1.0);
 
-  SavingsGoal copyWith({double? savedAmount, String? planType, double? monthlyAllocation}) {
+  SavingsGoal copyWith({String? title, double? targetAmount, double? savedAmount, String? planType, double? monthlyAllocation}) {
     return SavingsGoal(
       id: id,
-      title: title,
-      targetAmount: targetAmount,
+      title: title ?? this.title,
+      targetAmount: targetAmount ?? this.targetAmount,
       savedAmount: savedAmount ?? this.savedAmount,
       planType: planType ?? this.planType,
       monthlyAllocation: monthlyAllocation ?? this.monthlyAllocation,

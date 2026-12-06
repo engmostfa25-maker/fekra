@@ -66,9 +66,16 @@ class FekraState {
       .where((t) => t.type == TransactionType.income)
       .fold(0.0, (sum, t) => sum + t.amount);
 
+  /// Single source of truth for money locked in savings goals. Everything that
+  /// shows or uses "available to spend" subtracts exactly this number.
+  double get totalLockedInGoals =>
+      goals.fold(0.0, (sum, g) => sum + g.savedAmount);
+
+  /// Total money before goals take their share.
+  double get totalMoney => profile.monthlySalary + totalIncome - totalExpenses;
+
   double get availableBalance {
-    final base = profile.monthlySalary;
-    final total = base + totalIncome - totalExpenses;
+    final total = totalMoney - totalLockedInGoals;
     return total >= 0 ? total : 0.0;
   }
 
@@ -953,6 +960,36 @@ class FekraNotifier extends StateNotifier<FekraState> {
         date: DateTime.now(),
       ),
     );
+  }
+
+  void updateGoal(String id, {String? title, double? targetAmount}) {
+    final t = title?.trim();
+    _setStateAndPersist(state.copyWith(goals: [
+      for (final g in state.goals)
+        g.id == id
+            ? g.copyWith(
+                title: (t == null || t.isEmpty) ? null : t,
+                targetAmount: (targetAmount != null && targetAmount > 0) ? targetAmount : null,
+              )
+            : g,
+    ]));
+  }
+
+  /// Cancels a goal. Its payment-log entries stay. The saved money either goes
+  /// back to available-to-spend (default, nothing to do: it is no longer locked)
+  /// or is moved to [moveToGoalId].
+  void cancelGoal(String id, {String? moveToGoalId}) {
+    final idx = state.goals.indexWhere((g) => g.id == id);
+    if (idx == -1) return;
+    final saved = state.goals[idx].savedAmount;
+    final remaining = state.goals.where((g) => g.id != id).toList();
+    final moved = (moveToGoalId != null && remaining.any((g) => g.id == moveToGoalId))
+        ? [
+            for (final g in remaining)
+              g.id == moveToGoalId ? g.copyWith(savedAmount: g.savedAmount + saved) : g
+          ]
+        : remaining;
+    _setStateAndPersist(state.copyWith(goals: moved));
   }
 
   void addPerson({
