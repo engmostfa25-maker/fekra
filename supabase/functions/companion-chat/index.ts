@@ -534,7 +534,17 @@ ${dialectOverride}`;
     });
   } catch (error) {
     console.error("companion-chat failed:", error);
-    return jsonResponse({ error: "تعذر تجهيز الرد الآن. حاول مرة أخرى بعد قليل." }, 500);
+    // Same rule as the model-refusal path: answer with something readable in
+    // Arabic instead of a bare error the app can only show as a failure.
+    return new Response(JSON.stringify({
+      reply: "حصلت مشكلة مؤقتة عندي ومقدرتش أجهزلك رد. جرّب تاني بعد شوية، والتسجيل العادي (مصاريف ومواعيد) شغال عادي.",
+      memory_summary: "",
+      journal_entry: "",
+      progress_note: "",
+      next_step: "",
+      action_text: "",
+      layer: "error",
+    }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 });
 
