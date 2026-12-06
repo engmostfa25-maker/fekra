@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
+import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
 import '../../../core/services/alert_sound_service.dart';
@@ -28,12 +28,7 @@ class SmartReminderService {
     }
 
     try {
-      tz.initializeTimeZones();
-      try {
-        tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
-      } catch (_) {
-        tz.setLocalLocation(tz.local);
-      }
+      await DeviceTimezone.sync();
 
       const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
       const darwinSettings = DarwinInitializationSettings(
@@ -591,14 +586,19 @@ class SmartReminderService {
   /// Re-arms every upcoming event. Reminders are otherwise only scheduled at
   /// the moment they are created, so events made in an earlier install (or
   /// whose alarm the system dropped) would never ring again.
-  static Future<int> rescheduleUpcomingEvents(AppDatabase db) async {
+  /// [wallStartById] holds the start time each event shows in the app (local
+  /// wall time). The database keeps absolute instants, which move by the zone
+  /// offset after travel, so the app's own time wins when it has one.
+  static Future<int> rescheduleUpcomingEvents(AppDatabase db,
+      {Map<String, DateTime> wallStartById = const {}}) async {
     if (kIsWeb) return 0;
     if (!_isInitialized) await initialize();
     try {
       final all = await db.select(db.eventsTable).get();
       final now = DateTime.now();
+      DateTime startOf(dynamic r) => wallStartById[r.id] ?? r.startTime;
       final rows = all
-          .where((r) => !r.isCompleted && r.startTime.isAfter(now))
+          .where((r) => !r.isCompleted && startOf(r).isAfter(now))
           .take(200)
           .toList();
       var armed = 0;
@@ -609,7 +609,7 @@ class SmartReminderService {
           category: r.category,
           subjectName: r.subjectName,
           instructorOrPlace: r.instructorOrPlace,
-          startTime: r.startTime,
+          startTime: startOf(r),
           durationMinutes: r.endTime.difference(r.startTime).inMinutes,
           reminderType: r.reminderType,
         ));

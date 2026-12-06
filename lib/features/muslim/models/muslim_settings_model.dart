@@ -104,6 +104,48 @@ class CityPreset {
     CityPreset(name: 'الكويت', country: 'الكويت', latitude: 29.3759, longitude: 47.9774, defaultMethod: 'kuwait'),
     CityPreset(name: 'الدوحة', country: 'قطر', latitude: 25.2854, longitude: 51.5310, defaultMethod: 'qatar'),
     CityPreset(name: 'عَمّان', country: 'الأردن', latitude: 31.9454, longitude: 35.9284),
+    // باقي العالم
+    CityPreset(name: 'لندن', country: 'بريطانيا', latitude: 51.5072, longitude: -0.1276, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'باريس', country: 'فرنسا', latitude: 48.8566, longitude: 2.3522, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'برلين', country: 'ألمانيا', latitude: 52.52, longitude: 13.405, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'مدريد', country: 'إسبانيا', latitude: 40.4168, longitude: -3.7038, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'روما', country: 'إيطاليا', latitude: 41.9028, longitude: 12.4964, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'إسطنبول', country: 'تركيا', latitude: 41.0082, longitude: 28.9784, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'موسكو', country: 'روسيا', latitude: 55.7558, longitude: 37.6173, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'نيويورك', country: 'أمريكا', latitude: 40.7128, longitude: -74.006, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'شيكاغو', country: 'أمريكا', latitude: 41.8781, longitude: -87.6298, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'لوس أنجلوس', country: 'أمريكا', latitude: 34.0522, longitude: -118.2437, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'تورنتو', country: 'كندا', latitude: 43.6532, longitude: -79.3832, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'مكسيكو سيتي', country: 'المكسيك', latitude: 19.4326, longitude: -99.1332, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'ساو باولو', country: 'البرازيل', latitude: -23.5505, longitude: -46.6333, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'بوينس آيرس', country: 'الأرجنتين', latitude: -34.6037, longitude: -58.3816, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'الدار البيضاء', country: 'المغرب', latitude: 33.5731, longitude: -7.5898, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'الجزائر', country: 'الجزائر', latitude: 36.7538, longitude: 3.0588, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'تونس', country: 'تونس', latitude: 36.8065, longitude: 10.1815, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'طرابلس', country: 'ليبيا', latitude: 32.8872, longitude: 13.1913, defaultMethod: 'egyptian'),
+    CityPreset(name: 'الخرطوم', country: 'السودان', latitude: 15.5007, longitude: 32.5599, defaultMethod: 'egyptian'),
+    CityPreset(name: 'لاغوس', country: 'نيجيريا', latitude: 6.5244, longitude: 3.3792, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'نيروبي', country: 'كينيا', latitude: -1.2921, longitude: 36.8219, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'جوهانسبرغ', country: 'جنوب أفريقيا', latitude: -26.2041, longitude: 28.0473, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'بغداد', country: 'العراق', latitude: 33.3152, longitude: 44.3661, defaultMethod: 'egyptian'),
+    CityPreset(name: 'دمشق', country: 'سوريا', latitude: 33.5138, longitude: 36.2765, defaultMethod: 'egyptian'),
+    CityPreset(name: 'بيروت', country: 'لبنان', latitude: 33.8938, longitude: 35.5018, defaultMethod: 'egyptian'),
+    CityPreset(name: 'القدس', country: 'فلسطين', latitude: 31.7683, longitude: 35.2137, defaultMethod: 'egyptian'),
+    CityPreset(name: 'مسقط', country: 'عُمان', latitude: 23.588, longitude: 58.3829, defaultMethod: 'umm_al_qura'),
+    CityPreset(name: 'المنامة', country: 'البحرين', latitude: 26.2285, longitude: 50.586, defaultMethod: 'umm_al_qura'),
+    CityPreset(name: 'صنعاء', country: 'اليمن', latitude: 15.3694, longitude: 44.191, defaultMethod: 'umm_al_qura'),
+    CityPreset(name: 'جدة', country: 'السعودية', latitude: 21.4858, longitude: 39.1925, defaultMethod: 'umm_al_qura'),
+    CityPreset(name: 'طهران', country: 'إيران', latitude: 35.6892, longitude: 51.389, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'كراتشي', country: 'باكستان', latitude: 24.8607, longitude: 67.0011, defaultMethod: 'karachi'),
+    CityPreset(name: 'لاهور', country: 'باكستان', latitude: 31.5204, longitude: 74.3587, defaultMethod: 'karachi'),
+    CityPreset(name: 'دلهي', country: 'الهند', latitude: 28.6139, longitude: 77.209, defaultMethod: 'karachi'),
+    CityPreset(name: 'دكا', country: 'بنجلاديش', latitude: 23.8103, longitude: 90.4125, defaultMethod: 'karachi'),
+    CityPreset(name: 'جاكرتا', country: 'إندونيسيا', latitude: -6.2088, longitude: 106.8456, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'كوالالمبور', country: 'ماليزيا', latitude: 3.139, longitude: 101.6869, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'سنغافورة', country: 'سنغافورة', latitude: 1.3521, longitude: 103.8198, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'طوكيو', country: 'اليابان', latitude: 35.6762, longitude: 139.6503, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'سيدني', country: 'أستراليا', latitude: -33.8688, longitude: 151.2093, defaultMethod: 'muslim_world_league'),
+    CityPreset(name: 'أوكلاند', country: 'نيوزيلندا', latitude: -36.8485, longitude: 174.7633, defaultMethod: 'muslim_world_league'),
   ];
 }
 
@@ -119,6 +161,10 @@ class MuslimSettings {
   final bool enablePrayerNotifications;
   final int reminderMinutesBefore; // 0 = at adhan, 5/10/15 mins before
   final bool enableConflictProtection; // warn if event overlaps with prayer
+  /// The user confirmed this location (GPS or a city picked by hand).
+  final bool locationConfirmed;
+  /// 'default' (never set), 'gps' or 'manual'.
+  final String locationSource;
 
   const MuslimSettings({
     this.isEnabled = false,
@@ -131,6 +177,8 @@ class MuslimSettings {
     this.enablePrayerNotifications = true,
     this.reminderMinutesBefore = 0,
     this.enableConflictProtection = true,
+    this.locationConfirmed = false,
+    this.locationSource = 'default',
   });
 
   MuslimSettings copyWith({
@@ -144,6 +192,8 @@ class MuslimSettings {
     bool? enablePrayerNotifications,
     int? reminderMinutesBefore,
     bool? enableConflictProtection,
+    bool? locationConfirmed,
+    String? locationSource,
   }) {
     return MuslimSettings(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -156,6 +206,8 @@ class MuslimSettings {
       enablePrayerNotifications: enablePrayerNotifications ?? this.enablePrayerNotifications,
       reminderMinutesBefore: reminderMinutesBefore ?? this.reminderMinutesBefore,
       enableConflictProtection: enableConflictProtection ?? this.enableConflictProtection,
+      locationConfirmed: locationConfirmed ?? this.locationConfirmed,
+      locationSource: locationSource ?? this.locationSource,
     );
   }
 
@@ -170,6 +222,8 @@ class MuslimSettings {
         'enablePrayerNotifications': enablePrayerNotifications,
         'reminderMinutesBefore': reminderMinutesBefore,
         'enableConflictProtection': enableConflictProtection,
+        'locationConfirmed': locationConfirmed,
+        'locationSource': locationSource,
       };
 
   factory MuslimSettings.fromJson(Map<String, dynamic> json) {
@@ -184,6 +238,8 @@ class MuslimSettings {
       enablePrayerNotifications: json['enablePrayerNotifications'] as bool? ?? true,
       reminderMinutesBefore: json['reminderMinutesBefore'] as int? ?? 0,
       enableConflictProtection: json['enableConflictProtection'] as bool? ?? true,
+      locationConfirmed: json['locationConfirmed'] as bool? ?? false,
+      locationSource: json['locationSource'] as String? ?? 'default',
     );
   }
 }

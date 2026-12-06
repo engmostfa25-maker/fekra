@@ -1,3 +1,4 @@
+import '../../../core/services/device_timezone.dart';
 import 'dart:convert';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -68,7 +69,7 @@ class CompanionChatService {
           'companion-chat',
           body: {
             'current_datetime': DateTime.now().toIso8601String(),
-            'timezone': 'Africa/Cairo',
+            'timezone': DeviceTimezone.name,
             'dialect': dialect,
             'history': recentMessages
                 .map((message) {

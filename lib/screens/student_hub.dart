@@ -10,6 +10,7 @@ import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/ai_router/widgets/voice_text_capture_sheet.dart';
 import '../models/fekra_models.dart';
+import '../widgets/time_picker_12h.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
@@ -522,6 +523,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
     final subjectCtrl = TextEditingController();
     final placeCtrl = TextEditingController();
     int selectedHour = 17;
+    int selectedMinute = 0;
     int selectedDayOffset = 0; // 0 = today, 1 = tomorrow
 
     showCupertinoModalPopup(
@@ -586,19 +588,20 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                       const Spacer(),
                       Text('الساعة:', style: TextStyle(fontFamily: 'Cairo', fontSize: 13, color: theme.colorScheme.onSurface)),
                       const SizedBox(width: 8),
-                      DropdownButton<int>(
-                        value: selectedHour,
-                        items: List.generate(16, (i) => i + 8)
-                            .map((h) => DropdownMenuItem(value: h, child: Text('$h:00')))
-                            .toList(),
-                        onChanged: (v) => setMState(() => selectedHour = v ?? 17),
+                      Time12Field(
+                        hour24: selectedHour,
+                        minute: selectedMinute,
+                        onChanged: (h, m) => setMState(() {
+                          selectedHour = h;
+                          selectedMinute = m;
+                        }),
                       ),
                     ],
                 ),
                 Builder(
                   builder: (_) {
                     final now = DateTime.now();
-                    final start = DateTime(now.year, now.month, now.day + selectedDayOffset, selectedHour, 0);
+                    final start = DateTime(now.year, now.month, now.day + selectedDayOffset, selectedHour, selectedMinute);
                     final end = start.add(Duration(minutes: isClass ? 90 : 60));
                     final muslimSettings = ref.read(muslimSettingsProvider);
                     final prayerConflict = PrayerTimeService.checkPrayerConflict(
@@ -644,7 +647,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                   onPressed: () async {
                     if (titleCtrl.text.trim().isEmpty) return;
                     final now = DateTime.now();
-                    final start = DateTime(now.year, now.month, now.day + selectedDayOffset, selectedHour, 0);
+                    final start = DateTime(now.year, now.month, now.day + selectedDayOffset, selectedHour, selectedMinute);
 
                     final item = ParsedEventItem(
                       title: titleCtrl.text.trim(),

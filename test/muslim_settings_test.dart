@@ -63,6 +63,11 @@ void main() {
       expect(find.text('العصر'), findsOneWidget);
       expect(find.text('المغرب'), findsOneWidget);
       expect(find.text('العشاء'), findsOneWidget);
+
+      // The account sync that follows a settings change is debounced by 3s.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 1));
+
     });
   });
 }

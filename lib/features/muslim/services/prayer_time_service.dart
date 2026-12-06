@@ -2,7 +2,7 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
+import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/muslim_settings_model.dart';
 import '../../../core/services/alert_sound_service.dart';
@@ -95,7 +95,7 @@ class PrayerTimeService {
       String detectedName = closestCity.name;
       // If within 30km, use the preset name; otherwise display coordinates
       if (minDistance > 45000) {
-        detectedName = 'موقعي الحالي (${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)})';
+        detectedName = 'موقعي الحالي (قرب ${closestCity.name})';
       }
 
       return currentSettings.copyWith(
@@ -103,6 +103,7 @@ class PrayerTimeService {
         longitude: position.longitude,
         cityName: detectedName,
         calculationMethodKey: closestCity.defaultMethod,
+        locationSource: 'gps',
       );
     } catch (e) {
       debugPrint('Error detecting location: $e');
@@ -146,12 +147,7 @@ class PrayerTimeService {
     if (_isInitialized) return;
     try {
       try {
-        tz.initializeTimeZones();
-        try {
-          tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
-        } catch (_) {
-          tz.setLocalLocation(tz.local);
-        }
+        await DeviceTimezone.sync();
       } catch (tzErr) {
         debugPrint('Timezone init notice: $tzErr');
       }
@@ -199,8 +195,7 @@ class PrayerTimeService {
           try {
             loc = tz.local;
           } catch (_) {
-            tz.initializeTimeZones();
-            loc = tz.local;
+            loc = tz.UTC;
           }
           final tzTime = tz.TZDateTime.from(scheduledTime, loc);
           final title = settings.reminderMinutesBefore > 0

@@ -3,11 +3,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../providers/fekra_provider.dart';
 import '../models/muslim_settings_model.dart';
 import '../services/prayer_time_service.dart';
 
 final muslimSettingsProvider = StateNotifierProvider<MuslimNotifier, MuslimSettings>((ref) {
-  return MuslimNotifier();
+  return MuslimNotifier(ref);
 });
 
 /// Provider for today's calculated prayer times
@@ -27,8 +28,45 @@ final nextPrayerProvider = Provider<PrayerItem?>((ref) {
 class MuslimNotifier extends StateNotifier<MuslimSettings> {
   static const String _storageKey = 'fekra_muslim_settings';
 
-  MuslimNotifier() : super(const MuslimSettings()) {
-    _loadFromStorage();
+  final Ref _ref;
+  bool _hadStored = false;
+
+  /// The settings currently in use.
+  MuslimSettings get current => state;
+
+  MuslimNotifier(this._ref) : super(const MuslimSettings()) {
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _loadFromStorage();
+    // The account copy (inside the synced state) is the one that survives a
+    // reinstall. Push this device's copy up when the account has none, and
+    // adopt the account's copy whenever a sync brings a different one.
+    final fekra = _ref.read(fekraProvider.notifier);
+    final remote = _ref.read(fekraProvider).muslim;
+    if (remote.isEmpty) {
+      // Only a device that really has settings of its own pushes them up.
+      if (_hadStored) fekra.setMuslim(state.toJson());
+    } else {
+      await _adopt(remote);
+    }
+    _ref.listen<Map<String, dynamic>>(fekraProvider.select((s) => s.muslim), (_, next) {
+      if (next.isNotEmpty) _adopt(next);
+    });
+  }
+
+  Future<void> _adopt(Map<String, dynamic> map) async {
+    final incoming = MuslimSettings.fromJson(map);
+    if (jsonEncode(incoming.toJson()) == jsonEncode(state.toJson())) return;
+    state = incoming;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, jsonEncode(incoming.toJson()));
+    } catch (_) {}
+    if (incoming.isEnabled && incoming.enablePrayerNotifications) {
+      await PrayerTimeService.schedulePrayerNotifications(incoming);
+    }
   }
 
   Future<void> _loadFromStorage() async {
@@ -38,6 +76,7 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
       if (jsonStr != null) {
         final map = jsonDecode(jsonStr) as Map<String, dynamic>;
         state = MuslimSettings.fromJson(map);
+        _hadStored = true;
         return;
       }
       // Fresh install or a second phone: the settings are also kept in the
@@ -48,6 +87,7 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
         final map = Map<String, dynamic>.from(cloud);
         state = MuslimSettings.fromJson(map);
         await prefs.setString(_storageKey, jsonEncode(map));
+        _hadStored = true;
       }
     } catch (e) {
       debugPrint('Error loading MuslimSettings from storage: $e');
@@ -58,6 +98,7 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(newSettings.toJson()));
+      _ref.read(fekraProvider.notifier).setMuslim(newSettings.toJson());
 
       // Try syncing to Supabase user metadata if logged in
       try {
@@ -118,14 +159,35 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
     return false;
   }
 
-  /// Select preset city
+  /// Select preset city (picked by hand, which also confirms the location).
   Future<void> selectCity(CityPreset preset) async {
     final updated = state.copyWith(
       cityName: '${preset.name}، ${preset.country}',
       latitude: preset.latitude,
       longitude: preset.longitude,
       calculationMethodKey: preset.defaultMethod,
+      locationSource: 'manual',
+      locationConfirmed: true,
     );
     await updateSettings(updated);
+  }
+
+  /// The user accepted the location currently in use.
+  Future<void> confirmLocation() => updateSettings(state.copyWith(locationConfirmed: true));
+
+  /// The phone's time zone changed (travel). A GPS location is read again so
+  /// the prayer times follow the user; a city picked by hand stays, and only
+  /// the alarms are armed again in the new zone.
+  Future<void> onTimezoneChanged() async {
+    if (state.isEnabled && state.locationSource == 'gps') {
+      final detected = await PrayerTimeService.detectLocation(state);
+      if (detected != null) {
+        await updateSettings(detected.copyWith(locationConfirmed: true));
+        return;
+      }
+    }
+    if (state.isEnabled && state.enablePrayerNotifications) {
+      await PrayerTimeService.schedulePrayerNotifications(state);
+    }
   }
 }

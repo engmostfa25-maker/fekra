@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import '../models/muslim_settings_model.dart';
 import '../providers/muslim_provider.dart';
+import 'location_confirm.dart';
 
 class MuslimSettingsCard extends ConsumerStatefulWidget {
   const MuslimSettingsCard({Key? key}) : super(key: key);
@@ -120,6 +121,9 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                     activeTrackColor: const Color(0xFF10B981),
                     onChanged: (val) async {
                       await notifier.toggleMuslimMode(val);
+                      if (val && mounted && !settings.locationConfirmed) {
+                        await showLocationConfirm(context, notifier);
+                      }
                       if (val && mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
@@ -165,6 +169,19 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                                       settings.cityName,
                                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: theme.colorScheme.onSurface),
                                     ),
+                                    Text(
+                                      !settings.locationConfirmed
+                                          ? 'لسه ما أكدتش موقعك: المستخدم دلوقتي هو الافتراضي'
+                                          : (settings.locationSource == 'manual'
+                                              ? 'مدينة اخترتها بإيدك'
+                                              : 'من موقع الموبايل (GPS)'),
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        color: settings.locationConfirmed
+                                            ? theme.colorScheme.onSurfaceVariant
+                                            : const Color(0xFFB45309),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -179,6 +196,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                                     : () async {
                                         setState(() => _isLocating = true);
                                         final success = await notifier.detectAndApplyLocation();
+                                        if (success) await notifier.confirmLocation();
                                         if (mounted) {
                                           setState(() => _isLocating = false);
                                           ScaffoldMessenger.of(context).showSnackBar(
@@ -424,64 +442,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
   }
 
   void _showCityPicker(BuildContext context, MuslimNotifier notifier) {
-    final theme = Theme.of(context);
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: Container(
-            height: MediaQuery.of(context).size.height * 0.7,
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'اختر مدينتك لحساب المواقيت بدقة:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: theme.colorScheme.onSurface),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: CityPreset.presets.length,
-                    separatorBuilder: (_, __) => Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                    itemBuilder: (context, index) {
-                      final city = CityPreset.presets[index];
-                      return ListTile(
-                        leading: const Icon(CupertinoIcons.location_solid, color: Color(0xFF10B981)),
-                        title: Text(city.name, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: theme.colorScheme.onSurface)),
-                        subtitle: Text(city.country, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
-                        onTap: () {
-                          notifier.selectCity(city);
-                          Navigator.pop(ctx);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    showCityPickerSheet(context, notifier);
   }
 
   void _showCalculationMethodPicker(BuildContext context, MuslimSettings settings, MuslimNotifier notifier) {

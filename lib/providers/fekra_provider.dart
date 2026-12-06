@@ -44,6 +44,9 @@ class FekraState {
   final bool hideBalances;
   final bool isGuest;
   final String authProviderName;
+  /// Muslim-mode settings including the confirmed location. Kept inside the
+  /// synced state so a reinstall gets them back with the rest of the account.
+  final Map<String, dynamic> muslim;
 
   const FekraState({
     required this.profile,
@@ -59,6 +62,7 @@ class FekraState {
     this.hideBalances = false,
     this.isGuest = false,
     this.authProviderName = 'Google',
+    this.muslim = const {},
   });
 
   // Computed getters
@@ -137,6 +141,7 @@ class FekraState {
     bool? hideBalances,
     bool? isGuest,
     String? authProviderName,
+    Map<String, dynamic>? muslim,
   }) {
     return FekraState(
       profile: profile ?? this.profile,
@@ -152,6 +157,7 @@ class FekraState {
       hideBalances: hideBalances ?? this.hideBalances,
       isGuest: isGuest ?? this.isGuest,
       authProviderName: authProviderName ?? this.authProviderName,
+      muslim: muslim ?? this.muslim,
     );
   }
 }
@@ -311,6 +317,16 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (!identical(before, state)) _setStateAndPersist(state);
   }
 
+  /// Arm the work-shift and nightly alerts again, for example after the phone
+  /// moved to another time zone.
+  void resyncReminders() => _syncReminders(state);
+
+  /// Store the muslim-mode settings in the synced state.
+  void setMuslim(Map<String, dynamic> json) {
+    if (jsonEncode(state.muslim) == jsonEncode(json)) return;
+    _setStateAndPersist(state.copyWith(muslim: json));
+  }
+
   void _syncReminders(FekraState s) {
     SmartReminderService.setQuietHours(
       s.settings.quietHoursEnabled ? s.settings.quietStartHour : null,
@@ -409,6 +425,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'hideBalances': s.hideBalances,
         'isGuest': s.isGuest,
         'authProviderName': s.authProviderName,
+        'muslim': s.muslim,
         'profile': {
           'fullName': s.profile.fullName,
           'profession': s.profile.profession,
@@ -554,6 +571,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       hideBalances: map['hideBalances'] as bool? ?? false,
       isGuest: map['isGuest'] as bool? ?? false,
       authProviderName: map['authProviderName'] as String? ?? 'Google',
+      muslim: map['muslim'] is Map ? Map<String, dynamic>.from(map['muslim'] as Map) : const {},
       profile: UserProfile(
         fullName: prof['fullName'] as String? ?? '',
         profession: prof['profession'] as String? ?? '',

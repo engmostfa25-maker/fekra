@@ -1,3 +1,6 @@
+import 'core/services/device_timezone.dart';
+import 'features/muslim/providers/muslim_provider.dart';
+import 'features/muslim/widgets/location_confirm.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
@@ -340,8 +343,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then((_) {
         // Re-arm every upcoming reminder, so events from an earlier install
         // (or whose alarm the system dropped) ring again.
-        SmartReminderService.rescheduleUpcomingEvents(db);
+        SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
         ref.read(fekraProvider.notifier).syncFromCloud();
+        _askLocationOnce();
       });
       _initBankListener();
     });
@@ -380,9 +384,41 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     );
   }
 
+  Map<String, DateTime> _wallStarts() =>
+      {for (final e in ref.read(fekraProvider).events) e.id: e.startTime};
+
+  /// The phone may have changed time zone while the app was in the background.
+  /// Appointments are wall-clock times, so they keep their local time; the
+  /// alarms and prayer times are armed again for the new zone.
+  Future<void> _checkTimezone() async {
+    final changed = await DeviceTimezone.sync();
+    if (!changed || !mounted) return;
+    final db = ref.read(appDatabaseProvider);
+    await SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+    ref.read(fekraProvider.notifier).resyncReminders();
+    await ref.read(muslimSettingsProvider.notifier).onTimezoneChanged();
+  }
+
+  bool _askedLocation = false;
+
+  /// Muslim mode is on but nobody confirmed where the user is: ask once per
+  /// launch, so prayer times are not silently the Cairo default.
+  Future<void> _askLocationOnce() async {
+    if (_askedLocation) return;
+    await Future.delayed(const Duration(seconds: 4));
+    if (!mounted || _askedLocation) return;
+    final m = ref.read(muslimSettingsProvider);
+    if (!m.isEnabled || m.locationConfirmed) return;
+    final ctx = rootNavigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    _askedLocation = true;
+    await showLocationConfirm(ctx, ref.read(muslimSettingsProvider.notifier));
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_checkTimezone());
       _handleOverlayRequest();
     } else if (state == AppLifecycleState.paused) {
       FloatingAvatarService.syncContext(ref.read(fekraProvider));
