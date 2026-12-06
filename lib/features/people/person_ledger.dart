@@ -1,0 +1,151 @@
+import '../../../models/fekra_models.dart';
+
+/// One line of a person's ledger: a transaction and the balance right after
+/// it, so the page can show a running number instead of a mystery total.
+class PersonLedgerEntry {
+  final FekraTransaction transaction;
+  final double runningBalance;
+
+  const PersonLedgerEntry({required this.transaction, required this.runningBalance});
+}
+
+/// The whole picture for one person.
+class PersonLedger {
+  final PersonAccount person;
+  final List<PersonLedgerEntry> entries;
+  final List<FekraTransaction> unclassified;
+
+  const PersonLedger({
+    required this.person,
+    required this.entries,
+    required this.unclassified,
+  });
+
+  double get closingBalance =>
+      entries.isEmpty ? person.openingBalance : entries.last.runningBalance;
+
+  bool get owesYou => closingBalance > 0.005;
+  bool get youOwe => closingBalance < -0.005;
+  bool get isSettled => !owesYou && !youOwe;
+}
+
+/// Egyptian speech names a person in different spellings; compare them after
+/// stripping what people type inconsistently.
+String normalizePersonName(String raw) {
+  var s = raw.trim().toLowerCase();
+  if (s.isEmpty) return '';
+  // Diacritics and tatweel.
+  s = s.replaceAll(RegExp(r'[\u064B-\u0652\u0640]'), '');
+  // Alef, ya and ta marbuta variants.
+  s = s.replaceAll(RegExp(r'[أإآ]'), 'ا');
+  s = s.replaceAll('ى', 'ي');
+  s = s.replaceAll('ة', 'ه');
+  s = s.replaceAll('ؤ', 'و');
+  s = s.replaceAll('ئ', 'ي');
+  // Honorifics and filler people type in front of a name.
+  for (final prefix in ['محمد ', 'م ', 'م. ', 'المهندس ', 'مهندس ', 'الاستاذ ', 'أستاذ ', 'استاذ ']) {
+    if (s.startsWith(prefix)) {
+      final rest = s.substring(prefix.length).trim();
+      // Only strip "محمد" when something follows it: محمد alone is a name.
+      if (rest.isNotEmpty) s = rest;
+    }
+  }
+  s = s.replaceAll(RegExp(r'[^\w\u0621-\u064A ]'), ' ');
+  s = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return s;
+}
+
+/// True when two names are the same person for matching purposes: equal after
+/// normalization, or one is a leading part of the other (مصطفى / مصطفى محمد).
+bool samePersonName(String a, String b) {
+  final na = normalizePersonName(a);
+  final nb = normalizePersonName(b);
+  if (na.isEmpty || nb.isEmpty) return false;
+  if (na == nb) return true;
+  return na.startsWith('$nb ') || nb.startsWith('$na ');
+}
+
+/// The signed effect of a debt row on the balance, from the owner's side.
+/// Positive = the other person owes you.
+double debtDelta(String? direction, double amount) {
+  switch (direction) {
+    case 'lent_to_them': // سلفته / أخد مني
+      return amount;
+    case 'borrowed_from_them': // استلفت منه / أخدت منه
+      return -amount;
+    case 'repayment_received': // سدد لي / رجّع لي
+      return -amount;
+    case 'repayment_paid': // سددت له / رجّعت له
+      return amount;
+    case 'unknown':
+    default:
+      return 0;
+  }
+}
+
+/// Reads the direction out of an Egyptian Arabic clause. Returns null when the
+/// wording does not settle it, so the caller can ask instead of guessing.
+String? directionFromArabic(String clause) {
+  final c = clause
+      .replaceAll(RegExp(r'[\u064B-\u0652\u0640]'), '')
+      .replaceAll(RegExp(r'[أإآ]'), 'ا')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ة', 'ه');
+
+  bool has(List<String> words) => words.any(c.contains);
+
+  // Repayments first: they read like "سدد لي" / "سددت له".
+  if (has(['سدد لي', 'سددلي', 'رجع لي', 'رجّع لي', 'دفع لي', 'دفعلي', 'رد لي'])) {
+    return 'repayment_received';
+  }
+  if (has(['سددت له', 'سددتله', 'رجعت له', 'رجّعت له', 'دفعت له', 'دفعتله', 'رديت له'])) {
+    return 'repayment_paid';
+  }
+  // "أخد مني" / "خد مني": he took from me, so he owes me.
+  if (has(['اخد مني', 'اخد منى', 'خد مني', 'خد منى', 'سلفني', 'سلفنى', 'قرضني'])) {
+    return 'lent_to_them';
+  }
+  // "أخدت منه" / "خدت منه": I took from him, so I owe him.
+  if (has(['اخدت منه', 'اخدت منو', 'خدت منه', 'خدت منو', 'استلفت من', 'استلمت من', 'خدت من'])) {
+    return 'borrowed_from_them';
+  }
+  // Bare verbs with an explicit recipient still settle it.
+  if (has(['سلفته', 'سلفت ل', 'اديته', 'اديت له', 'اديتله', 'قرضته'])) {
+    return 'lent_to_them';
+  }
+  if (has(['استلفت', 'خدت من'])) return 'borrowed_from_them';
+  return null;
+}
+
+/// Builds the running ledger for one person from their transactions.
+PersonLedger buildPersonLedger({
+  required PersonAccount person,
+  required List<FekraTransaction> transactions,
+}) {
+  final mine = <FekraTransaction>[];
+  for (final t in transactions) {
+    final byId = t.personId != null && t.personId == person.id;
+    final byName = t.personId == null && t.personName != null && samePersonName(t.personName!, person.name);
+    if (byId || byName) mine.add(t);
+  }
+  mine.sort((a, b) => a.date.compareTo(b.date));
+
+  var running = person.openingBalance;
+  final entries = <PersonLedgerEntry>[];
+  final unclassified = <FekraTransaction>[];
+  for (final t in mine) {
+    if (t.debtDirection == 'unknown' || (t.debtDirection == null && t.personName != null)) {
+      unclassified.add(t);
+      continue;
+    }
+    running += debtDelta(t.debtDirection, t.amount);
+    entries.add(PersonLedgerEntry(transaction: t, runningBalance: running));
+  }
+  // Newest first for display.
+  final shown = entries.reversed.toList();
+  return PersonLedger(
+    person: person,
+    entries: shown,
+    unclassified: unclassified.reversed.toList(),
+  );
+}

@@ -6,6 +6,7 @@ import '../features/ai_companion/services/local_usage_counter.dart';
 import '../features/subscription/entitlement_service.dart';
 import '../features/vault/vault_watch_service.dart';
 import '../features/skills/services/skill_roadmap_service.dart';
+import '../features/people/person_ledger.dart';
 import '../features/widget/home_widget_service.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -218,6 +219,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
     if (db != null) {
       await _mergeDriftRows(db);
+      await importLegacyPeople(db);
     }
     _syncReminders(state);
     // The server owns the paid plan; adopt its answer once we can reach it.
@@ -394,6 +396,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// Applies a merged snapshot coming from the cloud.
   Future<void> _applyCloudState(Map<String, dynamic> merged) async {
     state = _decodeState(merged);
+    if (state.people.isNotEmpty) {
+      state = state.copyWith(people: [
+        for (final p in state.people)
+          p.copyWith(
+            netBalance: buildPersonLedger(person: p, transactions: state.transactions).closingBalance,
+          ),
+      ]);
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, jsonEncode(_encodeState(state)));
@@ -483,6 +493,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'date': t.date.toIso8601String(),
                   'isRecurringSub': t.isRecurringSub,
                   'personName': t.personName,
+                  'personId': t.personId,
+                  'debtDirection': t.debtDirection,
                 })
             .toList(),
         'people': s.people
@@ -492,6 +504,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'phone': p.phone,
                   'relationTag': p.relationTag,
                   'netBalance': p.netBalance,
+                  'openingBalance': p.openingBalance,
                   'dueDate': p.dueDate?.toIso8601String(),
                 })
             .toList(),
@@ -632,6 +645,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
           date: DateTime.tryParse(t['date'] as String? ?? '') ?? DateTime.now(),
           isRecurringSub: t['isRecurringSub'] as bool? ?? false,
           personName: t['personName'] as String?,
+          personId: t['personId'] as String?,
+          debtDirection: t['debtDirection'] as String?,
         );
       }).toList(),
       people: (map['people'] as List? ?? []).map((raw) {
@@ -642,6 +657,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           phone: p['phone'] as String? ?? '',
           relationTag: p['relationTag'] as String? ?? 'معارف',
           netBalance: (p['netBalance'] as num?)?.toDouble() ?? 0,
+          openingBalance: (p['openingBalance'] as num?)?.toDouble() ?? 0,
           dueDate: p['dueDate'] != null ? DateTime.tryParse(p['dueDate'] as String) : null,
         );
       }).toList(),
@@ -856,6 +872,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     DateTime? date,
     bool? isRecurringSub,
     String? personName,
+    String? personId,
+    String? debtDirection,
     FekraTransaction? tx,
   }) {
     final newTx = tx ??
@@ -868,8 +886,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
           date: date ?? DateTime.now(),
           isRecurringSub: isRecurringSub ?? false,
           personName: personName,
+          personId: personId,
+          debtDirection: debtDirection,
         );
     _setStateAndPersist(state.copyWith(transactions: [newTx, ...state.transactions]));
+    if (newTx.personId != null || newTx.personName != null) refreshPeopleBalances();
     if (newTx.isRecurringSub) _syncReminders(state);
   }
 
@@ -1085,6 +1106,180 @@ class FekraNotifier extends StateNotifier<FekraState> {
           netBalance: delta,
         ),
       );
+    }
+  }
+
+  /// Recomputes every person's balance from their ledger, so editing or
+  /// deleting a transaction moves the balance with it.
+  void refreshPeopleBalances() {
+    if (state.people.isEmpty) return;
+    final updated = [
+      for (final p in state.people)
+        p.copyWith(
+          netBalance: buildPersonLedger(person: p, transactions: state.transactions).closingBalance,
+        ),
+    ];
+    _setStateAndPersist(state.copyWith(people: updated));
+  }
+
+  /// Finds a person the way people actually type names.
+  PersonAccount? findPersonByName(String name) {
+    for (final p in state.people) {
+      if (samePersonName(p.name, name)) return p;
+    }
+    return null;
+  }
+
+  PersonLedger? ledgerFor(String personId) {
+    for (final p in state.people) {
+      if (p.id == personId) {
+        return buildPersonLedger(person: p, transactions: state.transactions);
+      }
+    }
+    return null;
+  }
+
+  /// Records a debt with a person, creating the person when the name is new.
+  /// A null [direction] keeps the amount but marks the row unclassified
+  /// instead of guessing which way the money went.
+  void recordPersonDebt({
+    required String name,
+    required double amount,
+    required String? direction,
+    DateTime? date,
+    String? note,
+  }) {
+    final clean = name.trim();
+    if (clean.isEmpty || amount <= 0) return;
+    var person = findPersonByName(clean);
+    if (person == null) {
+      person = PersonAccount(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        name: clean,
+        phone: '',
+        relationTag: 'معارف',
+        netBalance: 0,
+      );
+      _setStateAndPersist(state.copyWith(people: [...state.people, person]));
+    }
+    final tx = FekraTransaction(
+      id: '${DateTime.now().microsecondsSinceEpoch}-d',
+      type: direction == 'lent_to_them' || direction == 'repayment_paid'
+          ? TransactionType.personLent
+          : TransactionType.personBorrowed,
+      amount: amount,
+      category: 'الناس',
+      description: (note == null || note.trim().isEmpty) ? 'عملية مع ${person.name}' : note.trim(),
+      date: date ?? DateTime.now(),
+      personName: person.name,
+      personId: person.id,
+      debtDirection: direction ?? 'unknown',
+    );
+    _setStateAndPersist(state.copyWith(transactions: [tx, ...state.transactions]));
+    refreshPeopleBalances();
+  }
+
+  /// Gives an unclassified row its direction.
+  void classifyTransaction(String transactionId, String direction) {
+    final updated = [
+      for (final t in state.transactions)
+        t.id == transactionId ? t.copyWith(debtDirection: direction) : t,
+    ];
+    _setStateAndPersist(state.copyWith(transactions: updated));
+    refreshPeopleBalances();
+  }
+
+  /// Two rows for the same person become one: transactions move over and the
+  /// opening balances add up.
+  void mergePeople(String fromId, String toId) {
+    if (fromId == toId) return;
+    PersonAccount? from;
+    PersonAccount? to;
+    for (final p in state.people) {
+      if (p.id == fromId) from = p;
+      if (p.id == toId) to = p;
+    }
+    if (from == null || to == null) return;
+    final people = <PersonAccount>[];
+    for (final p in state.people) {
+      if (p.id == fromId) continue;
+      people.add(p.id == toId
+          ? p.copyWith(openingBalance: p.openingBalance + from.openingBalance)
+          : p);
+    }
+    final moved = [
+      for (final t in state.transactions)
+        t.personId == fromId ? t.copyWith(personId: toId) : t,
+    ];
+    _setStateAndPersist(state.copyWith(people: people, transactions: moved));
+    refreshPeopleBalances();
+  }
+
+  /// One-time fold of the old local people/debts into the account list, so a
+  /// person created by the voice router before this change is not lost and is
+  /// not created twice.
+  Future<void> importLegacyPeople(AppDatabase db) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('fekra_people_import_v1') ?? false) return;
+      final rows = await db.select(db.peopleTable).get();
+      final debts = await db.select(db.debtRecordsTable).get();
+      if (rows.isEmpty) {
+        await prefs.setBool('fekra_people_import_v1', true);
+        return;
+      }
+      final people = List<PersonAccount>.from(state.people);
+      final txns = List<FekraTransaction>.from(state.transactions);
+      final idMap = <String, String>{};
+
+      for (final row in rows) {
+        final existing = people.where((p) => samePersonName(p.name, row.fullName)).toList();
+        if (existing.isNotEmpty) {
+          idMap[row.id] = existing.first.id;
+          if (row.netBalance != 0) {
+            final i = people.indexWhere((p) => p.id == existing.first.id);
+            people[i] = people[i].copyWith(
+              openingBalance: people[i].openingBalance + row.netBalance,
+            );
+          }
+        } else {
+          final id = row.id;
+          idMap[row.id] = id;
+          people.add(PersonAccount(
+            id: id,
+            name: row.fullName,
+            phone: row.phone ?? '',
+            relationTag: 'معارف',
+            netBalance: row.netBalance,
+            openingBalance: row.netBalance,
+          ));
+        }
+      }
+
+      for (final d in debts) {
+        final personId = idMap[d.personId];
+        if (personId == null) continue;
+        if (txns.any((t) => t.id == d.id)) continue;
+        txns.add(FekraTransaction(
+          id: d.id,
+          type: d.direction == 'lent_to_them' || d.direction == 'repayment_paid'
+              ? TransactionType.personLent
+              : TransactionType.personBorrowed,
+          amount: d.amount,
+          category: 'الناس',
+          description: d.note?.trim().isNotEmpty == true ? d.note!.trim() : 'عملية مرحّلة',
+          date: d.createdAt,
+          personId: personId,
+          personName: people.firstWhere((p) => p.id == personId).name,
+          debtDirection: d.direction,
+        ));
+      }
+
+      _setStateAndPersist(state.copyWith(people: people, transactions: txns));
+      refreshPeopleBalances();
+      await prefs.setBool('fekra_people_import_v1', true);
+    } catch (e) {
+      debugPrint('People import skipped: $e');
     }
   }
 

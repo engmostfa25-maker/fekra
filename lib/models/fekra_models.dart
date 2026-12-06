@@ -108,6 +108,11 @@ class FekraTransaction {
   final DateTime date;
   final bool isRecurringSub;
   final String? personName;
+  /// The person this transaction belongs to, when it is a debt.
+  final String? personId;
+  /// lent_to_them | borrowed_from_them | repayment_received | repayment_paid
+  /// | unknown. Null for ordinary expenses and income.
+  final String? debtDirection;
 
   const FekraTransaction({
     required this.id,
@@ -118,7 +123,30 @@ class FekraTransaction {
     required this.date,
     this.isRecurringSub = false,
     this.personName,
+    this.personId,
+    this.debtDirection,
   });
+
+  FekraTransaction copyWith({
+    String? personId,
+    String? debtDirection,
+    double? amount,
+    String? description,
+    DateTime? date,
+  }) {
+    return FekraTransaction(
+      id: id,
+      type: type,
+      amount: amount ?? this.amount,
+      category: category,
+      description: description ?? this.description,
+      date: date ?? this.date,
+      isRecurringSub: isRecurringSub,
+      personName: personName,
+      personId: personId ?? this.personId,
+      debtDirection: debtDirection ?? this.debtDirection,
+    );
+  }
 }
 
 class PersonAccount {
@@ -129,6 +157,9 @@ class PersonAccount {
   /// Positive = they owe you (ليك عنده), Negative = you owe them (عليك ليه)
   final double netBalance;
   final DateTime? dueDate;
+  /// The balance this person had before the ledger existed: imported from the
+  /// old local database, or typed by the person when they add someone.
+  final double openingBalance;
 
   const PersonAccount({
     required this.id,
@@ -137,16 +168,24 @@ class PersonAccount {
     required this.relationTag,
     required this.netBalance,
     this.dueDate,
+    this.openingBalance = 0,
   });
 
-  PersonAccount copyWith({double? netBalance}) {
+  PersonAccount copyWith({
+    double? netBalance,
+    double? openingBalance,
+    String? name,
+    String? phone,
+    String? relationTag,
+  }) {
     return PersonAccount(
       id: id,
-      name: name,
-      phone: phone,
-      relationTag: relationTag,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      relationTag: relationTag ?? this.relationTag,
       netBalance: netBalance ?? this.netBalance,
       dueDate: dueDate,
+      openingBalance: openingBalance ?? this.openingBalance,
     );
   }
 }
