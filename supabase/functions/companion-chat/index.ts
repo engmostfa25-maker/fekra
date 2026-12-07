@@ -235,7 +235,7 @@ Deno.serve(async (req: Request) => {
 
     // ---- Compact per-intent app context (cost lever) ----
     const compactCtx: Record<string, unknown> = {};
-    const keepAlways = ["first_name", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct"];
+    const keepAlways = ["first_name", "education_stage", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct"];
     for (const k of keepAlways) if (ctxObj[k] !== undefined) compactCtx[k] = ctxObj[k];
     if (/(هدف|أهداف|حوش|ادخار|لابتوب)/.test(lastUserText) && ctxObj.goals !== undefined) compactCtx.goals = ctxObj.goals;
     if (/(دين|ديون|سلف|له فلوس|عليه فلوس)/.test(lastUserText) && ctxObj.debts !== undefined) compactCtx.debts = ctxObj.debts;
@@ -244,6 +244,9 @@ Deno.serve(async (req: Request) => {
     // منظم الطلاب دايماً مع المساعد، مش بس لما الكلمة تطابق: هو بيسأل
     // «المواد المضافة» والكلمة مش في الريجيكس، فكان بيرد إن مفيش حاجة.
     if (ctxObj.study !== undefined) compactCtx.study = ctxObj.study;
+    // كلمات المرحلة بتتبعت زي study: لو اتشالت هنا، الموديل بيقول «حصة»
+    // لطالب جامعة أو لخريج مهما كان البرومبت بيقول.
+    if (ctxObj.stage_terms !== undefined) compactCtx.stage_terms = ctxObj.stage_terms;
     if (/(موبايل|تليفون|موبيل|استخدام|ساعات)/.test(lastUserText) && ctxObj.phone !== undefined) compactCtx.phone = ctxObj.phone;
     const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${JSON.stringify(compactCtx).slice(0, 2500)}\n\n`;
     const conversationInput = dataBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
@@ -265,7 +268,17 @@ Deno.serve(async (req: Request) => {
 - لو subjects أو upcoming_schedule فيهم أي عنصر، ممنوع تقول «مفيش مواد مسجلة» أو تطلب منه يضيف مواد. اتكلم عن اللي موجود بالاسم والتاريخ، وابدأ من اللي جاي.
 - نادِه باسمه الأول اللي في first_name بس. ممنوع أي لقب: «Mr» و«أستاذ» و«مهندس» و«يا فندم» و«سيدي» و«حضرتك». لو الاسم مش موجود، نادِه «يا صاحبي».
 `;
-    const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}
+
+    // المرحلة: كلام المساعد يمشي على كلام المستخدم، مش كلمة واحدة للكل.
+    const stageRule = `
+مرحلة المستخدم وكلامه (إلزامي):
+- education_stage في JSON بيقول مرحلة المستخدم: school أو university أو graduate. لو مش موجود، استخدم الكلام المحايد: «جلسة» و«جلسات».
+- school: قول «حصة» و«حصص» و«مدرس» و«سنتر». university: قول «محاضرة» و«محاضرات» و«دكتور» و«مواد» و«سكشن». graduate: قول «كورس» و«كورسات» و«مدرب» و«تدريب».
+- ممنوع تماماً تقول «حصة» أو «حصص» لحد في الجامعة أو خريج، وممنوع تقول «كورس» لحد في المدرسة.
+- لو stage_terms موجود، استخدم كلماته بالحرف: session و sessions و teacher و exam و subject و section.
+- لو المستخدم نفسه استخدم كلمة تانية، امشي على كلمته هو.
+`;
+    const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}${stageRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.
