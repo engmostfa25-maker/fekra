@@ -4,6 +4,10 @@ enum TransactionType { expense, income, personLent, personBorrowed, goalDeposit 
 
 enum CommitmentType { installment, fixedBill, gameya }
 
+/// مصدر الميعاد: المستخدم عمله بنفسه، ولا وقت شغل، ولا صلاة.
+/// الحاجات الثابتة بتتعرض في الأجندة بس، مابتتحفظش ومابتتعدلش.
+enum EventSource { user, workHours, prayer }
+
 class UserProfile {
   final String fullName;
   final String profession;
@@ -95,6 +99,7 @@ class FekraEvent {
   final String id;
   final String title;
   final EventType type;
+  final EventSource source;
   final DateTime startTime;
   final DateTime endTime;
   final double? linkedAmount;
@@ -105,6 +110,7 @@ class FekraEvent {
     required this.id,
     required this.title,
     required this.type,
+    this.source = EventSource.user,
     required this.startTime,
     required this.endTime,
     this.linkedAmount,
@@ -112,11 +118,15 @@ class FekraEvent {
     this.isCompleted = false,
   });
 
+  /// ثابت: مالوش تحكم ولا سحب ولا حذف.
+  bool get isFixed => source != EventSource.user;
+
   FekraEvent copyWith({bool? isCompleted}) {
     return FekraEvent(
       id: id,
       title: title,
       type: type,
+      source: source,
       startTime: startTime,
       endTime: endTime,
       linkedAmount: linkedAmount,

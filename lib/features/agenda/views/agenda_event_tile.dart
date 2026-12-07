@@ -22,13 +22,27 @@ class AgendaEventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = agendaEventColor(event.type);
+    // الثابت ليه لونه الخاص، عشان مايتلخبطش مع مواعيد المستخدم.
+    final color = switch (event.source) {
+      EventSource.workHours => const Color(0xFF5856D6),
+      EventSource.prayer => const Color(0xFF10B981),
+      EventSource.user => agendaEventColor(event.type),
+    };
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
+            if (event.isFixed)
+              Icon(
+                event.source == EventSource.prayer
+                    ? CupertinoIcons.time_solid
+                    : CupertinoIcons.briefcase,
+                color: color,
+                size: 20,
+              )
+            else
             CupertinoButton(
               padding: EdgeInsets.zero,
               minSize: 0,
@@ -77,7 +91,7 @@ class AgendaEventTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                agendaTypeLabel(event.type),
+                agendaEntryLabel(event),
                 style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: color),
               ),
             ),

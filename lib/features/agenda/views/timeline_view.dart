@@ -273,7 +273,11 @@ class _TimelineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = agendaEventColor(event.type);
+    final color = switch (event.source) {
+      EventSource.workHours => const Color(0xFF5856D6),
+      EventSource.prayer => const Color(0xFF10B981),
+      EventSource.user => agendaEventColor(event.type),
+    };
     final todayIndex = agendaDayOf(now).difference(windowStart).inDays;
 
     // البار بياخد اليوم/الأيام اللي الميعاد فيها (زي تايم لاين نوتيون)، مش الساعات.

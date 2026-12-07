@@ -298,7 +298,7 @@ class _DraggableCard extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                agendaTypeLabel(event.type),
+                agendaEntryLabel(event),
                 style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
               ),
               const Spacer(),

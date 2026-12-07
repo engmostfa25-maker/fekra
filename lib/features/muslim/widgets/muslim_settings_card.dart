@@ -272,7 +272,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
 
                     // Sub-toggles
                     _buildSubToggle(
-                      title: 'إظهار الصلوات في الجدول الزمني (Timeline)',
+                      title: 'إظهار الصلوات الخمس في مواعيدي',
                       subtitle: 'تثبيت مواقيت الصلاة كفواصل زمنية هادئة تقسم اليوم',
                       value: settings.showPrayersOnTimeline,
                       onChanged: (v) => notifier.updateSettings(settings.copyWith(showPrayersOnTimeline: v)),

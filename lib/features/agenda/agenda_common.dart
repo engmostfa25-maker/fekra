@@ -54,6 +54,13 @@ IconData agendaEventIcon(EventType type) {
   }
 }
 
+/// اسم النوع اللي بيتعرض: الثابت ليه اسمه (شغل/صلاة) وإلا نوع الميعاد.
+String agendaEntryLabel(FekraEvent e) => switch (e.source) {
+      EventSource.workHours => 'وقت الشغل',
+      EventSource.prayer => 'صلاة',
+      EventSource.user => agendaTypeLabel(e.type),
+    };
+
 String agendaTypeLabel(EventType type) {
   switch (type) {
     case EventType.work:

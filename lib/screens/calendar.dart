@@ -7,6 +7,7 @@ import '../features/agenda/views/agenda_view_switcher.dart';
 import '../features/agenda/views/calendar_month_view.dart';
 import '../features/agenda/views/kanban_view.dart';
 import '../features/agenda/views/timeline_view.dart';
+import '../features/agenda/fixed_agenda_entries.dart';
 import '../features/agenda/work_hours.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
@@ -45,7 +46,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   /// نقل ميعاد من عمود لعمود في الكانبان = تغيير تاريخه (أو حالته لو اتنقل لـ"خلص").
+  /// المواعيد الثابتة (شغل/صلاة) مالهاش إكمال.
+  void _toggleIfUser(FekraEvent event, FekraNotifier notifier) {
+    if (event.isFixed) return;
+    notifier.toggleEventCompleted(event.id);
+  }
+
   void _moveEventToBucket(FekraEvent event, AgendaBucket bucket) {
+    // وقت الشغل والصلوات ثابتة: مش بتتسحب ولا تتعلّم كمكتملة.
+    if (event.isFixed) return;
     final notifier = ref.read(fekraProvider.notifier);
     if (bucket == AgendaBucket.done) {
       notifier.setEventCompleted(event.id, !event.isCompleted);
@@ -163,33 +172,57 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         return _buildListView(state, notifier, muslimSettings, todayPrayers, now);
       case AgendaViewMode.calendar:
         return CalendarMonthView(
-          events: state.events,
+          events: [
+            ...state.events,
+            ...workHoursEntriesForDays(
+              List.generate(
+                DateUtils.getDaysInMonth(_visibleMonth.year, _visibleMonth.month),
+                (i) => DateTime(_visibleMonth.year, _visibleMonth.month, i + 1),
+              ),
+              state.profile,
+            ),
+            // أوقات الصلاة اللي عندنا ليوم النهارده بس؛ لو اليوم المختار
+            // يوم تاني مبنعرضش أوقات يوم مختلف على إنها بتاعته.
+            if (agendaSameDay(_selectedDay, now))
+              ...prayerEntriesFor(
+                day: _selectedDay,
+                times: todayPrayers,
+                muslimSettings: muslimSettings,
+              ),
+          ],
           currency: state.profile.currency,
           visibleMonth: _visibleMonth,
           selectedDay: _selectedDay,
           now: now,
           onSelectDay: (day) => setState(() => _selectedDay = day),
           onShiftMonth: (month) => setState(() => _visibleMonth = month),
-          onToggleComplete: (event) => notifier.toggleEventCompleted(event.id),
+          onToggleComplete: (event) => _toggleIfUser(event, notifier),
           onAddEvent: () => _showAddEventDialog(context, ref, day: _selectedDay),
         );
       case AgendaViewMode.kanban:
         return KanbanBoardView(
-          events: state.events,
+          events: [
+            ...state.events,
+            ...[workHoursEntryFor(now, state.profile)].whereType<FekraEvent>(),
+            ...prayerEntriesFor(day: now, times: todayPrayers, muslimSettings: muslimSettings),
+          ],
           currency: state.profile.currency,
           now: now,
           onMoveTo: _moveEventToBucket,
-          onToggleComplete: (event) => notifier.toggleEventCompleted(event.id),
+          onToggleComplete: (event) => _toggleIfUser(event, notifier),
         );
       case AgendaViewMode.timeline:
         return TimelineAgendaView(
-          events: state.events,
+          events: [
+            ...state.events,
+            ...prayerEntriesFor(day: now, times: todayPrayers, muslimSettings: muslimSettings),
+          ],
           profile: state.profile,
           windowStart: _timelineStart,
           days: 7,
           now: now,
           onShiftDays: (delta) => setState(() => _timelineStart = _timelineStart.add(Duration(days: delta))),
-          onToggleComplete: (event) => notifier.toggleEventCompleted(event.id),
+          onToggleComplete: (event) => _toggleIfUser(event, notifier),
         );
     }
   }
