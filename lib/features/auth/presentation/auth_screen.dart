@@ -10,6 +10,7 @@ import '../../../providers/fekra_provider.dart';
 import '../../../services/auth_service.dart';
 import '../services/phone_activation.dart';
 import '../services/profile_restore.dart';
+import '../services/post_auth_route.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({Key? key}) : super(key: key);
@@ -122,11 +123,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
 
     if (!mounted) return;
-    if (!hasCompletedProfileSetup) {
-      context.go('/quick-setup');
-    } else {
-      context.go('/dashboard');
-    }
+    // البروفايل الأول: اللي مسجل قبل كده وبروفايله كامل بيدخل على طول،
+    // ومش بيتملى له الإعداد السريع تاني.
+    final destination = await routeAfterAuth(ref);
+    if (!mounted) return;
+    context.go(destination);
   }
 
   // 1. Real Email & Password Auth (Supabase)

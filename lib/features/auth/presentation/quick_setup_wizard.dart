@@ -33,7 +33,7 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
   ];
 
   // Step 2 Controllers & State
-  final TextEditingController _balanceCtrl = TextEditingController();
+  late final TextEditingController _balanceCtrl;
   bool _isMuslimModeEnabled = true;
   CityPreset _selectedCity = CityPreset.presets.first;
   bool _isSaving = false;
@@ -46,7 +46,13 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
     final metaName = user?.userMetadata?['full_name'] as String? ??
         user?.userMetadata?['name'] as String? ??
         '';
-    _nameCtrl = TextEditingController(text: metaName);
+    // بنملا اللي موجود أصلاً بدل ما نطلب نفس البيانات من الأول.
+    final existing = ref.read(fekraProvider).profile;
+    final savedName = existing.fullName.trim();
+    _nameCtrl = TextEditingController(text: savedName.isNotEmpty ? savedName : metaName);
+    _balanceCtrl = TextEditingController(
+      text: existing.monthlySalary > 0 ? existing.monthlySalary.toStringAsFixed(0) : '',
+    );
   }
 
   @override
