@@ -353,70 +353,97 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
               ),
             ),
 
-            // Bottom Buttons
+            // Bottom Buttons: نفس الارتفاع للاتنين، والنص والأيقونة جوه
+            // حدود الزرار على أي عرض شاشة.
             if (!_isGenerating)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                child: Row(
-                  children: [
-                    if (_currentStep > 1) ...[
-                      Expanded(
-                        flex: 1,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          ),
-                          onPressed: () => setState(() => _currentStep--),
-                          child: const Text('السابق', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF6366F1),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          elevation: 0,
-                        ),
-                        onPressed: () {
-                          if (_currentStep < 3) {
-                            if (_currentStep == 1 && _skillCtrl.text.trim().isEmpty) {
-                              setState(() => _errorMessage = 'برجاء تحديد المهارة للمتابعة');
-                              return;
-                            }
-                            setState(() {
-                              _errorMessage = null;
-                              _currentStep++;
-                            });
-                          } else {
-                            _generateAndSave();
-                          }
-                        },
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              _currentStep == 3 ? 'توليد الخطة بالذكاء الاصطناعي 🪄' : 'التالي',
-                              style: const TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 14),
+                child: SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: [
+                      if (_currentStep > 1) ...[
+                        SizedBox(
+                          width: 96,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16)),
                             ),
-                            const SizedBox(width: 6),
-                            Icon(_currentStep == 3 ? CupertinoIcons.bolt_fill : CupertinoIcons.chevron_left, size: 18),
-                          ],
+                            onPressed: () => setState(() => _currentStep--),
+                            child: const Text(
+                              'السابق',
+                              style: TextStyle(
+                                  fontFamily: 'Cairo',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF6366F1),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
+                            elevation: 0,
+                          ),
+                          onPressed: _onPrimaryPressed,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                _currentStep == 3
+                                    ? CupertinoIcons.sparkles
+                                    : CupertinoIcons.chevron_left,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  _currentStep == 3 ? 'ولّد الخطة' : 'التالي',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontFamily: 'Cairo',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
           ],
         ),
       ),
     );
+  }
+
+  /// الزرار الأساسي في كل الخطوات: «التالي» بيتنقل، وفي الأخيرة بيولّد.
+  void _onPrimaryPressed() {
+    if (_currentStep < 3) {
+      if (_currentStep == 1 && _skillCtrl.text.trim().isEmpty) {
+        setState(() => _errorMessage = 'برجاء تحديد المهارة للمتابعة');
+        return;
+      }
+      setState(() {
+        _errorMessage = null;
+        _currentStep++;
+      });
+    } else {
+      _generateAndSave();
+    }
   }
 
   String _getStepTitle() {
