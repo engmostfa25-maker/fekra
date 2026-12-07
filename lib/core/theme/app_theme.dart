@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:flutter/material.dart';
 
@@ -24,6 +26,31 @@ class AppTheme {
   static const Color accentGreen = Color(0xFF34C759);
   static const Color accentOrange = Color(0xFFFF9500);
   static const Color accentRed = Color(0xFFFF3B30);
+
+  /// Label colour for a filled button.
+  ///
+  /// CupertinoButton paints its label with the Cupertino theme's primaryColor
+  /// unless it is given a foregroundColor, so a coloured button that leaves it
+  /// out gets primaryBlue text on its own fill: blue on blue, indigo on indigo.
+  /// Filled buttons should pass this as their foregroundColor.
+  static Color labelOnFill(Color fill) {
+    const light = Colors.white;
+    const dark = Color(0xFF111827);
+    return _contrast(fill, light) >= _contrast(fill, dark) ? light : dark;
+  }
+
+  /// WCAG 2.1 relative luminance.
+  static double _luminance(Color c) {
+    double channel(double v) =>
+        v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return 0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b);
+  }
+
+  /// WCAG 2.1 contrast ratio, 1.0 to 21.0.
+  static double _contrast(Color a, Color b) {
+    final la = _luminance(a), lb = _luminance(b);
+    return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
+  }
 
   static ThemeData get lightTheme {
     const colorScheme = ColorScheme.light(
@@ -61,6 +88,8 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
+      // A coloured CupertinoButton paints its label with primaryColor above
+      // unless it sets foregroundColor; use AppTheme.labelOnFill for that.
       cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: primaryBlue, primaryContrastingColor: Colors.white),
       fontFamily: 'Cairo',
     );
@@ -102,6 +131,8 @@ class AppTheme {
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
+      // A coloured CupertinoButton paints its label with primaryColor above
+      // unless it sets foregroundColor; use AppTheme.labelOnFill for that.
       cupertinoOverrideTheme: const CupertinoThemeData(primaryColor: primaryBlue, primaryContrastingColor: Colors.white),
       fontFamily: 'Cairo',
     );

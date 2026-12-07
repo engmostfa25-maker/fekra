@@ -11,6 +11,7 @@ import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/ai_router/widgets/voice_text_capture_sheet.dart';
 import '../models/fekra_models.dart';
 import '../widgets/time_picker_12h.dart';
+import '../core/theme/app_theme.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
@@ -36,7 +37,11 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
       child: Scaffold(
         backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
-          title: const Text('منظم الطلاب والمذاكرة الذكي'),
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.center,
+            child: Text('منظم الطلاب والمذاكرة', maxLines: 1),
+          ),
           actions: [
             IconButton(
               icon: const Icon(CupertinoIcons.calendar_badge_plus, color: Color(0xFF7C3AED)),
@@ -99,6 +104,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                       child: CupertinoButton(
                         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
                         color: const Color(0xFF4F46E5),
+                        foregroundColor: AppTheme.labelOnFill(const Color(0xFF4F46E5)),
                         borderRadius: BorderRadius.circular(14),
                         onPressed: () => _showAddClassModal(context, isClass: true),
                         child: const Row(
@@ -123,6 +129,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                       child: CupertinoButton(
                         padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
                         color: const Color(0xFF7C3AED),
+                        foregroundColor: AppTheme.labelOnFill(const Color(0xFF7C3AED)),
                         borderRadius: BorderRadius.circular(14),
                         onPressed: () => _showAddClassModal(context, isClass: false),
                         child: const Row(
@@ -170,7 +177,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'مسارات المهارات الذكية (AI Roadmaps)',
+                              'مسارات المهارات الذكية',
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, fontFamily: 'Cairo'),
                             ),
                             Text(
@@ -182,7 +189,8 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                       ),
                       CupertinoButton(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        color: const Color(0xFF6366F1),
+                        color: const Color(0xFF4F46E5),
+                        foregroundColor: AppTheme.labelOnFill(const Color(0xFF4F46E5)),
                         borderRadius: BorderRadius.circular(10),
                         onPressed: () => context.push('/skills'),
                         child: const Text('عرض', style: TextStyle(fontSize: 12, fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
@@ -643,6 +651,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                 const SizedBox(height: 16),
                 CupertinoButton(
                   color: const Color(0xFF4F46E5),
+                  foregroundColor: AppTheme.labelOnFill(const Color(0xFF4F46E5)),
                   borderRadius: BorderRadius.circular(14),
                   onPressed: () async {
                     if (titleCtrl.text.trim().isEmpty) return;

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/theme/app_theme.dart';
 import '../providers/fekra_provider.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
@@ -242,6 +243,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 const SizedBox(height: 24),
                 CupertinoButton(
                   color: const Color(0xFF007AFF),
+                  foregroundColor: AppTheme.labelOnFill(const Color(0xFF007AFF)),
                   borderRadius: BorderRadius.circular(14),
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   onPressed: _completeSetup,
