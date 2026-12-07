@@ -7,6 +7,7 @@ import '../features/agenda/views/agenda_view_switcher.dart';
 import '../features/agenda/views/calendar_month_view.dart';
 import '../features/agenda/views/kanban_view.dart';
 import '../features/agenda/views/timeline_view.dart';
+import '../features/agenda/work_hours.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
@@ -159,7 +160,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   ) {
     switch (_mode) {
       case AgendaViewMode.list:
-        return _buildListView(state, notifier, muslimSettings, todayPrayers);
+        return _buildListView(state, notifier, muslimSettings, todayPrayers, now);
       case AgendaViewMode.calendar:
         return CalendarMonthView(
           events: state.events,
@@ -183,6 +184,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       case AgendaViewMode.timeline:
         return TimelineAgendaView(
           events: state.events,
+          profile: state.profile,
           windowStart: _timelineStart,
           days: 7,
           now: now,
@@ -197,8 +199,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     FekraNotifier notifier,
     MuslimSettings muslimSettings,
     DailyPrayerTimes todayPrayers,
+    DateTime now,
   ) {
     final theme = Theme.of(context);
+    final workHours = workHoursOn(now, state.profile);
 
     final List<_TimelineEntry> timelineEntries = [];
     for (final ev in state.events) {
@@ -237,6 +241,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 ),
                 child: Column(
                   children: [
+                    if (workHours != null) WorkHoursTile(window: workHours),
                     if (timelineEntries.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),

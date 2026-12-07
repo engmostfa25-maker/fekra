@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 
 import '../../../models/fekra_models.dart';
 import '../agenda_common.dart';
+import '../work_hours.dart';
 
 /// تايم لاين: نفس المواعيد كبارات على محور أيام.
 /// المحور بيتسحب أفقيًا (عمود لكل يوم بعرض مقروء) عشان الوقت يفضل جوه البار
 /// والأسماء ما تتقصّش، وبيعرض الأسبوع بداية من النهاردة.
 class TimelineAgendaView extends StatelessWidget {
   final List<FekraEvent> events;
+
+  /// بروفايل المستخدم: منه بنعرف أيام وساعات الشغل اللي تترسم كبلوك خلفية.
+  final UserProfile profile;
   final DateTime windowStart;
   final int days;
   final DateTime now;
@@ -18,6 +22,7 @@ class TimelineAgendaView extends StatelessWidget {
   const TimelineAgendaView({
     Key? key,
     required this.events,
+    required this.profile,
     required this.windowStart,
     required this.days,
     required this.now,
@@ -37,6 +42,8 @@ class TimelineAgendaView extends StatelessWidget {
     final todayIndex = today.difference(start).inDays;
     final nowFraction = (agendaMinutesOfDay(now) / 1440).clamp(0.0, 1.0);
     final chartWidth = days * _dayWidth;
+    final hasWorkHours =
+        List.generate(days, (i) => hasWorkHoursOn(start.add(Duration(days: i)), profile)).contains(true);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,7 +79,7 @@ class TimelineAgendaView extends StatelessWidget {
             ],
           ),
         ),
-        if (visible.isEmpty)
+        if (visible.isEmpty && !hasWorkHours)
           Expanded(
             child: Center(
               child: Padding(
@@ -119,6 +126,15 @@ class TimelineAgendaView extends StatelessWidget {
                             today: today,
                             dayWidth: _dayWidth,
                             labelWidth: _labelWidth,
+                            theme: theme,
+                          ),
+                          WorkHoursBandRow(
+                            profile: profile,
+                            windowStart: start,
+                            days: days,
+                            dayWidth: _dayWidth,
+                            labelWidth: _labelWidth,
+                            chartWidth: chartWidth,
                             theme: theme,
                           ),
                           for (final event in visible)
