@@ -403,6 +403,18 @@ class WalletScreen extends ConsumerWidget {
                                     '${tx.date.day}/${tx.date.month}',
                                     style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
                                   ),
+                                  GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _showTxActions(context, notifier, tx, cur),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 2, left: 6),
+                                      child: Icon(
+                                        Icons.more_horiz,
+                                        size: 18,
+                                        color: theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ],
@@ -418,6 +430,162 @@ class WalletScreen extends ConsumerWidget {
         ),
       ),
       bottomNavigationBar: const FekraBottomNav(currentIndex: 2),
+    );
+  }
+
+  /// تعديل أو حذف عملية من سجل المحفظة. الحذف بيسأل الأول.
+  void _showTxActions(
+    BuildContext context,
+    FekraNotifier notifier,
+    FekraTransaction tx,
+    String cur,
+  ) {
+    final isOpening = tx.category == 'رصيد افتتاحي';
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Material(
+        color: Theme.of(ctx).colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: Text(
+                  '${tx.description} · ${tx.amount.toStringAsFixed(0)} $cur',
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('تعديل العملية', style: TextStyle(fontFamily: 'Cairo')),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showEditTxDialog(context, notifier, tx, cur);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: isOpening ? Theme.of(ctx).colorScheme.onSurfaceVariant : const Color(0xFFEF4444),
+                ),
+                title: Text(
+                  isOpening ? 'الرصيد الافتتاحي بيتعدّل مش بيتمسح' : 'حذف العملية',
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    color: isOpening ? Theme.of(ctx).colorScheme.onSurfaceVariant : const Color(0xFFEF4444),
+                  ),
+                ),
+                subtitle: isOpening
+                    ? const Text(
+                        'لو الرقم غلط عدّله، عشان المحفظة متبقاش في حالة مكسورة',
+                        style: TextStyle(fontFamily: 'Cairo', fontSize: 11),
+                      )
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  if (isOpening) return;
+                  _confirmDeleteTx(context, notifier, tx);
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteTx(BuildContext context, FekraNotifier notifier, FekraTransaction tx) {
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text('حذف العملية؟'),
+        content: Text('${tx.description} · ${tx.amount.toStringAsFixed(0)}'),
+        actions: [
+          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () {
+              Navigator.pop(ctx);
+              notifier.deleteTransaction(tx.id);
+            },
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditTxDialog(
+    BuildContext context,
+    FekraNotifier notifier,
+    FekraTransaction tx,
+    String cur,
+  ) {
+    final amountCtrl = TextEditingController(text: tx.amount.toStringAsFixed(0));
+    final descCtrl = TextEditingController(text: tx.description);
+    var type = tx.type;
+    final isOpening = tx.category == 'رصيد افتتاحي';
+
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => CupertinoAlertDialog(
+          title: const Text('تعديل العملية'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                CupertinoTextField(
+                  controller: amountCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  placeholder: 'المبلغ ($cur)',
+                  textAlign: TextAlign.right,
+                ),
+                const SizedBox(height: 8),
+                CupertinoTextField(
+                  controller: descCtrl,
+                  placeholder: 'الوصف',
+                  textAlign: TextAlign.right,
+                ),
+                if (!isOpening) ...[
+                  const SizedBox(height: 8),
+                  CupertinoSlidingSegmentedControl<TransactionType>(
+                    groupValue: type,
+                    children: const {
+                      TransactionType.expense: Text('مصروف', style: TextStyle(fontSize: 12)),
+                      TransactionType.income: Text('دخل', style: TextStyle(fontSize: 12)),
+                    },
+                    onValueChanged: (v) => setLocal(() => type = v ?? type),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                final amount = double.tryParse(amountCtrl.text.trim());
+                Navigator.pop(ctx);
+                notifier.updateTransaction(
+                  tx.id,
+                  amount: amount ?? tx.amount,
+                  description: descCtrl.text.trim().isEmpty ? tx.description : descCtrl.text.trim(),
+                  type: isOpening ? tx.type : type,
+                );
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

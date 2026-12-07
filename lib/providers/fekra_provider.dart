@@ -171,6 +171,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
   static const String _storageKey = 'fekra_app_state_v1';
   bool _hasHydrated = false;
 
+  /// آخر عملية اتضافت: بتمنع إن نفس الأمر يتنفذ مرتين (دبل تاتش أو إعادة إرسال).
+  String? _lastAddSignature;
+  DateTime? _lastAddAt;
+
   FekraNotifier()
       : super(
           FekraState(
@@ -1122,9 +1126,65 @@ class FekraNotifier extends StateNotifier<FekraState> {
           personId: personId,
           debtDirection: debtDirection,
         );
+    final signature =
+        '${newTx.type.name}|${newTx.amount.toStringAsFixed(2)}|${newTx.category}|${newTx.description.trim()}';
+    final now = DateTime.now();
+    final duplicate = _lastAddSignature == signature &&
+        _lastAddAt != null &&
+        now.difference(_lastAddAt!).inSeconds <= 120;
+    if (duplicate) return; // نفس العملية اتنفذت تاني في نفس اللحظة
+    _lastAddSignature = signature;
+    _lastAddAt = now;
+
     _setStateAndPersist(state.copyWith(transactions: [newTx, ...state.transactions]));
     if (newTx.personId != null || newTx.personName != null) refreshPeopleBalances();
     if (newTx.isRecurringSub) _syncReminders(state);
+  }
+
+  /// تعديل عملية موجودة. الأرقام في الهيدر بتتحسب من الحالة، فبتتحدث فوراً.
+  void updateTransaction(
+    String id, {
+    TransactionType? type,
+    double? amount,
+    String? category,
+    String? description,
+    DateTime? date,
+  }) {
+    FekraTransaction? old;
+    final updated = state.transactions.map((t) {
+      if (t.id != id) return t;
+      old = t;
+      return FekraTransaction(
+        id: t.id,
+        type: type ?? t.type,
+        amount: amount ?? t.amount,
+        category: category ?? t.category,
+        description: description ?? t.description,
+        date: date ?? t.date,
+        isRecurringSub: t.isRecurringSub,
+        personName: t.personName,
+        personId: t.personId,
+        debtDirection: t.debtDirection,
+      );
+    }).toList();
+    _setStateAndPersist(state.copyWith(transactions: updated));
+    if (old != null && (old!.personId != null || old!.personName != null)) {
+      refreshPeopleBalances();
+    }
+  }
+
+  /// حذف عملية. الرصيد الافتتاحي مش بيتمسح: بيتعدّل بدل ما يتشال، عشان
+  /// المحفظة متبقاش في حالة مكسورة.
+  bool deleteTransaction(String id) {
+    final match = state.transactions.where((t) => t.id == id).toList();
+    if (match.isEmpty) return false;
+    final tx = match.first;
+    if (tx.category == 'رصيد افتتاحي') return false;
+    _setStateAndPersist(
+      state.copyWith(transactions: state.transactions.where((t) => t.id != id).toList()),
+    );
+    if (tx.personId != null || tx.personName != null) refreshPeopleBalances();
+    return true;
   }
 
   void addCommitment({
