@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
+import 'package:home_widget/home_widget.dart';
 import '../core/content/stage_vocabulary.dart';
 import '../features/daily_brief/services/daily_brief_service.dart';
 import '../features/muslim/providers/muslim_provider.dart';
@@ -12,7 +13,7 @@ import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/account/account_deletion.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import '../features/auth/services/app_lock_service.dart';
 import '../features/wallet/services/bank_notification_service.dart';
 import '../core/services/data_export.dart';
@@ -37,7 +38,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _handleVersionTap(BuildContext context) {
     final now = DateTime.now();
-    if (_lastTapTime == null || now.difference(_lastTapTime!) > const Duration(seconds: 3)) {
+    if (_lastTapTime == null ||
+        now.difference(_lastTapTime!) > const Duration(seconds: 3)) {
       _versionTapCount = 1;
     } else {
       _versionTapCount++;
@@ -61,7 +63,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
     } catch (_) {}
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الحساب ده مش أدمن.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('الحساب ده مش أدمن.')));
   }
 
   @override
@@ -93,7 +96,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Flexible(
                 child: Text(
                   'رجوع',
-                  style: TextStyle(color: Color(0xFF007AFF), fontSize: 14, fontFamily: 'Cairo'),
+                  style: TextStyle(
+                      color: Color(0xFF007AFF),
+                      fontSize: 14,
+                      fontFamily: 'Cairo'),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -120,7 +126,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.person_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'تعديل البيانات الأساسية',
-                    subtitle: '${profile.fullName} • ${profile.profession} (${profile.currency})',
+                    subtitle:
+                        '${profile.fullName} • ${profile.profession} (${profile.currency})',
                     onTap: () => _editProfileDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -144,7 +151,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.book_fill,
                     iconBg: const Color(0xFFFF9500),
                     title: 'تطوير الذات في الإجازات (BR-08)',
-                    subtitle: '${profile.targetSkill} • ${profile.vacationStudyMinutes} د/يوم (حد أقصى 25%)',
+                    subtitle:
+                        '${profile.targetSkill} • ${profile.vacationStudyMinutes} د/يوم (حد أقصى 25%)',
                     onTap: () => _configureSkillDialog(context, ref),
                   ),
                 ],
@@ -158,7 +166,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.chart_bar_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'سقف الميزانية الشهرية',
-                    subtitle: '${s.monthlyBudgetLimit.toStringAsFixed(0)} ${profile.currency}',
+                    subtitle:
+                        '${s.monthlyBudgetLimit.toStringAsFixed(0)} ${profile.currency}',
                     onTap: () => _editBudgetLimitDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -172,12 +181,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.chat_bubble_text_fill,
                     iconBg: const Color(0xFF34C759),
                     title: 'قارئ إشعارات البنك والمحافظ',
-                    subtitle: 'تحليل محلي فقط لإشعارات (${s.allowedBanks.join("، ")})',
+                    subtitle:
+                        'تحليل محلي فقط لإشعارات (${s.allowedBanks.join("، ")})',
                     value: s.smsAutoSync,
                     onChanged: (v) => _toggleBankReader(context, ref, v),
                     onTap: () => _selectBanksDialog(context, ref),
                   ),
-                  if (FloatingAvatarService.supported) const _FloatingAvatarSwitch(),
+                  if (FloatingAvatarService.supported)
+                    const _FloatingAvatarSwitch(),
                   _SettingsTile(
                     icon: CupertinoIcons.checkmark_shield_fill,
                     iconBg: const Color(0xFF34C759),
@@ -200,7 +211,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'رادار الاشتراكات المنسية',
                     subtitle: 'تنبيه قبل التجديد بـ ${s.subRadarDays} أيام',
                     value: s.subRadarEnabled,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(subRadarEnabled: v)),
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(subRadarEnabled: v)),
                   ),
                   _SwitchTile(
                     icon: CupertinoIcons.eye_slash_fill,
@@ -208,7 +220,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'إخفاء الأرصدة افتراضياً (****)',
                     subtitle: 'لحماية الخصوصية في الأماكن العامة',
                     value: s.privacyMaskDefault,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(privacyMaskDefault: v)),
+                    onChanged: (v) => notifier
+                        .updateSettings(s.copyWith(privacyMaskDefault: v)),
                   ),
                 ],
               ),
@@ -228,9 +241,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.mic_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'الضغط المطول للتحدث (Hold-to-Speak)',
-                    subtitle: s.holdToSpeak ? 'مفعل' : 'نقرة للبدء ونقرة للإيقاف',
+                    subtitle:
+                        s.holdToSpeak ? 'مفعل' : 'نقرة للبدء ونقرة للإيقاف',
                     value: s.holdToSpeak,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(holdToSpeak: v)),
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(holdToSpeak: v)),
                   ),
                   _SwitchTile(
                     icon: CupertinoIcons.speaker_2_fill,
@@ -240,20 +255,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ? 'مفعل — قراءة ردود فكرة بالصوت تلقائياً'
                         : 'معطل — عرض الردود كنص فقط',
                     value: s.voiceReplyTtsEnabled,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(voiceReplyTtsEnabled: v)),
+                    onChanged: (v) => notifier
+                        .updateSettings(s.copyWith(voiceReplyTtsEnabled: v)),
                   ),
                   _SwitchTile(
                     icon: CupertinoIcons.waveform,
                     iconBg: const Color(0xFFFF2D55),
                     title: 'الصوت التفاعلي والاهتزاز (Haptic)',
                     value: s.voiceHaptic,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(voiceHaptic: v)),
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(voiceHaptic: v)),
                   ),
                   _SettingsTile(
                     icon: CupertinoIcons.square_grid_2x2_fill,
                     iconBg: const Color(0xFF34C759),
                     title: 'تخصيص ويدجت الشاشة الرئيسية',
-                    subtitle: 'الرصيد المتاح • الميعاد القادم • الاختصارات',
+                    subtitle: 'أهم حاجة النهاردة • الميعاد القادم • فاضلك كام',
                     onTap: () => _configureWidgetDialog(context, ref),
                   ),
                 ],
@@ -268,17 +285,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.moon_zzz_fill,
                     iconBg: const Color(0xFF5856D6),
                     title: 'وضع التركيز وكتم إشعارات العمل (BR-05)',
-                    subtitle: 'تأجيل الإشعارات غير العاجلة لما بعد العمل بـ 30 دقيقة',
+                    subtitle:
+                        'تأجيل الإشعارات غير العاجلة لما بعد العمل بـ 30 دقيقة',
                     value: s.workFocusMode,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(workFocusMode: v)),
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(workFocusMode: v)),
                   ),
                   _SwitchTile(
                     icon: CupertinoIcons.moon_stars_fill,
                     iconBg: const Color(0xFFFF9500),
                     title: 'التذكير الليلي لمراجعة اليوم (BR-11)',
-                    subtitle: 'الساعة ${fmtHour12(s.nightlyHour)}: "هل دي كل مصاريفك النهاردة؟"',
+                    subtitle:
+                        'الساعة ${fmtHour12(s.nightlyHour)}: "هل دي كل مصاريفك النهاردة؟"',
                     value: s.nightlyCheckIn,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
                   ),
                   _SwitchTile(
                     icon: CupertinoIcons.moon_zzz_fill,
@@ -288,14 +309,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ? 'لا تنبيهات من ${fmtHour12(s.quietStartHour)} إلى ${fmtHour12(s.quietEndHour)}'
                         : 'إيقاف التنبيهات خلال فترة النوم',
                     value: s.quietHoursEnabled,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(quietHoursEnabled: v)),
+                    onChanged: (v) => notifier
+                        .updateSettings(s.copyWith(quietHoursEnabled: v)),
                   ),
                   if (s.quietHoursEnabled)
                     _SettingsTile(
                       icon: CupertinoIcons.clock_fill,
                       iconBg: const Color(0xFF5856D6),
                       title: 'ضبط فترة الهدوء',
-                      subtitle: 'من ${fmtHour12(s.quietStartHour)} إلى ${fmtHour12(s.quietEndHour)}',
+                      subtitle:
+                          'من ${fmtHour12(s.quietStartHour)} إلى ${fmtHour12(s.quietEndHour)}',
                       onTap: () => _configureQuietHours(context, ref),
                     ),
                   _SwitchTile(
@@ -306,30 +329,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ? 'الساعة ${fmtHour12(s.gapSuggestHour)}: نقترح جلسة في فراغ بكرة'
                         : 'مقفول: مفيش اقتراح بوقت فاضي',
                     value: s.gapSuggestEnabled,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(gapSuggestEnabled: v)),
+                    onChanged: (v) => notifier
+                        .updateSettings(s.copyWith(gapSuggestEnabled: v)),
                   ),
                   _SettingsTile(
                     icon: CupertinoIcons.bell_fill,
                     iconBg: const Color(0xFFFF3B30),
                     title: 'تنبيهات المواعيد والأقساط',
-                    subtitle: 'قبل الميعاد بـ ${s.eventReminderMinutes} د • قبل القسط بـ ${s.dueReminderDays} يوم',
+                    subtitle:
+                        'قبل الميعاد بـ ${s.eventReminderMinutes} د • قبل القسط بـ ${s.dueReminderDays} يوم',
                     onTap: () => _configureRemindersDialog(context, ref),
                   ),
                   StatefulBuilder(
                     builder: (context, setLocalState) {
-                      final isVoiceCall = VoiceCallReminderService.isVoiceCallEnabled;
+                      final isVoiceCall =
+                          VoiceCallReminderService.isVoiceCallEnabled;
                       return Column(
                         children: [
                           _SwitchTile(
                             icon: CupertinoIcons.phone_fill,
                             iconBg: const Color(0xFF34C759),
                             title: 'تذكير كمكالمة صوتية (Voice Call)',
-                            subtitle: 'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة',
+                            subtitle:
+                                'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة',
                             value: isVoiceCall,
                             onChanged: (v) async {
-                              await VoiceCallReminderService.setVoiceCallEnabled(v);
+                              await VoiceCallReminderService
+                                  .setVoiceCallEnabled(v);
                               if (v) {
-                                await SmartReminderService.ensureExactAndFullScreenPermissions();
+                                await SmartReminderService
+                                    .ensureExactAndFullScreenPermissions();
                               }
                               setLocalState(() {});
                             },
@@ -370,7 +399,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ? '${vault.trustedName} • بعد ${vault.inactivityDays} يوم'
                         : 'غير مفعلة',
                     value: vault.enabled,
-                    onChanged: (v) => notifier.updateVault(vault.copyWith(enabled: v)),
+                    onChanged: (v) =>
+                        notifier.updateVault(vault.copyWith(enabled: v)),
                     onTap: () => _configureVaultDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -391,8 +421,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.cloud_upload_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'المزامنة السحابية الآن',
-                    subtitle:
-                        'آخر مزامنة: ${fmtTime12(s.lastSyncTime)}',
+                    subtitle: 'آخر مزامنة: ${fmtTime12(s.lastSyncTime)}',
                     onTap: () async {
                       final ok = await notifier.syncNow();
                       if (!context.mounted) return;
@@ -412,13 +441,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF34C759),
                     title: 'المزامنة عبر الواي فاي فقط',
                     value: s.wifiOnlySync,
-                    onChanged: (v) => notifier.updateSettings(s.copyWith(wifiOnlySync: v)),
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(wifiOnlySync: v)),
                   ),
                   _SettingsTile(
                     icon: CupertinoIcons.link,
                     iconBg: const Color(0xFF5856D6),
                     title: 'ربط الحسابات (Google / Facebook / الهاتف)',
-                    subtitle: 'Google: غير مربوط • الهاتف: ${(Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty ? "مربوط" : "غير مربوط"}',
+                    subtitle:
+                        'Google: غير مربوط • الهاتف: ${(Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty ? "مربوط" : "غير مربوط"}',
                     onTap: () => _manageLinkedAccountsDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -542,7 +573,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsTile(
                     icon: CupertinoIcons.star_circle_fill,
                     iconBg: const Color(0xFFFF9500),
-                    title: s.isPro ? 'باقة فكرة Pro مفعّلة' : 'الترقية إلى باقة فكرة Pro',
+                    title: s.isPro
+                        ? 'باقة فكرة Pro مفعّلة'
+                        : 'الترقية إلى باقة فكرة Pro',
                     subtitle: s.isPro
                         ? 'اشتراك نشط • تحليلات ومكالمات AI غير محدودة'
                         : 'انت على الباقة المجانية — دوس تشترك أو تجدد',
@@ -552,7 +585,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'تفعيل كود أو استعادة الاشتراك',
-                    subtitle: 'لديك بروموكود أو دفعت عبر فودافون كاش / إنستاباي؟',
+                    subtitle:
+                        'لديك بروموكود أو دفعت عبر فودافون كاش / إنستاباي؟',
                     onTap: () => context.push('/paywall'),
                   ),
                 ],
@@ -563,12 +597,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onTap: () => _handleVersionTap(context),
                   behavior: HitTestBehavior.opaque,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                     child: Text(
                       'فكرة v0.1.0 (Build 2026)',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant
+                            .withValues(alpha: 0.6),
                         fontFamily: 'Cairo',
                       ),
                     ),
@@ -631,7 +669,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
@@ -670,7 +710,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final profCtrl = TextEditingController(text: p.profession);
     String currency = p.currency;
     var stage = educationStageFrom(p.educationStage);
-    const currencies = ['ج.م', 'ر.س', 'د.إ', 'د.ك', 'ر.ق', 'د.ب', 'ر.ع', 'د.أ', '\$', '€', '£'];
+    const currencies = [
+      'ج.م',
+      'ر.س',
+      'د.إ',
+      'د.ك',
+      'ر.ق',
+      'د.ب',
+      'ر.ع',
+      'د.أ',
+      '\$',
+      '€',
+      '£'
+    ];
 
     showCupertinoDialog(
       barrierDismissible: true,
@@ -684,16 +736,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 10),
-                CupertinoTextField(controller: nameCtrl, placeholder: 'الاسم بالكامل'),
+                CupertinoTextField(
+                    controller: nameCtrl, placeholder: 'الاسم بالكامل'),
                 const SizedBox(height: 8),
-                CupertinoTextField(controller: profCtrl, placeholder: 'المسمى الوظيفي'),
+                CupertinoTextField(
+                    controller: profCtrl, placeholder: 'المسمى الوظيفي'),
                 const SizedBox(height: 10),
                 CupertinoSlidingSegmentedControl<EducationStage>(
                   groupValue: stage,
                   children: const {
-                    EducationStage.school: Text('مدرسة', style: TextStyle(fontSize: 11)),
-                    EducationStage.university: Text('جامعة', style: TextStyle(fontSize: 11)),
-                    EducationStage.graduate: Text('خريج', style: TextStyle(fontSize: 11)),
+                    EducationStage.school:
+                        Text('مدرسة', style: TextStyle(fontSize: 11)),
+                    EducationStage.university:
+                        Text('جامعة', style: TextStyle(fontSize: 11)),
+                    EducationStage.graduate:
+                        Text('خريج', style: TextStyle(fontSize: 11)),
                   },
                   onValueChanged: (v) => setState(() => stage = v ?? stage),
                 ),
@@ -703,12 +760,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   child: CupertinoPicker(
                     itemExtent: 32,
                     scrollController: FixedExtentScrollController(
-                      initialItem: currencies.contains(currency) ? currencies.indexOf(currency) : 0,
+                      initialItem: currencies.contains(currency)
+                          ? currencies.indexOf(currency)
+                          : 0,
                     ),
-                    onSelectedItemChanged: (i) => setState(() => currency = currencies[i]),
+                    onSelectedItemChanged: (i) =>
+                        setState(() => currency = currencies[i]),
                     children: const [
-                      Text('EGP ج.م'), Text('SAR ر.س'), Text('AED د.إ'), Text('KWD د.ك'), Text('QAR ر.ق'),
-                      Text('BHD د.ب'), Text('OMR ر.ع'), Text('JOD د.أ'), Text('USD \$'), Text('EUR €'), Text('GBP £'),
+                      Text('EGP ج.م'),
+                      Text('SAR ر.س'),
+                      Text('AED د.إ'),
+                      Text('KWD د.ك'),
+                      Text('QAR ر.ق'),
+                      Text('BHD د.ب'),
+                      Text('OMR ر.ع'),
+                      Text('JOD د.أ'),
+                      Text('USD \$'),
+                      Text('EUR €'),
+                      Text('GBP £'),
                     ],
                   ),
                 ),
@@ -716,7 +785,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
@@ -741,7 +812,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void _configureIncomeDialog(BuildContext context, WidgetRef ref) {
     final p = ref.read(fekraProvider).profile;
     final s = ref.read(fekraProvider).settings;
-    final salCtrl = TextEditingController(text: p.monthlySalary.toStringAsFixed(0));
+    final salCtrl =
+        TextEditingController(text: p.monthlySalary.toStringAsFixed(0));
     int day = p.salaryDay;
     bool freelance = p.isFreelance;
     bool autoAdd = s.autoSalaryEnabled;
@@ -767,15 +839,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('عمل حر / دخل غير ثابت', style: TextStyle(fontSize: 12)),
-                    CupertinoSwitch(value: freelance, onChanged: (v) => setState(() => freelance = v)),
+                    const Text('عمل حر / دخل غير ثابت',
+                        style: TextStyle(fontSize: 12)),
+                    CupertinoSwitch(
+                        value: freelance,
+                        onChanged: (v) => setState(() => freelance = v)),
                   ],
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('نزول تلقائي للراتب (BR-03)', style: TextStyle(fontSize: 12)),
-                    CupertinoSwitch(value: autoAdd, onChanged: (v) => setState(() => autoAdd = v)),
+                    const Text('نزول تلقائي للراتب (BR-03)',
+                        style: TextStyle(fontSize: 12)),
+                    CupertinoSwitch(
+                        value: autoAdd,
+                        onChanged: (v) => setState(() => autoAdd = v)),
                   ],
                 ),
                 Row(
@@ -785,7 +863,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     DropdownButton<int>(
                       value: day,
                       items: List.generate(31, (i) => i + 1)
-                          .map((d) => DropdownMenuItem(value: d, child: Text('يوم $d')))
+                          .map((d) =>
+                              DropdownMenuItem(value: d, child: Text('يوم $d')))
                           .toList(),
                       onChanged: (v) => setState(() => day = v ?? 28),
                     ),
@@ -795,18 +874,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
                 ref.read(fekraProvider.notifier).updateProfile(
                       p.copyWith(
-                        monthlySalary: double.tryParse(salCtrl.text) ?? p.monthlySalary,
+                        monthlySalary:
+                            double.tryParse(salCtrl.text) ?? p.monthlySalary,
                         salaryDay: day,
                         isFreelance: freelance,
                       ),
                     );
-                ref.read(fekraProvider.notifier).updateSettings(s.copyWith(autoSalaryEnabled: autoAdd));
+                ref
+                    .read(fekraProvider.notifier)
+                    .updateSettings(s.copyWith(autoSalaryEnabled: autoAdd));
                 Navigator.pop(ctx);
               },
               child: const Text('حفظ'),
@@ -865,7 +949,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
@@ -899,9 +985,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 10),
-                CupertinoTextField(controller: skillCtrl, placeholder: 'المهارة المستهدفة'),
+                CupertinoTextField(
+                    controller: skillCtrl, placeholder: 'المهارة المستهدفة'),
                 const SizedBox(height: 10),
-                Text('المدة اليومية في الإجازة: $mins دقيقة (الحد الأقصى 240 د)'),
+                Text(
+                    'المدة اليومية في الإجازة: $mins دقيقة (الحد الأقصى 240 د)'),
                 CupertinoSlider(
                   value: mins.toDouble().clamp(30, 240),
                   min: 30,
@@ -913,12 +1001,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
                 ref.read(fekraProvider.notifier).updateProfile(
-                      p.copyWith(targetSkill: skillCtrl.text.trim(), vacationStudyMinutes: mins),
+                      p.copyWith(
+                          targetSkill: skillCtrl.text.trim(),
+                          vacationStudyMinutes: mins),
                     );
                 Navigator.pop(ctx);
               },
@@ -932,7 +1024,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   void _editBudgetLimitDialog(BuildContext context, WidgetRef ref) {
     final s = ref.read(fekraProvider).settings;
-    final ctrl = TextEditingController(text: s.monthlyBudgetLimit.toStringAsFixed(0));
+    final ctrl =
+        TextEditingController(text: s.monthlyBudgetLimit.toStringAsFixed(0));
     showCupertinoDialog(
       barrierDismissible: true,
       context: context,
@@ -942,17 +1035,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           color: Colors.transparent,
           child: Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: CupertinoTextField(controller: ctrl, keyboardType: TextInputType.number),
+            child: CupertinoTextField(
+                controller: ctrl, keyboardType: TextInputType.number),
           ),
         ),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          CupertinoDialogAction(
+              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           CupertinoDialogAction(
             isDefaultAction: true,
             onPressed: () {
               final v = double.tryParse(ctrl.text);
               if (v != null && v > 0) {
-                ref.read(fekraProvider.notifier).updateSettings(s.copyWith(monthlyBudgetLimit: v));
+                ref
+                    .read(fekraProvider.notifier)
+                    .updateSettings(s.copyWith(monthlyBudgetLimit: v));
               }
               Navigator.pop(ctx);
             },
@@ -985,9 +1082,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: cats
                         .map(
                           (c) => Chip(
-                            label: Text(c, style: const TextStyle(fontSize: 11)),
+                            label:
+                                Text(c, style: const TextStyle(fontSize: 11)),
                             onDeleted: () {
-                              ref.read(fekraProvider.notifier).removeCategory(c);
+                              ref
+                                  .read(fekraProvider.notifier)
+                                  .removeCategory(c);
                               setState(() {});
                             },
                           ),
@@ -995,12 +1095,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         .toList(),
                   ),
                   const SizedBox(height: 8),
-                  CupertinoTextField(controller: ctrl, placeholder: 'تصنيف جديد...'),
+                  CupertinoTextField(
+                      controller: ctrl, placeholder: 'تصنيف جديد...'),
                 ],
               ),
             ),
             actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+              CupertinoDialogAction(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('إغلاق')),
               CupertinoDialogAction(
                 isDefaultAction: true,
                 onPressed: () {
@@ -1018,7 +1121,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _selectBanksDialog(BuildContext context, WidgetRef ref) {
-    const banks = ['إنستاباي', 'فودافون كاش', 'البنك الأهلي', 'بنك CIB', 'بنك مصر', 'فوري'];
+    const banks = [
+      'إنستاباي',
+      'فودافون كاش',
+      'البنك الأهلي',
+      'بنك CIB',
+      'بنك مصر',
+      'فوري'
+    ];
     showCupertinoDialog(
       barrierDismissible: true,
       context: context,
@@ -1040,7 +1150,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ref.read(fekraProvider.notifier).toggleBank(b);
                       final now = ref.read(fekraProvider).settings;
                       if (now.smsAutoSync) {
-                        BankNotificationService.syncWatchedPackages(now.allowedBanks);
+                        BankNotificationService.syncWatchedPackages(
+                            now.allowedBanks);
                       }
                       setState(() {});
                     },
@@ -1049,7 +1160,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+              CupertinoDialogAction(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
             ],
           );
         },
@@ -1072,7 +1184,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               const Padding(
                 padding: EdgeInsets.all(12),
-                child: Text('ساعات الهدوء', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Text('ساعات الهدوء',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
               ),
               Expanded(
                 child: StatefulBuilder(
@@ -1083,14 +1196,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text('من:'),
-                          Time12Field(hour24: start, showMinutes: false, onChanged: (h, _) => setSt(() => start = h)),
+                          Time12Field(
+                              hour24: start,
+                              showMinutes: false,
+                              onChanged: (h, _) => setSt(() => start = h)),
                         ],
                       ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text('إلى:'),
-                          Time12Field(hour24: end, showMinutes: false, onChanged: (h, _) => setSt(() => end = h)),
+                          Time12Field(
+                              hour24: end,
+                              showMinutes: false,
+                              onChanged: (h, _) => setSt(() => end = h)),
                         ],
                       ),
                     ],
@@ -1099,7 +1218,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               CupertinoButton(
                 onPressed: () {
-                  ref.read(fekraProvider.notifier).updateSettings(s.copyWith(quietStartHour: start, quietEndHour: end));
+                  ref.read(fekraProvider.notifier).updateSettings(
+                      s.copyWith(quietStartHour: start, quietEndHour: end));
                   Navigator.pop(ctx);
                 },
                 child: const Text('حفظ'),
@@ -1117,10 +1237,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => CupertinoActionSheet(
         title: const Text('اختيار لهجة المساعد الصوتي'),
-        actions: ['تلقائي (حسب كلامك)', 'عامية مصرية', 'عربية فصحى', 'لهجة خليجية'].map((d) {
+        actions: [
+          'تلقائي (حسب كلامك)',
+          'عامية مصرية',
+          'عربية فصحى',
+          'لهجة خليجية'
+        ].map((d) {
           return CupertinoActionSheetAction(
             onPressed: () {
-              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(voiceDialect: d));
+              ref
+                  .read(fekraProvider.notifier)
+                  .updateSettings(s.copyWith(voiceDialect: d));
               Navigator.pop(ctx);
             },
             child: Text(d),
@@ -1151,7 +1278,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   SwitchListTile(
                     dense: true,
-                    title: const Text('إظهار المتاح للصرف', style: TextStyle(fontSize: 12)),
+                    title: const Text('إظهار المتاح للصرف',
+                        style: TextStyle(fontSize: 12)),
                     value: s.widgetShowBalance,
                     onChanged: (v) {
                       n.updateSettings(s.copyWith(widgetShowBalance: v));
@@ -1160,7 +1288,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SwitchListTile(
                     dense: true,
-                    title: const Text('إظهار الميعاد القادم', style: TextStyle(fontSize: 12)),
+                    title: const Text('إظهار الميعاد القادم',
+                        style: TextStyle(fontSize: 12)),
                     value: s.widgetShowNextEvent,
                     onChanged: (v) {
                       n.updateSettings(s.copyWith(widgetShowNextEvent: v));
@@ -1169,7 +1298,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SwitchListTile(
                     dense: true,
-                    title: const Text('أزرار الاختصار السريع', style: TextStyle(fontSize: 12)),
+                    title: const Text('أزرار الاختصار السريع',
+                        style: TextStyle(fontSize: 12)),
                     value: s.widgetShowQuickActions,
                     onChanged: (v) {
                       n.updateSettings(s.copyWith(widgetShowQuickActions: v));
@@ -1180,10 +1310,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+              CupertinoDialogAction(
+                onPressed: () async {
+                  await _addBriefWidgetToHome(ctx);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('حط الويدجت'),
+              ),
+              CupertinoDialogAction(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// بيطلب من الأندرويد يحط الويدجت على الشاشة الرئيسية. لو الجهاز مش
+  /// بيدعم الطلب، بنقوله يعمله بنفسه من قائمة الودجات.
+  Future<void> _addBriefWidgetToHome(BuildContext context) async {
+    if (kIsWeb) return;
+    try {
+      final supported = await HomeWidget.isRequestPinWidgetSupported() ?? false;
+      if (supported) {
+        await HomeWidget.requestPinWidget(
+          androidName: 'FekraBriefWidget',
+          qualifiedAndroidName: 'com.fekra.app.FekraBriefWidget',
+        );
+        return;
+      }
+    } catch (e) {
+      debugPrint('requestPinWidget failed: $e');
+    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+            'اضغط مطول على الشاشة الرئيسية ← الودجات ← فكرة - موجز النهاردة'),
       ),
     );
   }
@@ -1204,14 +1367,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const SizedBox(height: 8),
-                const Text('التذكير قبل الميعاد:', style: TextStyle(fontSize: 12)),
+                const Text('التذكير قبل الميعاد:',
+                    style: TextStyle(fontSize: 12)),
                 CupertinoSlidingSegmentedControl<int>(
                   groupValue: evMins,
-                  children: const {15: Text('15 د'), 30: Text('30 د'), 60: Text('60 د')},
+                  children: const {
+                    15: Text('15 د'),
+                    30: Text('30 د'),
+                    60: Text('60 د')
+                  },
                   onValueChanged: (v) => setState(() => evMins = v ?? 30),
                 ),
                 const SizedBox(height: 10),
-                const Text('التذكير قبل الأقساط والجمعيات:', style: TextStyle(fontSize: 12)),
+                const Text('التذكير قبل الأقساط والجمعيات:',
+                    style: TextStyle(fontSize: 12)),
                 CupertinoSlidingSegmentedControl<int>(
                   groupValue: dueDays,
                   children: const {1: Text('قبل بيوم'), 2: Text('قبل بيومين')},
@@ -1221,12 +1390,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
                 ref.read(fekraProvider.notifier).updateSettings(
-                      s.copyWith(eventReminderMinutes: evMins, dueReminderDays: dueDays),
+                      s.copyWith(
+                          eventReminderMinutes: evMins,
+                          dueReminderDays: dueDays),
                     );
                 Navigator.pop(ctx);
               },
@@ -1241,7 +1414,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// App lock follows the phone itself: fingerprint or face when available,
   /// with the device PIN/pattern/password as fallback. Enabling requires the
   /// phone to actually have a screen lock and one successful unlock.
-  Future<void> _toggleAppLock(BuildContext context, WidgetRef ref, bool enable) async {
+  Future<void> _toggleAppLock(
+      BuildContext context, WidgetRef ref, bool enable) async {
     final notifier = ref.read(fekraProvider.notifier);
     final s = ref.read(fekraProvider).settings;
     if (!enable) {
@@ -1316,20 +1490,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 8),
                 CupertinoTextField(controller: nameCtrl, placeholder: 'الاسم'),
                 const SizedBox(height: 6),
-                CupertinoTextField(controller: phoneCtrl, placeholder: 'رقم الهاتف / واتساب'),
+                CupertinoTextField(
+                    controller: phoneCtrl, placeholder: 'رقم الهاتف / واتساب'),
                 const SizedBox(height: 6),
-                CupertinoTextField(controller: emailCtrl, placeholder: 'البريد الإلكتروني'),
+                CupertinoTextField(
+                    controller: emailCtrl, placeholder: 'البريد الإلكتروني'),
                 const SizedBox(height: 10),
                 CupertinoSlidingSegmentedControl<int>(
                   groupValue: days,
-                  children: const {30: Text('30 يوم'), 60: Text('60 يوم'), 90: Text('90 يوم')},
+                  children: const {
+                    30: Text('30 يوم'),
+                    60: Text('60 يوم'),
+                    90: Text('90 يوم')
+                  },
                   onValueChanged: (val) => setState(() => days = val ?? 60),
                 ),
               ],
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
@@ -1382,7 +1564,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final phoneLinked =
-              (Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty;
+              (Supabase.instance.client.auth.currentUser?.phone ?? '')
+                  .isNotEmpty;
           return CupertinoAlertDialog(
             title: const Text('ربط الحسابات'),
             content: Material(
@@ -1419,7 +1602,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   ListTile(
                     dense: true,
-                    title: const Text('Facebook', style: TextStyle(fontSize: 13)),
+                    title:
+                        const Text('Facebook', style: TextStyle(fontSize: 13)),
                     subtitle: const Text(
                       'غير مربوط — بيحتاج تفعيل من إعدادات حساب المطوّر',
                       style: TextStyle(fontSize: 11),
@@ -1446,7 +1630,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   ListTile(
                     dense: true,
-                    title: const Text('رقم الهاتف (OTP)', style: TextStyle(fontSize: 13)),
+                    title: const Text('رقم الهاتف (OTP)',
+                        style: TextStyle(fontSize: 13)),
                     subtitle: Text(
                       phoneLinked
                           ? 'مربوط مع حسابك الحالي'
@@ -1454,16 +1639,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       style: const TextStyle(fontSize: 11),
                     ),
                     trailing: Icon(
-                      phoneLinked ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+                      phoneLinked
+                          ? CupertinoIcons.checkmark_circle_fill
+                          : CupertinoIcons.circle,
                       size: 18,
-                      color: phoneLinked ? const Color(0xFF34C759) : Colors.grey,
+                      color:
+                          phoneLinked ? const Color(0xFF34C759) : Colors.grey,
                     ),
                   ),
                 ],
               ),
             ),
             actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
+              CupertinoDialogAction(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('تم')),
             ],
           );
         },
@@ -1476,9 +1665,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
         title: const Text('تأكيد مسح البيانات'),
-        content: const Text('هل أنت متأكد من مسح كافة المعاملات والمواعيد والبدء من جديد؟'),
+        content: const Text(
+            'هل أنت متأكد من مسح كافة المعاملات والمواعيد والبدء من جديد؟'),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          CupertinoDialogAction(
+              onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
           CupertinoDialogAction(
             isDestructiveAction: true,
             onPressed: () {
@@ -1504,21 +1695,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         actions: [
           CupertinoActionSheetAction(
             onPressed: () {
-              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(themeMode: 'light'));
+              ref
+                  .read(fekraProvider.notifier)
+                  .updateSettings(s.copyWith(themeMode: 'light'));
               Navigator.pop(ctx);
             },
             child: const Text('الوضع الفاتح (Soft UI)'),
           ),
           CupertinoActionSheetAction(
             onPressed: () {
-              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(themeMode: 'dark'));
+              ref
+                  .read(fekraProvider.notifier)
+                  .updateSettings(s.copyWith(themeMode: 'dark'));
               Navigator.pop(ctx);
             },
             child: const Text('الوضع الداكن (Dark Mode)'),
           ),
           CupertinoActionSheetAction(
             onPressed: () {
-              ref.read(fekraProvider.notifier).updateSettings(s.copyWith(themeMode: 'system'));
+              ref
+                  .read(fekraProvider.notifier)
+                  .updateSettings(s.copyWith(themeMode: 'system'));
               Navigator.pop(ctx);
             },
             child: const Text('اتباع نظام الهاتف'),
@@ -1553,7 +1750,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   padding: EdgeInsets.all(4.0),
                   child: Text(
                     'الإصدار 0.1.0 (Build 2026)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, fontFamily: 'Cairo'),
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        fontFamily: 'Cairo'),
                   ),
                 ),
               ),
@@ -1610,11 +1810,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('إلغاء')),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () {
-                ref.read(fekraProvider.notifier).updateSettings(s.copyWith(billSplitRounding: rounding));
+                ref
+                    .read(fekraProvider.notifier)
+                    .updateSettings(s.copyWith(billSplitRounding: rounding));
                 Navigator.pop(ctx);
               },
               child: const Text('حفظ'),
@@ -1628,7 +1832,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// Enable/disable the bank notification reader. Enabling shows the
   /// prominent disclosure (required by Play) and opens the system's
   /// notification-access screen when the listener is not granted yet.
-  Future<void> _toggleBankReader(BuildContext context, WidgetRef ref, bool enable) async {
+  Future<void> _toggleBankReader(
+      BuildContext context, WidgetRef ref, bool enable) async {
     final notifier = ref.read(fekraProvider.notifier);
     final s = ref.read(fekraProvider).settings;
     if (!enable) {
@@ -1661,7 +1866,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('فعّل فكرة من قائمة الوصول للإشعارات اللي هتفتح دلوقتي'),
+                      content: Text(
+                          'فعّل فكرة من قائمة الوصول للإشعارات اللي هتفتح دلوقتي'),
                     ),
                   );
                 }
@@ -1726,11 +1932,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   final parsed = BankNotificationService.parse(pasteCtrl.text);
                   if (parsed == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('النص ده مش شبه إشعار عملية بنكية')),
+                      const SnackBar(
+                          content: Text('النص ده مش شبه إشعار عملية بنكية')),
                     );
                   } else {
                     Navigator.pop(ctx);
-                    BankTxConfirmSheet.show(context, parsed, sourceApp: 'نص ملصوق');
+                    BankTxConfirmSheet.show(context, parsed,
+                        sourceApp: 'نص ملصوق');
                   }
                 },
                 child: const Text('تحليل النص'),
@@ -1746,7 +1954,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
   }
-
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -1759,7 +1966,10 @@ class _SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
       child: Text(
         text,
-        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -1779,7 +1989,11 @@ class _SettingsGroup extends StatelessWidget {
       child: Column(
         children: [
           for (int i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, indent: 56, color: Theme.of(context).colorScheme.outlineVariant),
+            if (i > 0)
+              Divider(
+                  height: 1,
+                  indent: 56,
+                  color: Theme.of(context).colorScheme.outlineVariant),
             children[i],
           ],
         ],
@@ -1818,7 +2032,8 @@ class _SettingsTile extends StatelessWidget {
             Container(
               width: 32,
               height: 32,
-              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                  color: iconBg, borderRadius: BorderRadius.circular(8)),
               child: Icon(icon, color: Colors.white, size: 17),
             ),
             const SizedBox(width: 12),
@@ -1828,19 +2043,25 @@ class _SettingsTile extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: titleColor ?? theme.colorScheme.onSurface),
+                    style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor ?? theme.colorScheme.onSurface),
                   ),
                   if (subtitle != null)
                     Text(
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant),
                     ),
                 ],
               ),
             ),
-            Icon(CupertinoIcons.chevron_back, size: 16, color: theme.colorScheme.onSurfaceVariant),
+            Icon(CupertinoIcons.chevron_back,
+                size: 16, color: theme.colorScheme.onSurfaceVariant),
           ],
         ),
       ),
@@ -1879,7 +2100,8 @@ class _SwitchTile extends StatelessWidget {
             Container(
               width: 32,
               height: 32,
-              decoration: BoxDecoration(color: iconBg, borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(
+                  color: iconBg, borderRadius: BorderRadius.circular(8)),
               child: Icon(icon, color: Colors.white, size: 17),
             ),
             const SizedBox(width: 12),
@@ -1887,13 +2109,19 @@ class _SwitchTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface)),
                   if (subtitle != null)
                     Text(
                       subtitle!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant),
                     ),
                 ],
               ),
@@ -1909,7 +2137,6 @@ class _SwitchTile extends StatelessWidget {
     );
   }
 }
-
 
 class _FloatingAvatarSwitch extends StatefulWidget {
   const _FloatingAvatarSwitch();
@@ -1944,8 +2171,12 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
               'محتاج إذن «الظهور فوق التطبيقات» من إعدادات الموبايل. هنفتحهالك دلوقتي.',
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('لاحقًا')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تمام، كمّل')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('لاحقًا')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('تمام، كمّل')),
             ],
           ),
         );
@@ -1986,7 +2217,8 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
           '٣. اقفل التطبيق في قائمة الأخيرة بقفل 🔒 لو متاح.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('تمام')),
           FilledButton(
             onPressed: () async {
               Navigator.pop(ctx);
@@ -2012,4 +2244,3 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
     );
   }
 }
-

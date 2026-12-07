@@ -1,5 +1,4 @@
 import '../../../core/content/stage_vocabulary.dart';
-import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/services/smart_reminder_service.dart';
 import '../../muslim/models/muslim_settings_model.dart';

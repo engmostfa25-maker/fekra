@@ -9,12 +9,13 @@ import 'features/muslim/views/adhan_playing_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/ai_companion/screens/usage_access_screen.dart';
 import 'package:go_router/go_router.dart';
+import 'package:home_widget/home_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -33,6 +34,7 @@ import 'features/floating_avatar/overlay_app.dart';
 import 'database/app_database.dart';
 
 import 'features/ai_router/services/smart_reminder_service.dart';
+import 'features/widget/home_widget_service.dart';
 import 'features/ai_router/widgets/voice_text_capture_sheet.dart';
 import 'features/auth/presentation/auth_screen.dart';
 import 'features/auth/presentation/onboarding_screen.dart';
@@ -340,6 +342,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
   Timer? _overlayTimer;
   StreamSubscription<BankNotification>? _bankSub;
 
+  /// ضغط على ويدجت الشاشة الرئيسية.
+  StreamSubscription<Uri?>? _widgetTapSub;
+
   /// اسم الصلاة لما الأذان يفتح التطبيق من الإشعار الكامل.
   String? _adhanName;
   @override
@@ -353,6 +358,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
     unawaited(_checkAdhanLaunch());
+    unawaited(_checkWidgetLaunch());
     Future.microtask(() {
       if (!mounted) return;
       final db = ref.read(appDatabaseProvider);
@@ -437,6 +443,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       unawaited(_checkAdhanLaunch());
       unawaited(_checkTimezone());
       unawaited(_armDailyBrief());
+      unawaited(HomeWidgetService.update(ref.read(fekraProvider)));
       _handleOverlayRequest();
     } else if (state == AppLifecycleState.paused) {
       FloatingAvatarService.syncContext(ref.read(fekraProvider));
@@ -466,6 +473,42 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     }
   }
 
+  /// ويدجت الشاشة الرئيسية فتح التطبيق (أو اتضغط والتطبيق شغال).
+  /// الضغط على الويدجت بيفتح الموجز، وزرار «+ مصروف» بيفتح الإضافة السريعة.
+  Future<void> _checkWidgetLaunch() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final uri = await HomeWidget.initiallyLaunchedFromHomeWidget();
+      if (uri != null) _openFromWidget(uri);
+      _widgetTapSub ??= HomeWidget.widgetClicked.listen((u) {
+        if (u != null) _openFromWidget(u);
+      });
+    } catch (e) {
+      debugPrint('widget launch failed: $e');
+    }
+  }
+
+  /// لو التطبيق لسه بيفتح، الشيت بيستنى الـ navigator يبقى جاهز.
+  void _openFromWidget(Uri uri, {int attempt = 0}) {
+    final target = uri.host.isNotEmpty ? uri.host : uri.path.replaceAll('/', '');
+    final navContext = rootNavigatorKey.currentContext;
+    if (navContext == null) {
+      if (attempt < 4) {
+        Future.delayed(
+          const Duration(milliseconds: 400),
+          () => _openFromWidget(uri, attempt: attempt + 1),
+        );
+      }
+      return;
+    }
+    if (target == 'quick_add') {
+      VoiceTextCaptureSheet.show(navContext);
+    } else {
+      // أي هدف تاني (أو مفيش هدف) بيفتح الموجز.
+      DailyBriefSheet.show(navContext, ref);
+    }
+  }
+
   /// الأذان فتح التطبيق: نعرض شاشة الأذان فوق كل حاجة.
   Future<void> _checkAdhanLaunch() async {
     final name = await AdhanAudioService.consumeLaunch();
@@ -492,6 +535,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
   void dispose() {
     _overlayTimer?.cancel();
     _bankSub?.cancel();
+    _widgetTapSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
     super.dispose();
