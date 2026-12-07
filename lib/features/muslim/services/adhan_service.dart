@@ -97,4 +97,71 @@ class AdhanAudioService {
       return null;
     }
   }
+
+  /// حالة الأذان على الجهاز: هل المنبهات الدقيقة مسموحة، هل التنبيهات شغالة،
+  /// هل البطارية مقيّدة، وكام منبه متظبط فعلاً. بترجع null لو مش أندرويد.
+  static Future<AdhanHealth?> diagnose() async {
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('diagnose');
+      if (raw == null) return null;
+      return AdhanHealth.fromMap(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> requestExactAlarmPermission() async {
+    try {
+      await _channel.invokeMethod<bool>('requestExactAlarm');
+    } catch (_) {}
+  }
+
+  static Future<void> openBatterySettings() async {
+    try {
+      await _channel.invokeMethod<bool>('openBatterySettings');
+    } catch (_) {}
+  }
+
+  static Future<void> openNotificationSettings() async {
+    try {
+      await _channel.invokeMethod<bool>('openNotificationSettings');
+    } catch (_) {}
+  }
+}
+
+/// ليه الأذان ممكن مبيشتغلش: كل سبب هنا ليه زرار إصلاح في الإعدادات.
+class AdhanHealth {
+  final bool canExactAlarm;
+  final bool notificationsEnabled;
+  final bool batteryIgnored;
+  final int armedCount;
+  final int pendingCount;
+  final DateTime? nextAlarmAt;
+  final String? lastError;
+
+  const AdhanHealth({
+    required this.canExactAlarm,
+    required this.notificationsEnabled,
+    required this.batteryIgnored,
+    required this.armedCount,
+    required this.pendingCount,
+    this.nextAlarmAt,
+    this.lastError,
+  });
+
+  bool get isHealthy =>
+      canExactAlarm && notificationsEnabled && armedCount > 0;
+
+  factory AdhanHealth.fromMap(Map<String, dynamic> m) {
+    final next = (m['nextAlarmAt'] as num?)?.toInt() ?? 0;
+    return AdhanHealth(
+      canExactAlarm: m['canExact'] == true,
+      notificationsEnabled: m['notificationsEnabled'] == true,
+      batteryIgnored: m['batteryIgnored'] == true,
+      armedCount: (m['armedCount'] as num?)?.toInt() ?? 0,
+      pendingCount: (m['pendingCount'] as num?)?.toInt() ?? 0,
+      nextAlarmAt: next > 0 ? DateTime.fromMillisecondsSinceEpoch(next) : null,
+      lastError: m['lastError']?.toString(),
+    );
+  }
 }

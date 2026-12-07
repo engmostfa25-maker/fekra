@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
+import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -17,10 +19,14 @@ object AdhanScheduler {
     const val PREFS = "fekra_adhan"
     private const val KEY_PENDING = "pending"
     private const val KEY_RESPECT_SILENT = "respectSilent"
+    private const val KEY_ARMED = "armedCount"
+    private const val KEY_NEXT_AT = "nextAt"
+    private const val KEY_LAST_ERROR = "lastError"
     const val ACTION_FIRE = "com.fekra.app.ADHAN_FIRE"
+    const val ACTION_OPEN = "com.fekra.app.ADHAN_OPEN"
 
-    /** أقصى عدد منبهات بنحتفظ بيهم (١٠ صلوات × يومين). */
-    private const val MAX_ALARMS = 20
+    /** أقصى عدد منبهات بنحتفظ بيهم (٥ صلوات × ٣٠ يوم). */
+    private const val MAX_ALARMS = 150
 
     data class Entry(val at: Long, val key: String, val name: String)
 
@@ -56,7 +62,20 @@ object AdhanScheduler {
 
     fun respectSilent(context: Context): Boolean = prefs(context).getBoolean(KEY_RESPECT_SILENT, false)
 
-    private fun pendingIntent(context: Context, requestCode: Int, entry: Entry?): PendingIntent {
+    /** أندرويد ١٢+: من غير الإذن ده مفيش منبهات دقيقة خالص. */
+    fun canScheduleExact(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        return manager.canScheduleExactAlarms()
+    }
+
+    private fun immutable(): Int {
+        var flags = PendingIntent.FLAG_UPDATE_CURRENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags = flags or PendingIntent.FLAG_IMMUTABLE
+        return flags
+    }
+
+    private fun fireIntent(context: Context, requestCode: Int, entry: Entry?): PendingIntent {
         val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
             action = ACTION_FIRE
             if (entry != null) {
@@ -64,19 +83,33 @@ object AdhanScheduler {
                 putExtra("name", entry.name)
             }
         }
-        var flags = PendingIntent.FLAG_UPDATE_CURRENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags = flags or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, requestCode, intent, flags)
+        return PendingIntent.getBroadcast(context, requestCode, intent, immutable())
     }
 
-    /** يرجّع كل المنبهات اللي لسه جاية. بيستخدمه البوت كمان. */
-    fun armAll(context: Context) {
-        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+    /**
+     * شاشة المنبه اللي بتظهر في شريط الحالة. لازم تكون PendingIntent لنشاط،
+     * مش broadcast، وإلا setAlarmClock بيرمي استثناء والمنبه مبيتظبطش خالص.
+     */
+    private fun showIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return PendingIntent.getActivity(context, 9001, intent, immutable())
+    }
+
+    /** يرجّع عدد المنبهات اللي اتظبطت فعلاً. بيستخدمه البوت كمان. */
+    fun armAll(context: Context): Int {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return 0
         val now = System.currentTimeMillis()
         val upcoming = load(context).filter { it.at > now + 2000L }.sortedBy { it.at }.take(MAX_ALARMS)
+        val show = showIntent(context)
+        var armed = 0
+        var lastError: String? = null
+
         for (i in 0 until MAX_ALARMS) {
             val entry = upcoming.getOrNull(i)
-            val pi = pendingIntent(context, i, entry)
+            val pi = fireIntent(context, i, entry)
             if (entry == null) {
                 try {
                     manager.cancel(pi)
@@ -84,32 +117,75 @@ object AdhanScheduler {
                 }
                 continue
             }
+            var done = false
             try {
-                // setAlarmClock هو اللي بيسمح ببدء خدمة صوت من الخلفية على أندرويد ١٢+
-                // وكمان بيوري المنبه للمستخدم في شريط الحالة.
-                manager.setAlarmClock(AlarmManager.AlarmClockInfo(entry.at, pi), pi)
-            } catch (e: SecurityException) {
-                try {
-                    manager.setExact(AlarmManager.RTC_WAKEUP, entry.at, pi)
-                } catch (e2: Exception) {
-                    try {
-                        manager.set(AlarmManager.RTC_WAKEUP, entry.at, pi)
-                    } catch (_: Exception) {
-                    }
-                }
-            } catch (_: Exception) {
+                manager.setAlarmClock(AlarmManager.AlarmClockInfo(entry.at, show), pi)
+                done = true
+            } catch (e: Exception) {
+                lastError = "setAlarmClock: ${e.javaClass.simpleName}"
             }
+            if (!done) {
+                try {
+                    manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.at, pi)
+                    done = true
+                } catch (e: Exception) {
+                    lastError = "setExactAndAllowWhileIdle: ${e.javaClass.simpleName}"
+                }
+            }
+            if (!done) {
+                try {
+                    manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.at, pi)
+                    done = true
+                    lastError = "inexact only: exact alarm permission missing"
+                } catch (e: Exception) {
+                    lastError = "setAndAllowWhileIdle: ${e.javaClass.simpleName}"
+                }
+            }
+            if (done) armed++
         }
+
+        val nextAt = upcoming.firstOrNull()?.at ?: 0L
+        prefs(context).edit()
+            .putInt(KEY_ARMED, armed)
+            .putLong(KEY_NEXT_AT, nextAt)
+            .putString(KEY_LAST_ERROR, lastError)
+            .apply()
+        return armed
     }
 
     fun cancelAll(context: Context) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         for (i in 0 until MAX_ALARMS) {
             try {
-                manager?.cancel(pendingIntent(context, i, null))
+                manager?.cancel(fireIntent(context, i, null))
             } catch (_: Exception) {
             }
         }
-        prefs(context).edit().remove(KEY_PENDING).apply()
+        prefs(context).edit()
+            .remove(KEY_PENDING)
+            .putInt(KEY_ARMED, 0)
+            .putLong(KEY_NEXT_AT, 0L)
+            .apply()
+    }
+
+    /**
+     * حالة الأذان على الجهاز، عشان التطبيق يعرض للمستخدم ليه مبيشتغلش
+     * بدل ما يفضل ساكت.
+     */
+    fun diagnose(context: Context): Map<String, Any?> {
+        val p = prefs(context)
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val batteryIgnored = power?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+        return mapOf(
+            "canExact" to canScheduleExact(context),
+            "notificationsEnabled" to NotificationManagerCompat.from(context).areNotificationsEnabled(),
+            "batteryIgnored" to batteryIgnored,
+            "armedCount" to p.getInt(KEY_ARMED, 0),
+            "nextAlarmAt" to p.getLong(KEY_NEXT_AT, 0L),
+            "pendingCount" to load(context).size,
+            "lastError" to p.getString(KEY_LAST_ERROR, null),
+            "respectSilent" to p.getBoolean(KEY_RESPECT_SILENT, false),
+            "sdkInt" to Build.VERSION.SDK_INT,
+        )
     }
 }

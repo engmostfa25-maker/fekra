@@ -181,10 +181,14 @@ class PrayerTimeService {
     try {
       await initialize();
       final now = DateTime.now();
-      final todayPrayers = calculateToday(settings);
-      final tomorrowPrayers = calculateForDate(now.add(const Duration(days: 1)), settings);
-
-      final combinedList = [...todayPrayers.mandatoryPrayers, ...tomorrowPrayers.mandatoryPrayers];
+      // أفق ١٤ يوم: لو المستخدم مقفل التطبيق أيام، الأذان لسه متظبط. قبل كده
+      // كان يومين بس، وبعدهم مفيش حاجة بتتظبط غير لما يفتح التطبيق.
+      final combinedList = <PrayerItem>[];
+      for (var d = 0; d < 14; d++) {
+        combinedList.addAll(
+          calculateForDate(now.add(Duration(days: d)), settings).mandatoryPrayers,
+        );
+      }
 
       int baseId = 50000;
       for (final p in combinedList) {
@@ -254,7 +258,7 @@ class PrayerTimeService {
   static Future<void> cancelPrayerNotifications() async {
     try {
       await initialize();
-      for (int i = 50000; i <= 50025; i++) {
+      for (int i = 50000; i <= 50120; i++) {
         await _notifications.cancel(id: i);
       }
       await AdhanAudioService.cancel();

@@ -136,8 +136,8 @@ class MainActivity : FlutterFragmentActivity() {
                             entries.add(AdhanScheduler.Entry(at, key, name))
                         }
                         AdhanScheduler.store(this, entries)
-                        AdhanScheduler.armAll(this)
-                        result.success(entries.size)
+                        val armed = AdhanScheduler.armAll(this)
+                        result.success(armed)
                     }
                     "cancel" -> {
                         AdhanScheduler.cancelAll(this)
@@ -168,6 +168,38 @@ class MainActivity : FlutterFragmentActivity() {
                         }
                     }
                     "isPlaying" -> result.success(AdhanService.isPlaying)
+                    "diagnose" -> result.success(AdhanScheduler.diagnose(this))
+                    "requestExactAlarm" -> {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                            try {
+                                startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = android.net.Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                })
+                            } catch (_: Exception) {
+                            }
+                        }
+                        result.success(true)
+                    }
+                    "openBatterySettings" -> {
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                        } catch (_: Exception) {
+                        }
+                        result.success(true)
+                    }
+                    "openNotificationSettings" -> {
+                        try {
+                            startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                        } catch (_: Exception) {
+                        }
+                        result.success(true)
+                    }
                     "setRespectSilent" -> {
                         AdhanScheduler.setRespectSilent(this, call.arguments as? Boolean ?: false)
                         result.success(true)

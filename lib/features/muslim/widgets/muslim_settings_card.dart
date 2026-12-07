@@ -312,6 +312,8 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 10),
+                    const _AdhanHealthCard(),
                     _buildSubToggle(
                       title: 'حماية المواعيد من التعارض مع الصلاة (15 دقيقة)',
                       subtitle: 'تنبيهك قبل جدولة أي حصة أو ميعاد يتداخل مع وقت الفريضة',
@@ -532,6 +534,168 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
           ),
         );
       },
+    );
+  }
+}
+
+/// ليه الأذان ممكن مبيشتغلش على الموبايل: إذن المنبهات الدقيقة، إشعارات
+/// التطبيق، توفير البطارية، وكام منبه متظبط فعلاً. كل سطر فيه زرار إصلاح.
+class _AdhanHealthCard extends StatefulWidget {
+  const _AdhanHealthCard({Key? key}) : super(key: key);
+
+  @override
+  State<_AdhanHealthCard> createState() => _AdhanHealthCardState();
+}
+
+class _AdhanHealthCardState extends State<_AdhanHealthCard> {
+  AdhanHealth? _health;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final h = await AdhanAudioService.diagnose();
+    if (!mounted) return;
+    setState(() {
+      _health = h;
+      _loading = false;
+    });
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    await action();
+    await Future.delayed(const Duration(milliseconds: 900));
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final h = _health;
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('بنتأكد إن الأذان متظبط...', style: TextStyle(fontSize: 12)),
+      );
+    }
+    if (h == null) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: h.isHealthy
+              ? const Color(0xFF10B981).withValues(alpha: 0.35)
+              : const Color(0xFFF59E0B).withValues(alpha: 0.5),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                h.isHealthy ? Icons.check_circle_outline : Icons.error_outline,
+                size: 16,
+                color: h.isHealthy ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                h.isHealthy ? 'الأذان جاهز' : 'الأذان مش هيشتغل كده',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          _row(
+            theme,
+            ok: h.canExactAlarm,
+            title: 'إذن المنبهات الدقيقة',
+            okText: 'مسموح',
+            badText: 'مقفول، والأذان مش هييجي في ميعاده',
+            actionText: 'اسمح',
+            onTap: () => _run(AdhanAudioService.requestExactAlarmPermission),
+          ),
+          _row(
+            theme,
+            ok: h.notificationsEnabled,
+            title: 'إشعارات التطبيق',
+            okText: 'شغالة',
+            badText: 'مقفولة من إعدادات الموبايل',
+            actionText: 'افتح',
+            onTap: () => _run(AdhanAudioService.openNotificationSettings),
+          ),
+          _row(
+            theme,
+            ok: h.batteryIgnored,
+            title: 'توفير البطارية',
+            okText: 'مش مقيّد',
+            badText: 'مقيّد، وممكن يوقف المنبه',
+            actionText: 'اسمح',
+            onTap: () => _run(AdhanAudioService.openBatterySettings),
+          ),
+          _row(
+            theme,
+            ok: h.armedCount > 0,
+            title: 'أذان متظبط على الموبايل',
+            okText: h.nextAlarmAt == null
+                ? '${h.armedCount} منبه'
+                : '${h.armedCount} منبه، أقربها ${DateFormat('d/M h:mm a').format(h.nextAlarmAt!)}',
+            badText: 'مفيش ولا منبه متظبط',
+            actionText: 'حدّث',
+            onTap: _load,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(
+    ThemeData theme, {
+    required bool ok,
+    required String title,
+    required String okText,
+    required String badText,
+    required String actionText,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Icon(
+            ok ? Icons.check : Icons.close,
+            size: 13,
+            color: ok ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '$title: ${ok ? okText : badText}',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.8),
+              ),
+            ),
+          ),
+          if (!ok)
+            CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minSize: 0,
+              onPressed: onTap,
+              child: Text(
+                actionText,
+                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
