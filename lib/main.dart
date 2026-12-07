@@ -1,4 +1,7 @@
 import 'core/services/device_timezone.dart';
+import 'core/content/stage_vocabulary.dart';
+import 'features/daily_brief/services/daily_brief_service.dart';
+import 'features/daily_brief/widgets/daily_brief_card.dart';
 import 'features/muslim/providers/muslim_provider.dart';
 import 'features/muslim/widgets/location_confirm.dart';
 import 'features/muslim/services/adhan_service.dart';
@@ -343,6 +346,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_armDailyBrief());
     _overlayTimer = Timer(const Duration(seconds: 2), () {
       FloatingAvatarService.restoreIfEnabled();
       _handleOverlayRequest();
@@ -432,9 +436,33 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     if (state == AppLifecycleState.resumed) {
       unawaited(_checkAdhanLaunch());
       unawaited(_checkTimezone());
+      unawaited(_armDailyBrief());
       _handleOverlayRequest();
     } else if (state == AppLifecycleState.paused) {
       FloatingAvatarService.syncContext(ref.read(fekraProvider));
+    }
+  }
+
+  /// الموجز بيتعاد ضبطه كل مرة التطبيق يفتح، عشان الإشعار اليومي ميضيعش لو
+  /// النظام شال الجدولة أو المستخدم غيّر الوقت.
+  Future<void> _armDailyBrief() async {
+    try {
+      final s = ref.read(fekraProvider);
+      final brief = DailyBrief.build(
+        state: s,
+        now: DateTime.now(),
+        muslimSettings: ref.read(muslimSettingsProvider),
+        stage: educationStageFrom(s.profile.educationStage),
+      );
+      final minuteOfDay = s.settings.dailyBriefMinuteOfDay.clamp(0, 1439);
+      await DailyBriefScheduler.apply(
+        enabled: s.settings.dailyBriefEnabled,
+        hour: minuteOfDay ~/ 60,
+        minute: minuteOfDay % 60,
+        preview: brief.notificationPreview,
+      );
+    } catch (e) {
+      debugPrint('Daily brief arm failed: $e');
     }
   }
 
@@ -510,6 +538,11 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       rootNavigatorKey.currentContext?.go('/wallet');
     } else if (payload != null && payload.startsWith('gap_suggest:')) {
       _acceptGapSuggestion(payload.substring('gap_suggest:'.length));
+    } else if (payload == 'daily_brief') {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        DailyBriefSheet.show(navContext, ref);
+      }
     } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {

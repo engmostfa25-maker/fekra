@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
 import '../core/content/stage_vocabulary.dart';
+import '../features/daily_brief/services/daily_brief_service.dart';
+import '../features/muslim/providers/muslim_provider.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
@@ -336,6 +338,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       );
                     },
                   ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.sun_max_fill,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'موجز فكرة الصباحي',
+                    subtitle: s.dailyBriefEnabled
+                        ? 'كل يوم الساعة ${fmtHour12(s.dailyBriefMinuteOfDay ~/ 60)}: مواعيدك وفلوسك ومذاكرتك وصلواتك'
+                        : 'مقفول: مفيش موجز يومي',
+                    onTap: () => _configureDailyBriefDialog(context, ref),
+                  ),
                 ],
               ),
 
@@ -572,6 +583,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   // ---- Dialogs ----
+
+  void _configureDailyBriefDialog(BuildContext context, WidgetRef ref) {
+    final s = ref.read(fekraProvider).settings;
+    var enabled = s.dailyBriefEnabled;
+    var minuteOfDay = s.dailyBriefMinuteOfDay;
+
+    showCupertinoDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => CupertinoAlertDialog(
+          title: const Text('موجز فكرة الصباحي'),
+          content: Material(
+            color: Colors.transparent,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('موجز كل يوم', style: TextStyle(fontSize: 13)),
+                    CupertinoSwitch(
+                      value: enabled,
+                      onChanged: (v) => setLocal(() => enabled = v),
+                    ),
+                  ],
+                ),
+                if (enabled)
+                  SizedBox(
+                    height: 120,
+                    child: CupertinoDatePicker(
+                      mode: CupertinoDatePickerMode.time,
+                      use24hFormat: false,
+                      initialDateTime: DateTime(
+                        2000,
+                        1,
+                        1,
+                        minuteOfDay ~/ 60,
+                        minuteOfDay % 60,
+                      ),
+                      onDateTimeChanged: (d) =>
+                          setLocal(() => minuteOfDay = d.hour * 60 + d.minute),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () {
+                Navigator.pop(ctx);
+                ref.read(fekraProvider.notifier).updateSettings(
+                      s.copyWith(
+                        dailyBriefEnabled: enabled,
+                        dailyBriefMinuteOfDay: minuteOfDay,
+                      ),
+                    );
+                final state = ref.read(fekraProvider);
+                final brief = DailyBrief.build(
+                  state: state,
+                  now: DateTime.now(),
+                  muslimSettings: ref.read(muslimSettingsProvider),
+                  stage: educationStageFrom(state.profile.educationStage),
+                );
+                DailyBriefScheduler.apply(
+                  enabled: enabled,
+                  hour: minuteOfDay ~/ 60,
+                  minute: minuteOfDay % 60,
+                  preview: brief.notificationPreview,
+                );
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   void _editProfileDialog(BuildContext context, WidgetRef ref) {
     final p = ref.read(fekraProvider).profile;

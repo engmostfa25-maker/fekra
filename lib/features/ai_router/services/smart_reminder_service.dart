@@ -162,6 +162,72 @@ class SmartReminderService {
   }
 
 
+  // ---- موجز فكرة اليومي ----
+  static const String dailyBriefChannelId = 'fekra_daily_brief_v1';
+  static const String dailyBriefChannelName = 'موجز فكرة اليومي';
+  static const String dailyBriefChannelDescription =
+      'موجز الصبح: مواعيدك وفلوسك ومذاكرتك وصلواتك';
+  static const int dailyBriefNotificationId = 77001;
+
+  /// إشعار واحد كل يوم في الوقت اللي المستخدم اختاره. بيتكرر يومياً بنفس
+  /// الوقت، وبيستخدم نفس بدائل المنبه الدقيق بتاعة تنبيهات فكرة.
+  static Future<void> scheduleDailyBrief({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required String preview,
+  }) async {
+    await initialize();
+    if (kIsWeb) return;
+    try {
+      await _notifications.cancel(id: dailyBriefNotificationId);
+    } catch (_) {}
+    if (!enabled) return;
+
+    final now = tz.TZDateTime.now(tz.local);
+    var next = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
+
+    final androidDetails = AndroidNotificationDetails(
+      dailyBriefChannelId,
+      dailyBriefChannelName,
+      channelDescription: dailyBriefChannelDescription,
+      importance: Importance.high,
+      priority: Priority.high,
+      styleInformation: BigTextStyleInformation(preview),
+      category: AndroidNotificationCategory.reminder,
+    );
+    final details = NotificationDetails(
+      android: androidDetails,
+      iOS: const DarwinNotificationDetails(),
+    );
+
+    try {
+      await _notifications.zonedSchedule(
+        id: dailyBriefNotificationId,
+        title: 'موجز فكرة',
+        body: preview,
+        scheduledDate: next,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'daily_brief',
+      );
+    } catch (e) {
+      debugPrint('Daily brief exact schedule failed ($e), falling back to inexact');
+      await _notifications.zonedSchedule(
+        id: dailyBriefNotificationId,
+        title: 'موجز فكرة',
+        body: preview,
+        scheduledDate: next,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'daily_brief',
+      );
+    }
+  }
+
   static const _weekdayByArabicName = <String, int>{
     'الإثنين': DateTime.monday,
     'الاثنين': DateTime.monday,

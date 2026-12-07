@@ -627,6 +627,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'themeMode': s.settings.themeMode,
           'isPro': s.settings.isPro,
           'profileIntroSeen': s.settings.profileIntroSeen,
+          'dailyBriefEnabled': s.settings.dailyBriefEnabled,
+          'dailyBriefMinuteOfDay': s.settings.dailyBriefMinuteOfDay,
         },
         'vault': {
           'enabled': s.vault.enabled,
@@ -787,6 +789,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         themeMode: setMap['themeMode'] as String? ?? 'light',
         isPro: setMap['isPro'] as bool? ?? false,
         profileIntroSeen: setMap['profileIntroSeen'] as bool? ?? false,
+        dailyBriefEnabled: setMap['dailyBriefEnabled'] as bool? ?? true,
+        dailyBriefMinuteOfDay: (setMap['dailyBriefMinuteOfDay'] as num?)?.toInt() ?? 420,
       ),
       vault: EmergencyVaultConfig(
         enabled: vaultMap['enabled'] as bool? ?? false,

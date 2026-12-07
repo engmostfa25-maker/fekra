@@ -427,6 +427,11 @@ class AppSettings {
   /// البروفايل: الشيت اختياري وبيتقفل بـ«بعدين».
   final bool profileIntroSeen;
 
+  /// موجز فكرة اليومي: إشعار واحد كل يوم في الوقت اللي يختاره المستخدم.
+  final bool dailyBriefEnabled;
+  /// دقايق من نص الليل: 420 = 7 الصبح.
+  final int dailyBriefMinuteOfDay;
+
   const AppSettings({
     this.autoSalaryEnabled = true,
     this.monthlyBudgetLimit = 15000,
@@ -465,6 +470,8 @@ class AppSettings {
     this.themeMode = 'light',
     this.isPro = false,
     this.profileIntroSeen = false,
+    this.dailyBriefEnabled = true,
+    this.dailyBriefMinuteOfDay = 420,
   });
 
   AppSettings copyWith({
@@ -505,6 +512,8 @@ class AppSettings {
     String? themeMode,
     bool? isPro,
     bool? profileIntroSeen,
+    bool? dailyBriefEnabled,
+    int? dailyBriefMinuteOfDay,
   }) {
     return AppSettings(
       autoSalaryEnabled: autoSalaryEnabled ?? this.autoSalaryEnabled,
@@ -544,6 +553,8 @@ class AppSettings {
       themeMode: themeMode ?? this.themeMode,
       isPro: isPro ?? this.isPro,
       profileIntroSeen: profileIntroSeen ?? this.profileIntroSeen,
+      dailyBriefEnabled: dailyBriefEnabled ?? this.dailyBriefEnabled,
+      dailyBriefMinuteOfDay: dailyBriefMinuteOfDay ?? this.dailyBriefMinuteOfDay,
     );
   }
 }
