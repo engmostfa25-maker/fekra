@@ -34,6 +34,8 @@
 	<string>فكرة بتستخدم موقعك لحساب مواقيت الصلاة بدقة.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>فكرة بتستخدم الكاميرا عشان تصوّر صورة الملف الشخصي أو الفواتير.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>عشان تختار رقم من جهات اتصال موبايلك وانت بتضيف شخص في دفتر الناس.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>فكرة بتفتح الصور عشان تختار صورة الملف الشخصي.</string>
 	<key>CFBundleLocalizations</key>

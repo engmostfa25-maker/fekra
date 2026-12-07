@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
+import '../features/people/contact_picker.dart';
 
 class PeopleLedgerScreen extends ConsumerWidget {
   const PeopleLedgerScreen({Key? key}) : super(key: key);
@@ -351,7 +352,30 @@ class PeopleLedgerScreen extends ConsumerWidget {
               const SizedBox(height: 10),
               CupertinoTextField(controller: nameCtrl, placeholder: 'الاسم'),
               const SizedBox(height: 8),
-              CupertinoTextField(controller: phoneCtrl, placeholder: 'رقم الهاتف'),
+              Row(
+                children: [
+                  Expanded(
+                    child: CupertinoTextField(
+                        controller: phoneCtrl, placeholder: 'رقم الهاتف'),
+                  ),
+                  const SizedBox(width: 6),
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    minSize: 0,
+                    onPressed: () async {
+                      final picked = await pickContactFromDevice(ctx);
+                      if (picked == null) return;
+                      phoneCtrl.text = picked.phone;
+                      // الاسم اللي كتبه بنفسه مبنلمسوش.
+                      if (nameCtrl.text.trim().isEmpty && picked.name.isNotEmpty) {
+                        nameCtrl.text = picked.name;
+                      }
+                    },
+                    child: const Icon(CupertinoIcons.person_crop_circle_badge_plus,
+                        size: 21, color: Color(0xFF007AFF)),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
