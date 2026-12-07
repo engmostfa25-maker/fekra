@@ -417,6 +417,9 @@ class AppSettings {
   // 7. Appearance & Subscription
   final String themeMode; // 'light' | 'dark' | 'system'
   final bool isPro;
+  /// خطوة «خلّي ميرا تعرفك» اتفتحت مرة بعد التسجيل. مش شرط اكتمال
+  /// البروفايل: الشيت اختياري وبيتقفل بـ«بعدين».
+  final bool profileIntroSeen;
 
   const AppSettings({
     this.autoSalaryEnabled = true,
@@ -455,6 +458,7 @@ class AppSettings {
     this.linkedPhone = false,
     this.themeMode = 'light',
     this.isPro = false,
+    this.profileIntroSeen = false,
   });
 
   AppSettings copyWith({
@@ -494,6 +498,7 @@ class AppSettings {
     bool? linkedPhone,
     String? themeMode,
     bool? isPro,
+    bool? profileIntroSeen,
   }) {
     return AppSettings(
       autoSalaryEnabled: autoSalaryEnabled ?? this.autoSalaryEnabled,
@@ -532,6 +537,7 @@ class AppSettings {
       linkedPhone: linkedPhone ?? this.linkedPhone,
       themeMode: themeMode ?? this.themeMode,
       isPro: isPro ?? this.isPro,
+      profileIntroSeen: profileIntroSeen ?? this.profileIntroSeen,
     );
   }
 }

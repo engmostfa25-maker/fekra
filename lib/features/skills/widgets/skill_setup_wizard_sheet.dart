@@ -62,6 +62,48 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
   bool _isGenerating = false;
   String? _errorMessage;
 
+  /// طلب التخصص في مكانه: حقل واحد وحفظ، ومن غير ما نطلع المستخدم من
+  /// المعالج أو نمنعه من المتابعة.
+  Future<void> _askSpecialization() async {
+    final ctrl = TextEditingController(
+      text: ref.read(fekraProvider).profile.specialization,
+    );
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تخصصك إيه؟',
+            style: TextStyle(fontSize: 16, fontFamily: 'Cairo')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            hintText: 'مثال: تطوير ويب',
+            hintStyle: TextStyle(fontFamily: 'Cairo'),
+          ),
+          onSubmitted: (_) => Navigator.of(ctx).pop(true),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('مش دلوقتي', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('احفظ',
+                style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    final text = ctrl.text.trim();
+    ctrl.dispose();
+    if (saved == true && text.isNotEmpty) {
+      ref.read(fekraProvider.notifier).patchProfile(specialization: text);
+      if (mounted) setState(() {});
+    }
+  }
+
   final List<String> _popularSkills = [
     'تطوير تطبيقات Flutter',
     'الذكاء الاصطناعي وبايثون',
@@ -161,6 +203,9 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    // طلب سياقي مش إعدادات: التخصص بيفرق في الخطة، فنسأل عنه هنا مرة واحدة.
+    final needsSpecialization =
+        ref.watch(fekraProvider).profile.specialization.trim().isEmpty;
 
     return Container(
       constraints: BoxConstraints(
@@ -236,6 +281,52 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
                 ],
               ),
             ),
+            if (needsSpecialization)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFF6366F1).withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(CupertinoIcons.person_crop_circle,
+                          size: 16, color: Color(0xFF6366F1)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'كل ما بروفايلك يبقى أكمل، ميرا تفهمك أسرع وتقترح أحسن. تخصصك بيخلي الخطة أدق.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.45,
+                            fontFamily: 'Cairo',
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      CupertinoButton(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        minSize: 0,
+                        onPressed: _askSpecialization,
+                        child: const Text(
+                          'اكتب تخصصك',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Cairo',
+                            color: Color(0xFF6366F1),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
 
             // Step Progress bar

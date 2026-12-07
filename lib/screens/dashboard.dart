@@ -4,15 +4,42 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
+import '../features/profile/profile_completion.dart';
+import '../features/profile/widgets/profile_completion_card.dart';
+import '../features/profile/widgets/profile_intro_sheet.dart';
 import '../widgets/fekra_shell.dart';
 
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({Key? key}) : super(key: key);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  /// الكارت اتقفل في الفتحة دي بس؛ بيرجع تاني لحد ما البروفايل يوصل ١٠٠٪.
+  bool _completionDismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowIntro());
+  }
+
+  /// خطوة «خلّي ميرا تعرفك»: مرة واحدة بعد التسجيل، ولو التخصص لسه فاضي.
+  Future<void> _maybeShowIntro() async {
+    if (!mounted) return;
+    final s = ref.read(fekraProvider);
+    if (s.settings.profileIntroSeen) return;
+    if (s.profile.specialization.trim().isNotEmpty) return;
+    await ProfileIntroSheet.show(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(fekraProvider);
     final notifier = ref.read(fekraProvider.notifier);
+    final completion = ProfileCompletion.of(state.profile);
     final cur = state.profile.currency;
 
     String fmt(double v) => state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur';
@@ -33,6 +60,13 @@ class DashboardScreen extends ConsumerWidget {
               children: [
                 const FekraTopHeader(),
                 const SizedBox(height: 14),
+                if (!_completionDismissed && !completion.isComplete) ...[
+                  ProfileCompletionCard(
+                    completion: completion,
+                    onDismiss: () => setState(() => _completionDismissed = true),
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // Personal voice companion
                 GestureDetector(

@@ -621,6 +621,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'linkedPhone': s.settings.linkedPhone,
           'themeMode': s.settings.themeMode,
           'isPro': s.settings.isPro,
+          'profileIntroSeen': s.settings.profileIntroSeen,
         },
         'vault': {
           'enabled': s.vault.enabled,
@@ -779,6 +780,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         linkedPhone: setMap['linkedPhone'] as bool? ?? true,
         themeMode: setMap['themeMode'] as String? ?? 'light',
         isPro: setMap['isPro'] as bool? ?? false,
+        profileIntroSeen: setMap['profileIntroSeen'] as bool? ?? false,
       ),
       vault: EmergencyVaultConfig(
         enabled: vaultMap['enabled'] as bool? ?? false,
@@ -924,6 +926,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
       cvFileName: cvFileName,
     );
     _setStateAndPersist(state.copyWith(profile: updated));
+  }
+
+  /// الشيت الترحيبي بيتفتح مرة واحدة بس؛ بعدها الرئيسية بتبقى من غير
+  /// ما نقفله كل فتحة.
+  void markProfileIntroSeen() {
+    if (state.settings.profileIntroSeen) return;
+    updateSettings(state.settings.copyWith(profileIntroSeen: true));
   }
 
   void updateSettings(AppSettings newSettings) {
