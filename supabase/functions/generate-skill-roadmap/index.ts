@@ -81,10 +81,18 @@ Deno.serve(async (req: Request) => {
     const perWeek = minutes >= 45 ? 5 : 4;
     const totalSteps = weeks * perWeek;
     const course = typeof body.custom_course_url === "string" ? body.custom_course_url.slice(0, 200) : "";
+    // Who the plan is for. Empty means behave exactly as before: no extra words
+    // in the prompt, same size and token budget.
+    const specialization = typeof body.specialization === "string" ? body.specialization.trim().slice(0, 60) : "";
+    const goal = typeof body.goal === "string" ? body.goal.trim().slice(0, 80) : "";
 
     // Short prompt. Output budget is capped by step count.
     const prompt =
       `خطة تعلم "${skill}" (${level}) في ${weeks} أسابيع، ${perWeek} خطوات في الأسبوع، ${minutes} دقيقة يوميا. ` +
+      (specialization
+        ? `صاحب الخطة شغله أو دراسته: ${specialization}. خلي كل الأمثلة والتمارين والمشروع الأسبوعي من جوه ${specialization} نفسه، مش أمثلة عامة، وكأنه هو اللي بيطبق. `
+        : "") +
+      (goal ? `اللي عايز يوصله: ${goal}. ` : "") +
       `مصري مختصر. كل خطوة: عنوان قصير t، جملة واحدة قصيرة d، وعبارة بحث يوتيوب q. ` +
       `لكل أسبوع هدف g ومشروع صغير p (كلمات قليلة).` +
       (course ? ` المصدر المفضل: ${course}` : "");
