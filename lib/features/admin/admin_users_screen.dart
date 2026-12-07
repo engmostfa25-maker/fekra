@@ -75,7 +75,9 @@ enum _SortMode { newest, lastActive, name }
 
 /// قايمة المستخدمين للأدمن: بروفايل كل واحد، بحث، وترتيب.
 class AdminUsersScreen extends StatefulWidget {
-  const AdminUsersScreen({Key? key}) : super(key: key);
+  /// صفوف جاهزة للمعاينة/الاختبار؛ في التطبيق بتتجاب من السيرفر.
+  final List<AdminUserProfileRow>? seededRows;
+  const AdminUsersScreen({Key? key, this.seededRows}) : super(key: key);
 
   @override
   State<AdminUsersScreen> createState() => _AdminUsersScreenState();
@@ -91,7 +93,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    final seeded = widget.seededRows;
+    if (seeded != null) {
+      _rows = _sorted(seeded);
+      _loading = false;
+    } else {
+      _load();
+    }
   }
 
   @override
