@@ -1,3 +1,4 @@
+import '../../../core/services/device_timezone.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:drift/drift.dart';
@@ -74,7 +75,7 @@ class CommandExecutionRouter {
       // 1. Try calling the Supabase Edge Function 'parse-voice-command'
       final Map<String, dynamic> body = {
         'current_datetime': nowIso,
-        'timezone': 'Africa/Cairo',
+        'timezone': DeviceTimezone.name,
         'known_people': knownPeople,
         'categories': categories,
         if (prayerTimes != null) 'prayer_times': prayerTimes,

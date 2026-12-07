@@ -110,6 +110,8 @@ bool hasUserData(Map<String, dynamic> m) {
   if (v is Map && (v['enabled'] == true || !isBlankValue(v['trustedName']))) {
     return true;
   }
+  final muslim = m['muslim'];
+  if (muslim is Map && muslim.isNotEmpty) return true;
   return false;
 }
 

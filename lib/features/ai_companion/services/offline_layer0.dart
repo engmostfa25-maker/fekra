@@ -6,6 +6,9 @@
 /// hand the original text to the confirm sheet, whose local parser does the
 /// real extraction. Anything unmatched returns null and goes to the model.
 /// Pure Dart, no I/O.
+
+import '../../../core/utils/time_format.dart';
+
 class OfflineReply {
   final String reply;
   final String actionText;
@@ -96,7 +99,7 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
             ? true
             : (d.year == target.year && d.month == target.month && d.day == target.day);
         if (!same) continue;
-        final hh = '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+        final hh = fmtTime12(d);
         lines.add('$hh ${e['title']}');
       }
       if (lines.isEmpty) {

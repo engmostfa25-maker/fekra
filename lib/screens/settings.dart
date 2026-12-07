@@ -14,6 +14,8 @@ import '../features/auth/services/app_lock_service.dart';
 import '../features/wallet/services/bank_notification_service.dart';
 import '../core/services/data_export.dart';
 import '../core/utils/platform_settings.dart';
+import '../core/utils/time_format.dart';
+import '../widgets/time_picker_12h.dart';
 import '../features/notifications/widgets/notification_health_card.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 
@@ -130,7 +132,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF5856D6),
                     title: 'جدول العمل الرسمي (BR-04)',
                     subtitle:
-                        '${profile.workDays.length} أيام • ${profile.workStartHour}:00 - ${profile.workEndHour}:00',
+                        '${profile.workDays.length} أيام • ${fmtHour12(profile.workStartHour)} - ${fmtHour12(profile.workEndHour)}',
                     onTap: () => _configureWorkScheduleDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -269,7 +271,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.moon_stars_fill,
                     iconBg: const Color(0xFFFF9500),
                     title: 'التذكير الليلي لمراجعة اليوم (BR-11)',
-                    subtitle: 'الساعة ${s.nightlyHour}:00: "هل دي كل مصاريفك النهاردة؟"',
+                    subtitle: 'الساعة ${fmtHour12(s.nightlyHour)}: "هل دي كل مصاريفك النهاردة؟"',
                     value: s.nightlyCheckIn,
                     onChanged: (v) => notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
                   ),
@@ -278,7 +280,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF5856D6),
                     title: 'ساعات الهدوء',
                     subtitle: s.quietHoursEnabled
-                        ? 'لا تنبيهات من ${s.quietStartHour}:00 إلى ${s.quietEndHour}:00'
+                        ? 'لا تنبيهات من ${fmtHour12(s.quietStartHour)} إلى ${fmtHour12(s.quietEndHour)}'
                         : 'إيقاف التنبيهات خلال فترة النوم',
                     value: s.quietHoursEnabled,
                     onChanged: (v) => notifier.updateSettings(s.copyWith(quietHoursEnabled: v)),
@@ -288,9 +290,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: CupertinoIcons.clock_fill,
                       iconBg: const Color(0xFF5856D6),
                       title: 'ضبط فترة الهدوء',
-                      subtitle: 'من ${s.quietStartHour}:00 إلى ${s.quietEndHour}:00',
+                      subtitle: 'من ${fmtHour12(s.quietStartHour)} إلى ${fmtHour12(s.quietEndHour)}',
                       onTap: () => _configureQuietHours(context, ref),
                     ),
+                  _SwitchTile(
+                    icon: CupertinoIcons.sparkles,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'اقتراح مواعيد من الفراغات',
+                    subtitle: s.gapSuggestEnabled
+                        ? 'الساعة ${fmtHour12(s.gapSuggestHour)}: نقترح جلسة في فراغ بكرة'
+                        : 'مقفول: مفيش اقتراح بوقت فاضي',
+                    value: s.gapSuggestEnabled,
+                    onChanged: (v) => notifier.updateSettings(s.copyWith(gapSuggestEnabled: v)),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.bell_fill,
                     iconBg: const Color(0xFFFF3B30),
@@ -366,7 +378,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF007AFF),
                     title: 'المزامنة السحابية الآن',
                     subtitle:
-                        'آخر مزامنة: ${s.lastSyncTime.hour.toString().padLeft(2, '0')}:${s.lastSyncTime.minute.toString().padLeft(2, '0')}',
+                        'آخر مزامنة: ${fmtTime12(s.lastSyncTime)}',
                     onTap: () async {
                       final ok = await notifier.syncNow();
                       if (!context.mounted) return;
@@ -692,12 +704,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('من الساعة:', style: TextStyle(fontSize: 13)),
-                    DropdownButton<int>(
-                      value: startH,
-                      items: List.generate(12, (i) => i + 6)
-                          .map((h) => DropdownMenuItem(value: h, child: Text('$h:00')))
-                          .toList(),
-                      onChanged: (v) => setState(() => startH = v ?? 9),
+                    Time12Field(
+                      hour24: startH,
+                      showMinutes: false,
+                      onChanged: (h, _) => setState(() {
+                        startH = h;
+                        if (endH <= startH) endH = (startH + 1).clamp(1, 23);
+                      }),
                     ),
                   ],
                 ),
@@ -705,12 +718,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('إلى الساعة:', style: TextStyle(fontSize: 13)),
-                    DropdownButton<int>(
-                      value: endH,
-                      items: List.generate(12, (i) => i + 12)
-                          .map((h) => DropdownMenuItem(value: h, child: Text('$h:00')))
-                          .toList(),
-                      onChanged: (v) => setState(() => endH = v ?? 17),
+                    Time12Field(
+                      hour24: endH,
+                      showMinutes: false,
+                      onChanged: (h, _) => setState(() {
+                        if (h > startH) endH = h;
+                      }),
                     ),
                   ],
                 ),
@@ -914,7 +927,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final s = ref.read(fekraProvider).settings;
     int start = s.quietStartHour;
     int end = s.quietEndHour;
-    final hours = List.generate(24, (i) => Text('$i:00'));
     showCupertinoModalPopup(
       context: context,
       builder: (ctx) => Container(
@@ -926,28 +938,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               const Padding(
                 padding: EdgeInsets.all(12),
-                child: Text('ساعات الهدوء: من (يمين) إلى (يسار)', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Text('ساعات الهدوء', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
               Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: CupertinoPicker(
-                        itemExtent: 32,
-                        scrollController: FixedExtentScrollController(initialItem: start),
-                        onSelectedItemChanged: (i) => start = i,
-                        children: hours,
+                child: StatefulBuilder(
+                  builder: (c, setSt) => Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('من:'),
+                          Time12Field(hour24: start, showMinutes: false, onChanged: (h, _) => setSt(() => start = h)),
+                        ],
                       ),
-                    ),
-                    Expanded(
-                      child: CupertinoPicker(
-                        itemExtent: 32,
-                        scrollController: FixedExtentScrollController(initialItem: end),
-                        onSelectedItemChanged: (i) => end = i,
-                        children: hours,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('إلى:'),
+                          Time12Field(hour24: end, showMinutes: false, onChanged: (h, _) => setSt(() => end = h)),
+                        ],
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               CupertinoButton(

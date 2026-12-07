@@ -1,3 +1,4 @@
+import '../../core/utils/time_format.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -252,7 +253,7 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
                 children: [
                   for (final h in [9, 14, 17, 19])
                     ChoiceChip(
-                      label: Text('$h:00'),
+                      label: Text(fmtHour12(h)),
                       selected: _startHour == h,
                       onSelected: (_) => setState(() {
                         _startHour = h;
@@ -282,7 +283,7 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
                             children: [
                               Text(df.format(s.start), style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5)),
                               const SizedBox(width: 10),
-                              Text('${DateFormat('HH:mm').format(s.start)}-${DateFormat('HH:mm').format(s.end)}',
+                              Text('${fmtTime12(s.start)} - ${fmtTime12(s.end)}',
                                   style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5)),
                               const SizedBox(width: 10),
                               Expanded(child: Text(s.subject, style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),

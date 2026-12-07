@@ -327,10 +327,22 @@ class VoiceCallReminderService {
     if (played) return;
     try {
       await initialize();
-      await _tts.stop();
+      if (isSpeakingNotifier.value) {
+        // Cutting an utterance short leaves the engine still flushing; the next
+        // one spoken into that flush loses its first word.
+        await _tts.stop();
+        await Future.delayed(const Duration(milliseconds: 150));
+      }
       await _tts.setLanguage('ar-EG');
       await _tts.setSpeechRate(0.48);
-      await _tts.speak(trimmed);
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        // A lead-in of silence and its own audio focus, so the device voice
+        // starts on the speaker and not in the middle of a route change.
+        await _tts.setSilence(300);
+        await _tts.speak(trimmed, focus: true);
+      } else {
+        await _tts.speak(trimmed);
+      }
     } catch (e) {
       debugPrint('Assistant TTS skipped/error: $e');
     }

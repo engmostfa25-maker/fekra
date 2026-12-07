@@ -1,6 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tz;
+import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
 import '../../../core/services/alert_sound_service.dart';
@@ -28,12 +30,7 @@ class SmartReminderService {
     }
 
     try {
-      tz.initializeTimeZones();
-      try {
-        tz.setLocalLocation(tz.getLocation('Africa/Cairo'));
-      } catch (_) {
-        tz.setLocalLocation(tz.local);
-      }
+      await DeviceTimezone.sync();
 
       const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
       const darwinSettings = DarwinInitializationSettings(
@@ -108,14 +105,20 @@ class SmartReminderService {
     _quietEnd = endHour;
   }
 
+  /// True when [hour] falls inside the user's quiet hours.
+  static bool inQuietHours(int hour) {
+    final start = _quietStart;
+    if (start == null || start == _quietEnd) return false;
+    return start > _quietEnd
+        ? (hour >= start || hour < _quietEnd)
+        : (hour >= start && hour < _quietEnd);
+  }
+
   /// Moves a scheduled time out of the quiet-hours window to its end.
   static tz.TZDateTime _applyQuietHours(tz.TZDateTime t) {
-    final start = _quietStart;
-    if (start == null || start == _quietEnd) return t;
-    final h = t.hour;
-    final inQuiet = start > _quietEnd ? (h >= start || h < _quietEnd) : (h >= start && h < _quietEnd);
-    if (!inQuiet) return t;
-    var end = tz.TZDateTime(t.location, t.year, t.month, t.day, _quietEnd);
+    if (!inQuietHours(t.hour)) return t;
+    final endHour = _quietEnd;
+    var end = tz.TZDateTime(t.location, t.year, t.month, t.day, endHour);
     if (!end.isAfter(t)) end = end.add(const Duration(days: 1));
     return end;
   }
@@ -514,6 +517,52 @@ class SmartReminderService {
     }
   }
 
+  // Gap suggestion: one evening alert that names tomorrow's free stretch.
+  // The body and the slot it offers are computed by GapSuggestionService from
+  // work hours, appointments, quiet hours and prayer times, then handed here;
+  // tapping it adds the session (see the gap_suggest payload in main).
+  // Outside every other id space in the app: events use (hash % 100000) * 2,
+  // voice calls * 3 + 7, radar 60000+, instant 70000+, work shifts 90000+ and
+  // the nightly review 99999. A shared id would silently overwrite one alert
+  // with another.
+  static const int _gapSuggestId = 700001;
+
+  static Future<void> syncGapSuggestion({
+    required bool enabled,
+    required DateTime fireAt,
+    DateTime? sessionStart,
+    DateTime? sessionEnd,
+    String title = '📅 فراغ بكرة في فكرتك',
+    String body = '',
+    String sessionTitle = '',
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.cancel(id: _gapSuggestId);
+      if (!enabled || sessionStart == null || sessionEnd == null) return;
+      final when = tz.TZDateTime.from(fireAt, tz.local);
+      if (!when.isAfter(tz.TZDateTime.now(tz.local))) return;
+      // Quiet hours are respected by not asking at all, not by moving the
+      // question to the morning, where "tomorrow" would name the wrong day.
+      if (inQuietHours(when.hour)) return;
+      await _zonedScheduleWithExactFallback(
+        id: _gapSuggestId,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: _notifDetails,
+        payload: 'gap_suggest:${jsonEncode({
+          's': sessionStart.toIso8601String(),
+          'e': sessionEnd.toIso8601String(),
+          't': sessionTitle,
+        })}',
+      );
+    } catch (e) {
+      debugPrint('syncGapSuggestion failed: $e');
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Notification health: the states that decide whether an alert can arrive
   // while the app is closed, plus a real background test.
@@ -591,14 +640,19 @@ class SmartReminderService {
   /// Re-arms every upcoming event. Reminders are otherwise only scheduled at
   /// the moment they are created, so events made in an earlier install (or
   /// whose alarm the system dropped) would never ring again.
-  static Future<int> rescheduleUpcomingEvents(AppDatabase db) async {
+  /// [wallStartById] holds the start time each event shows in the app (local
+  /// wall time). The database keeps absolute instants, which move by the zone
+  /// offset after travel, so the app's own time wins when it has one.
+  static Future<int> rescheduleUpcomingEvents(AppDatabase db,
+      {Map<String, DateTime> wallStartById = const {}}) async {
     if (kIsWeb) return 0;
     if (!_isInitialized) await initialize();
     try {
       final all = await db.select(db.eventsTable).get();
       final now = DateTime.now();
+      DateTime startOf(dynamic r) => wallStartById[r.id] ?? r.startTime;
       final rows = all
-          .where((r) => !r.isCompleted && r.startTime.isAfter(now))
+          .where((r) => !r.isCompleted && startOf(r).isAfter(now))
           .take(200)
           .toList();
       var armed = 0;
@@ -609,7 +663,7 @@ class SmartReminderService {
           category: r.category,
           subjectName: r.subjectName,
           instructorOrPlace: r.instructorOrPlace,
-          startTime: r.startTime,
+          startTime: startOf(r),
           durationMinutes: r.endTime.difference(r.startTime).inMinutes,
           reminderType: r.reminderType,
         ));

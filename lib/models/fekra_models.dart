@@ -364,6 +364,10 @@ class AppSettings {
   final bool quietHoursEnabled;
   final int quietStartHour; // 0-23
   final int quietEndHour; // 0-23
+  /// One evening alert naming tomorrow's free stretch, built from work hours,
+  /// appointments, quiet hours and prayer times.
+  final bool gapSuggestEnabled;
+  final int gapSuggestHour; // 20 = 8:00 PM
   // 5. Security
   final bool appLockEnabled;
   final String appLockMethod; // 'بصمة الإصبع' | 'بصمة الوجه' | 'PIN'
@@ -403,6 +407,8 @@ class AppSettings {
     this.quietHoursEnabled = false,
     this.quietStartHour = 23,
     this.quietEndHour = 7,
+    this.gapSuggestEnabled = true,
+    this.gapSuggestHour = 20,
     this.appLockEnabled = false,
     this.appLockMethod = 'بصمة الوجه',
     required this.lastSyncTime,
@@ -440,6 +446,8 @@ class AppSettings {
     bool? quietHoursEnabled,
     int? quietStartHour,
     int? quietEndHour,
+    bool? gapSuggestEnabled,
+    int? gapSuggestHour,
     bool? appLockEnabled,
     String? appLockMethod,
     DateTime? lastSyncTime,
@@ -476,6 +484,8 @@ class AppSettings {
       quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
       quietStartHour: quietStartHour ?? this.quietStartHour,
       quietEndHour: quietEndHour ?? this.quietEndHour,
+      gapSuggestEnabled: gapSuggestEnabled ?? this.gapSuggestEnabled,
+      gapSuggestHour: gapSuggestHour ?? this.gapSuggestHour,
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       appLockMethod: appLockMethod ?? this.appLockMethod,
       lastSyncTime: lastSyncTime ?? this.lastSyncTime,

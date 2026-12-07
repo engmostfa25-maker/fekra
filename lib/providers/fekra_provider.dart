@@ -18,6 +18,9 @@ import '../models/fekra_models.dart';
 import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
+import '../features/muslim/models/muslim_settings_model.dart';
+import '../features/suggestions/gap_finder.dart';
+import '../features/suggestions/gap_suggestion_service.dart';
 
 class OfflineVoiceLog {
   final String id;
@@ -45,6 +48,9 @@ class FekraState {
   final bool hideBalances;
   final bool isGuest;
   final String authProviderName;
+  /// Muslim-mode settings including the confirmed location. Kept inside the
+  /// synced state so a reinstall gets them back with the rest of the account.
+  final Map<String, dynamic> muslim;
 
   const FekraState({
     required this.profile,
@@ -60,6 +66,7 @@ class FekraState {
     this.hideBalances = false,
     this.isGuest = false,
     this.authProviderName = 'Google',
+    this.muslim = const {},
   });
 
   // Computed getters
@@ -138,6 +145,7 @@ class FekraState {
     bool? hideBalances,
     bool? isGuest,
     String? authProviderName,
+    Map<String, dynamic>? muslim,
   }) {
     return FekraState(
       profile: profile ?? this.profile,
@@ -153,6 +161,7 @@ class FekraState {
       hideBalances: hideBalances ?? this.hideBalances,
       isGuest: isGuest ?? this.isGuest,
       authProviderName: authProviderName ?? this.authProviderName,
+      muslim: muslim ?? this.muslim,
     );
   }
 }
@@ -422,6 +431,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
+  /// Arm the work-shift and nightly alerts again, for example after the phone
+  /// moved to another time zone.
+  void resyncReminders() => _syncReminders(state);
+
+  /// Store the muslim-mode settings in the synced state.
+  void setMuslim(Map<String, dynamic> json) {
+    if (jsonEncode(state.muslim) == jsonEncode(json)) return;
+    _setStateAndPersist(state.copyWith(muslim: json));
+    // Prayer times are part of what a free stretch may not touch, so a change
+    // to them (a new city, Muslim mode on or off) re-plans the suggestion.
+    _syncGapSuggestion(state);
+  }
+
   void _syncReminders(FekraState s) {
     SmartReminderService.setQuietHours(
       s.settings.quietHoursEnabled ? s.settings.quietStartHour : null,
@@ -437,6 +459,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       enabled: s.settings.nightlyCheckIn,
       hour: s.settings.nightlyHour,
     );
+    _syncGapSuggestion(s);
     SmartReminderService.setWorkFocus(
       enabled: s.settings.workFocusMode,
       workStartHour: s.profile.workStartHour,
@@ -480,8 +503,15 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final workChanged = p.workStartHour != n.workStartHour ||
         p.workEndHour != n.workEndHour ||
         p.workDays.join(',') != n.workDays.join(',');
+    final agendaChanged = _agendaSignature(state.events) != _agendaSignature(nextState.events);
     state = nextState;
-    if (workChanged) _syncReminders(nextState);
+    if (workChanged) {
+      _syncReminders(nextState);
+    } else if (agendaChanged) {
+      // The evening suggestion offers tomorrow's free stretch, so it is only
+      // as good as the agenda it was computed from.
+      _syncGapSuggestion(nextState);
+    }
     _persistState(nextState);
     unawaited(HomeWidgetService.update(nextState));
   }
@@ -535,6 +565,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'hideBalances': s.hideBalances,
         'isGuest': s.isGuest,
         'authProviderName': s.authProviderName,
+        'muslim': s.muslim,
         'profile': {
           'fullName': s.profile.fullName,
           'profession': s.profile.profession,
@@ -575,6 +606,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'quietHoursEnabled': s.settings.quietHoursEnabled,
           'quietStartHour': s.settings.quietStartHour,
           'quietEndHour': s.settings.quietEndHour,
+          'gapSuggestEnabled': s.settings.gapSuggestEnabled,
+          'gapSuggestHour': s.settings.gapSuggestHour,
           'appLockEnabled': s.settings.appLockEnabled,
           'appLockMethod': s.settings.appLockMethod,
           'lastSyncTime': s.settings.lastSyncTime.toIso8601String(),
@@ -682,6 +715,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       hideBalances: map['hideBalances'] as bool? ?? false,
       isGuest: map['isGuest'] as bool? ?? false,
       authProviderName: map['authProviderName'] as String? ?? 'Google',
+      muslim: map['muslim'] is Map ? Map<String, dynamic>.from(map['muslim'] as Map) : const {},
       profile: UserProfile(
         fullName: prof['fullName'] as String? ?? '',
         profession: prof['profession'] as String? ?? '',
@@ -725,6 +759,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         quietHoursEnabled: setMap['quietHoursEnabled'] as bool? ?? false,
         quietStartHour: (setMap['quietStartHour'] as num?)?.toInt() ?? 23,
         quietEndHour: (setMap['quietEndHour'] as num?)?.toInt() ?? 7,
+        gapSuggestEnabled: setMap['gapSuggestEnabled'] as bool? ?? true,
+        gapSuggestHour: (setMap['gapSuggestHour'] as num?)?.toInt() ?? 20,
         appLockEnabled: setMap['appLockEnabled'] as bool? ?? false,
         appLockMethod: setMap['appLockMethod'] as String? ?? 'بصمة الوجه',
         lastSyncTime: DateTime.tryParse(setMap['lastSyncTime'] as String? ?? '') ?? DateTime.now(),
@@ -891,6 +927,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
         old.autoSalaryEnabled != newSettings.autoSalaryEnabled) {
       _syncReminders(state.copyWith(settings: newSettings));
     }
+    if (old.gapSuggestEnabled != newSettings.gapSuggestEnabled ||
+        old.gapSuggestHour != newSettings.gapSuggestHour ||
+        old.quietHoursEnabled != newSettings.quietHoursEnabled ||
+        old.quietStartHour != newSettings.quietStartHour ||
+        old.quietEndHour != newSettings.quietEndHour) {
+      _syncGapSuggestion(state.copyWith(settings: newSettings));
+    }
     SmartReminderService.setEventLeadMinutes(newSettings.eventReminderMinutes);
     if (old.nightlyCheckIn != newSettings.nightlyCheckIn || old.nightlyHour != newSettings.nightlyHour) {
       SmartReminderService.syncNightlyReview(
@@ -914,6 +957,45 @@ class FekraNotifier extends StateNotifier<FekraState> {
   bool isDuringWorkHours(DateTime dt) {
     final hour = dt.hour;
     return hour >= state.profile.workStartHour && hour < state.profile.workEndHour;
+  }
+
+  /// The agenda's times, so a change to any appointment re-plans the evening
+  /// suggestion without touching anything else.
+  static String _agendaSignature(List<FekraEvent> events) {
+    final b = StringBuffer();
+    for (final e in events) {
+      b.write(e.id);
+      b.write(e.startTime.toIso8601String());
+      b.write(e.endTime.toIso8601String());
+    }
+    return b.toString();
+  }
+
+  /// One evening alert naming tomorrow's free stretch. Recomputed from the
+  /// current state on every sync, so the offered slot is never stale: work
+  /// hours, appointments, quiet hours and prayer times are all read again, and
+  /// a day with no room for a session gets no suggestion at all.
+  void _syncGapSuggestion(FekraState s) {
+    final fireAt = GapSuggestionService.nextFireAt(DateTime.now(), s.settings.gapSuggestHour);
+    if (!s.settings.gapSuggestEnabled) {
+      SmartReminderService.syncGapSuggestion(enabled: false, fireAt: fireAt);
+      return;
+    }
+    final day = GapSuggestionService.dayFor(fireAt);
+    final gap = s.bestGapFor(day);
+    if (gap == null) {
+      SmartReminderService.syncGapSuggestion(enabled: false, fireAt: fireAt);
+      return;
+    }
+    final session = sessionLengthFor(gap);
+    SmartReminderService.syncGapSuggestion(
+      enabled: true,
+      fireAt: fireAt,
+      sessionStart: gap.start,
+      sessionEnd: gap.start.add(session),
+      body: GapSuggestionService.bodyFor(day, gap, session),
+      sessionTitle: GapSuggestionService.sessionTitleFor(s.profile),
+    );
   }
 
   void addEvent({
@@ -1590,3 +1672,36 @@ class FekraNotifier extends StateNotifier<FekraState> {
 final fekraProvider = StateNotifierProvider<FekraNotifier, FekraState>((ref) {
   return FekraNotifier();
 });
+
+/// Reading the free gaps out of the whole state: work hours and work days,
+/// appointments, quiet hours and prayer times.
+///
+/// The evening suggestion, the two gap buttons and the tap on the notification
+/// all go through here, so they can never disagree about what "free" means.
+extension GapSuggestionsOnState on FekraState {
+  MuslimSettings? get resolvedMuslimSettings =>
+      muslim.isEmpty ? null : MuslimSettings.fromJson(muslim);
+
+  List<DateTime> prayerTimesForDay(DateTime day) =>
+      GapSuggestionService.prayerTimesFor(day, resolvedMuslimSettings);
+
+  /// The best free stretch of [day], or null when the day has no room.
+  FreeGap? bestGapFor(DateTime day) => GapSuggestionService.bestGapFor(
+        day: day,
+        events: events,
+        profile: profile,
+        settings: settings,
+        prayerTimes: prayerTimesForDay(day),
+      );
+
+  /// True when [start]..[end] is still free: nothing booked, no work hours, no
+  /// quiet hours and no prayer inside it.
+  bool isSlotFree(DateTime start, DateTime end) => GapSuggestionService.isSlotFree(
+        start: start,
+        end: end,
+        events: events,
+        profile: profile,
+        settings: settings,
+        prayerTimes: prayerTimesForDay(start),
+      );
+}

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../features/agenda/agenda_common.dart';
+import '../widgets/time_picker_12h.dart';
 import '../features/agenda/views/agenda_view_switcher.dart';
 import '../features/agenda/views/calendar_month_view.dart';
 import '../features/agenda/views/kanban_view.dart';
@@ -9,6 +10,9 @@ import '../features/agenda/views/timeline_view.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
+import '../features/suggestions/gap_finder.dart';
+import '../features/suggestions/gap_suggestion_service.dart';
+import '../core/utils/time_format.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
@@ -77,15 +81,33 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           CupertinoButton(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             onPressed: () {
+              // The same free-gap finder the evening suggestion uses, so this
+              // button never drops a session on top of work or an appointment.
               final tomorrow = DateTime.now().add(const Duration(days: 1));
+              final day = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+              final gap = state.bestGapFor(day);
+              if (gap == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('مفيش فراغ مناسب بكرة. عدّل مواعيدك أو ساعات شغلك وجرب تاني'),
+                  ),
+                );
+                return;
+              }
+              final session = sessionLengthFor(gap);
+              final end = gap.start.add(session);
               notifier.addEvent(
-                title: 'قناص الفراغات: ${state.profile.targetSkill}',
+                title: GapSuggestionService.sessionTitleFor(state.profile),
                 type: EventType.skill,
-                startTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 19),
-                endTime: DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 20, 30),
+                startTime: gap.start,
+                endTime: end,
               );
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('ضفنا جلسة تطوير مهارة')),
+                SnackBar(
+                  content: Text(
+                    'ضفنا جلسة من ${fmtTime12(gap.start)} لـ ${fmtTime12(end)}',
+                  ),
+                ),
               );
             },
             child: const Row(
@@ -361,13 +383,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final amountCtrl = TextEditingController();
     EventType selectedType = EventType.personal;
     int selectedHour = 19;
+    int selectedMinute = 0;
 
     showCupertinoDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final base = day ?? DateTime.now();
-          final start = DateTime(base.year, base.month, base.day, selectedHour);
+          final start = DateTime(base.year, base.month, base.day, selectedHour, selectedMinute);
           final end = start.add(const Duration(hours: 1));
           final conflict = ref.read(fekraProvider.notifier).isDuringWorkHours(start) &&
               selectedType != EventType.work;
@@ -402,12 +425,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('الساعة:', style: TextStyle(fontSize: 13)),
-                      DropdownButton<int>(
-                        value: selectedHour,
-                        items: List.generate(16, (i) => i + 8)
-                            .map((h) => DropdownMenuItem(value: h, child: Text('$h:00')))
-                            .toList(),
-                        onChanged: (v) => setState(() => selectedHour = v ?? 19),
+                      Time12Field(
+                        hour24: selectedHour,
+                        minute: selectedMinute,
+                        onChanged: (h, m) => setState(() {
+                          selectedHour = h;
+                          selectedMinute = m;
+                        }),
                       ),
                     ],
                   ),

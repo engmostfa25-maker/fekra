@@ -1,3 +1,6 @@
+import 'core/services/device_timezone.dart';
+import 'features/muslim/providers/muslim_provider.dart';
+import 'features/muslim/widgets/location_confirm.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
@@ -11,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
+import 'core/utils/time_format.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
 import 'models/fekra_models.dart';
 import 'features/wallet/services/bank_notification_service.dart';
@@ -340,8 +344,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then((_) {
         // Re-arm every upcoming reminder, so events from an earlier install
         // (or whose alarm the system dropped) ring again.
-        SmartReminderService.rescheduleUpcomingEvents(db);
+        SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
         ref.read(fekraProvider.notifier).syncFromCloud();
+        _askLocationOnce();
       });
       _initBankListener();
     });
@@ -380,9 +385,41 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     );
   }
 
+  Map<String, DateTime> _wallStarts() =>
+      {for (final e in ref.read(fekraProvider).events) e.id: e.startTime};
+
+  /// The phone may have changed time zone while the app was in the background.
+  /// Appointments are wall-clock times, so they keep their local time; the
+  /// alarms and prayer times are armed again for the new zone.
+  Future<void> _checkTimezone() async {
+    final changed = await DeviceTimezone.sync();
+    if (!changed || !mounted) return;
+    final db = ref.read(appDatabaseProvider);
+    await SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+    ref.read(fekraProvider.notifier).resyncReminders();
+    await ref.read(muslimSettingsProvider.notifier).onTimezoneChanged();
+  }
+
+  bool _askedLocation = false;
+
+  /// Muslim mode is on but nobody confirmed where the user is: ask once per
+  /// launch, so prayer times are not silently the Cairo default.
+  Future<void> _askLocationOnce() async {
+    if (_askedLocation) return;
+    await Future.delayed(const Duration(seconds: 4));
+    if (!mounted || _askedLocation) return;
+    final m = ref.read(muslimSettingsProvider);
+    if (!m.isEnabled || m.locationConfirmed) return;
+    final ctx = rootNavigatorKey.currentContext;
+    if (ctx == null || !ctx.mounted) return;
+    _askedLocation = true;
+    await showLocationConfirm(ctx, ref.read(muslimSettingsProvider.notifier));
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_checkTimezone());
       _handleOverlayRequest();
     } else if (state == AppLifecycleState.paused) {
       FloatingAvatarService.syncContext(ref.read(fekraProvider));
@@ -452,6 +489,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       }
     } else if (payload == 'sub_radar') {
       rootNavigatorKey.currentContext?.go('/wallet');
+    } else if (payload != null && payload.startsWith('gap_suggest:')) {
+      _acceptGapSuggestion(payload.substring('gap_suggest:'.length));
     } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {
@@ -475,6 +514,50 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
         category: category,
       );
     }
+  }
+
+  /// The evening suggestion was tapped: put the session in that stretch, but
+  /// only while it is still free. The agenda may have changed since the alert
+  /// was scheduled, and a session dropped on top of a booking is worse than
+  /// no session at all.
+  void _acceptGapSuggestion(String json) {
+    final navContext = rootNavigatorKey.currentContext;
+    DateTime? start;
+    DateTime? end;
+    var title = 'جلسة تطوير مهارة';
+    try {
+      final m = jsonDecode(json) as Map<String, dynamic>;
+      start = DateTime.tryParse(m['s'] as String? ?? '');
+      end = DateTime.tryParse(m['e'] as String? ?? '');
+      final asked = (m['t'] as String? ?? '').trim();
+      if (asked.isNotEmpty) title = asked;
+    } catch (e) {
+      debugPrint('gap_suggest payload parse failed: $e');
+    }
+
+    void say(String message) {
+      if (navContext == null || !navContext.mounted) return;
+      ScaffoldMessenger.of(navContext).showSnackBar(SnackBar(content: Text(message)));
+      navContext.go('/calendar');
+    }
+
+    if (start == null || end == null || !end.isAfter(start) || !start.isAfter(DateTime.now())) {
+      say('الفراغ ده عدّى. هجيبلك فراغ جديد بكرة بالليل');
+      return;
+    }
+    final state = ref.read(fekraProvider);
+    if (!state.isSlotFree(start, end)) {
+      say('الفراغ ده اتغيّر، مش هضيف جلسة فوق ميعاد. شوف الأجندة');
+      return;
+    }
+    ref.read(fekraProvider.notifier).addEvent(
+          title: title,
+          type: EventType.skill,
+          startTime: start,
+          endTime: end,
+          scheduleReminders: true,
+        );
+    say('ضفنا «$title» من ${fmtTime12(start)} لـ ${fmtTime12(end)} ✅');
   }
 
   @override

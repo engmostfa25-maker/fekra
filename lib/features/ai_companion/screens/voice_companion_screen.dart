@@ -1,3 +1,4 @@
+import '../../../core/utils/time_format.dart';
 import '../../sync/chat_sync.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -642,8 +643,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   static const _brandBlue = Color(0xFF007AFF);
   static const _brandIndigo = Color(0xFF5856D6);
 
-  String _hhmm(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  String _hhmm(DateTime t) => fmtTime12(t);
 
   void _showPrivacy() {
     showDialog<void>(

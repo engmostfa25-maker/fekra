@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../models/fekra_models.dart';
+import '../../core/utils/time_format.dart';
 
 /// كيف يشوف المستخدم نفس البيانات: قائمة، كالندر، كانبان، تايم لاين.
 enum AgendaViewMode { list, calendar, kanban, timeline }
@@ -52,7 +53,7 @@ bool agendaSameDay(DateTime a, DateTime b) =>
 
 String agendaTwo(int v) => v.toString().padLeft(2, '0');
 
-String agendaTimeText(DateTime t) => '${agendaTwo(t.hour)}:${agendaTwo(t.minute)}';
+String agendaTimeText(DateTime t) => fmtTime12(t);
 
 /// النطاق ملفوف في علامات عزل LTR عشان "10:00 - 11:30" ميتقلبش جوه نص عربي.
 String agendaTimeRange(FekraEvent e) =>

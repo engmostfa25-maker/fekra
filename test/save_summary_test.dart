@@ -9,7 +9,7 @@ void main() {
       transactions: [ParsedTransactionItem(type: 'expense', amount: 250, category: 'food', note: 'غداء')],
       events: [ParsedEventItem(title: 'دكتور', category: 'appointment', startTime: DateTime(2026, 12, 3, 16, 0), durationMinutes: 30, reminderType: 'notification')],
     );
-    expect(buildSaveSummary(r), 'تم حفظ: مصروف 250 ج.م (غداء) • دكتور 16:00');
+    expect(buildSaveSummary(r), 'تم حفظ: مصروف 250 ج.م (غداء) • دكتور 4:00 م');
     expect(buildSaveSummary(ParsedCommandResponse(transcribedText: 'x')), 'تم الحفظ');
   });
 }

@@ -1,3 +1,4 @@
+import '../../core/utils/time_format.dart';
 import 'models/parsed_command_models.dart';
 
 String _money(double v, String currency) {
@@ -6,11 +7,10 @@ String _money(double v, String currency) {
   return '$s $c';
 }
 
-String _hm(DateTime d) =>
-    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+String _hm(DateTime d) => fmtTime12(d);
 
 /// A short, concrete Arabic line describing what was actually saved,
-/// for example "تم حفظ: مصروف 250 ج.م (غداء) • موعد: دكتور 16:00".
+/// for example "تم حفظ: مصروف 250 ج.م (غداء) • موعد: دكتور 4:00 م".
 String buildSaveSummary(ParsedCommandResponse r) {
   final parts = <String>[];
   for (final t in r.transactions) {
