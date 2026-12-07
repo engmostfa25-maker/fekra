@@ -54,6 +54,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _specCtrl = TextEditingController(text: p.specialization);
     _gradCtrl = TextEditingController(text: p.graduationYear?.toString() ?? '');
     _expCtrl = TextEditingController(text: p.yearsExperience?.toString() ?? '');
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshAvatarLink());
   }
 
   @override
@@ -87,6 +88,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         backgroundColor: Color(0xFF34C759),
       ),
     );
+  }
+
+  /// الرابط الموقّع للصورة صالح سنة، فبنجدده بهدوء كل ما الشاشة تفتح.
+  Future<void> _refreshAvatarLink() async {
+    final uid = _userId;
+    if (uid == null) return;
+    try {
+      final url = await ProfileMediaService(supabase: Supabase.instance.client)
+          .avatarUrlFor(uid);
+      if (!mounted) return;
+      if (url != ref.read(fekraProvider).profile.avatarUrl) {
+        ref.read(fekraProvider.notifier).patchProfile(avatarUrl: url);
+      }
+    } catch (_) {
+      // مفيش صورة أو الرابط مش متاح: الشاشة بتعرض الحرف الأول عادي.
+    }
   }
 
   /// رقم الموبايل المرتبط بالحساب، من غير ما توقع الشاشة لو
@@ -299,7 +316,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             CircleAvatar(
                               radius: 32,
                               backgroundColor: theme.brightness == Brightness.dark ? const Color(0xFF1E3A5F) : const Color(0xFFE5F1FF),
-                              child: Text(
+                              backgroundImage: (p.avatarUrl ?? '').isNotEmpty
+                                  ? NetworkImage(p.avatarUrl!)
+                                  : null,
+                              onBackgroundImageError: (p.avatarUrl ?? '').isNotEmpty
+                                  ? (_, __) {
+                                      // الرابط انتهى أو الصورة اتشالت: نرجع للحرف.
+                                      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: '');
+                                    }
+                                  : null,
+                              child: (p.avatarUrl ?? '').isNotEmpty
+                                  ? null
+                                  : Text(
                                 p.fullName.isNotEmpty ? p.fullName[0] : 'ف',
                                 style: const TextStyle(
                                   fontSize: 24,

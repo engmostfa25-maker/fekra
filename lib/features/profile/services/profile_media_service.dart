@@ -39,12 +39,24 @@ class ProfileMediaService {
     return Uint8List.fromList(img.encodeJpg(resized, quality: quality));
   }
 
+  /// بيرفع الصورة ويرجع رابط موقّع طويل (سنة). المساحة خاصة، فمسار
+  /// /object/public بيرجع Bucket not found، والرابط الموقّع هو اللي بيفتح.
   Future<String> uploadAvatar(Uint8List squareJpeg, {required String userId}) async {
     final path = '$userId/avatar.jpg';
     await _put(path, squareJpeg, 'image/jpeg');
-    final url = supabase.storage.from(bucket).getPublicUrl(path);
-    // كسر الكاش: نفس المسار بيتكتب فوقه، فالمتصفح لازم يشوف نسخة جديدة.
-    return '$url?v=${DateTime.now().millisecondsSinceEpoch}';
+    return avatarUrlFor(userId);
+  }
+
+  /// رابط موقّع للصورة صالح سنة. بيتولّد من جديد عند تسجيل الدخول لو
+  /// الرابط القديم انتهى أو ضاع.
+  Future<String> avatarUrlFor(String userId, {int seconds = 31536000}) async {
+    try {
+      return await supabase.storage.from(bucket).createSignedUrl('$userId/avatar.jpg', seconds);
+    } on StorageException catch (e) {
+      throw ProfileMediaException(
+        'مش قادر يجيب صورة البروفايل${e.statusCode == null ? '' : ' (${e.statusCode})'}.',
+      );
+    }
   }
 
   /// بيرجع مسار الملف في المساحة الخاصة، مش رابط. الـ CV شخصي، فالرابط
