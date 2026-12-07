@@ -1,3 +1,4 @@
+import '../../../core/content/stage_vocabulary.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 
@@ -41,10 +42,22 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     ..sort((a, b) => a.netBalance.compareTo(b.netBalance));
 
   final fullName = state.profile.fullName.trim();
+  final vocab = StageVocabulary.of(state.profile);
   return {
     'first_name': fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).first,
     'date': now.toIso8601String(),
     'profession': state.profile.profession,
+    // المرحلة وكلماتها: المساعد بيستخدم نفس كلام المستخدم بدل «حصة» للكل.
+    if (state.profile.educationStage.trim().isNotEmpty)
+      'education_stage': state.profile.educationStage,
+    'stage_terms': {
+      'session': vocab.session,
+      'sessions': vocab.sessions,
+      'teacher': vocab.teacher,
+      'exam': vocab.exam,
+      'subject': vocab.subject,
+      'section': vocab.section,
+    },
     if (state.profile.specialization.trim().isNotEmpty)
       'specialization': state.profile.specialization.trim(),
     if (state.profile.graduationYear != null)

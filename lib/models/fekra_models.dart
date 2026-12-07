@@ -34,6 +34,9 @@ class UserProfile {
   /// اسم ملف الـ CV اللي المستخدم رفعه، للعرض بس.
   final String? cvFileName;
 
+  /// المرحلة التعليمية: school | university | graduate، وفاضية لو لسه مسألناش.
+  final String educationStage;
+
   const UserProfile({
     required this.fullName,
     required this.profession,
@@ -52,6 +55,7 @@ class UserProfile {
     this.yearsExperience,
     this.cvPath,
     this.cvFileName,
+    this.educationStage = '',
   });
 
   UserProfile copyWith({
@@ -72,6 +76,7 @@ class UserProfile {
     int? yearsExperience,
     String? cvPath,
     String? cvFileName,
+    String? educationStage,
   }) {
     return UserProfile(
       fullName: fullName ?? this.fullName,
@@ -91,6 +96,7 @@ class UserProfile {
       yearsExperience: yearsExperience ?? this.yearsExperience,
       cvPath: cvPath ?? this.cvPath,
       cvFileName: cvFileName ?? this.cvFileName,
+      educationStage: educationStage ?? this.educationStage,
     );
   }
 }

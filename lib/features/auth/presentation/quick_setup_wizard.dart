@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drift/drift.dart' as drift;
 
+import '../../../core/content/stage_vocabulary.dart';
 import '../../../database/app_database.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
@@ -25,6 +26,9 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
   // Step 1 Controllers & State
   late final TextEditingController _nameCtrl;
   String _selectedMode = 'الكل معاً';
+
+  /// المرحلة: بتتسأل هنا كمرحلة، مش كسن، عشان الكلام يتظبط على المستخدم.
+  EducationStage _stage = EducationStage.unknown;
 
   final List<String> _modes = const [
     'عمل ومصاريف شخصية',
@@ -48,6 +52,7 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
         '';
     // بنملا اللي موجود أصلاً بدل ما نطلب نفس البيانات من الأول.
     final existing = ref.read(fekraProvider).profile;
+    _stage = educationStageFrom(existing.educationStage);
     final savedName = existing.fullName.trim();
     _nameCtrl = TextEditingController(text: savedName.isNotEmpty ? savedName : metaName);
     _balanceCtrl = TextEditingController(
@@ -85,6 +90,8 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
             currentProfile.copyWith(
               fullName: fullName,
               profession: _selectedMode,
+              educationStage:
+                  _stage == EducationStage.unknown ? currentProfile.educationStage : _stage.storageValue,
               targetSkill: isStudent ? 'مذاكرة وحصص تعليمية' : currentProfile.targetSkill,
             ),
           );
@@ -470,6 +477,68 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
                   ),
                 );
               }),
+              const SizedBox(height: 18),
+              Text(
+                'إنت في مرحلة إيه؟',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'عشان التطبيق يستخدم كلامك: حصص للمدرسة، محاضرات وكورسات للجامعة والخريجين.',
+                style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  EducationStage.school,
+                  EducationStage.university,
+                  EducationStage.graduate,
+                ].map((stage) {
+                  final isSelected = _stage == stage;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(
+                      () => _stage = isSelected ? EducationStage.unknown : stage,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? const Color(0xFF007AFF).withValues(alpha: 0.12)
+                            : theme.colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected ? const Color(0xFF007AFF) : theme.colorScheme.outlineVariant,
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            stage.label,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: isSelected ? const Color(0xFF007AFF) : theme.colorScheme.onSurface,
+                            ),
+                          ),
+                          Text(
+                            stage.hint,
+                            style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
             ],
           ),
         ),

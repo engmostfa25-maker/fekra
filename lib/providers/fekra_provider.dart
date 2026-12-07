@@ -587,6 +587,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'yearsExperience': s.profile.yearsExperience,
           'cvPath': s.profile.cvPath,
           'cvFileName': s.profile.cvFileName,
+          'educationStage': s.profile.educationStage,
         },
         'settings': {
           'autoSalaryEnabled': s.settings.autoSalaryEnabled,
@@ -744,6 +745,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         yearsExperience: (prof['yearsExperience'] as num?)?.toInt(),
         cvPath: prof['cvPath'] as String?,
         cvFileName: prof['cvFileName'] as String?,
+        educationStage: prof['educationStage'] as String? ?? '',
       ),
       settings: AppSettings(
         autoSalaryEnabled: setMap['autoSalaryEnabled'] as bool? ?? true,
