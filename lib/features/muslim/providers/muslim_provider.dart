@@ -54,6 +54,13 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
     _ref.listen<Map<String, dynamic>>(fekraProvider.select((s) => s.muslim), (_, next) {
       if (next.isNotEmpty) _adopt(next);
     });
+    // كل مرة التطبيق يفتح بنعيد تسليح مواعيد الصلاة، عشان قائمة المنبهات
+    // متفضاش لو المستخدم عدّى أيام من غير ما يغيّر أي إعداد.
+    if (state.isEnabled && state.enablePrayerNotifications) {
+      try {
+        await PrayerTimeService.schedulePrayerNotifications(state);
+      } catch (_) {}
+    }
   }
 
   Future<void> _adopt(Map<String, dynamic> map) async {
