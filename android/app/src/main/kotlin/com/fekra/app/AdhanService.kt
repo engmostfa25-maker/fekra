@@ -13,6 +13,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import java.io.File
 
 /**
@@ -40,6 +41,7 @@ class AdhanService : Service() {
 
     private var player: MediaPlayer? = null
     private var audioManager: AudioManager? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
@@ -159,7 +161,22 @@ class AdhanService : Service() {
             @Suppress("DEPRECATION")
             manager.requestAudioFocus(focusListener, stream, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
 
+            // الشاشة مقفولة والموبايل ممكن ينام في نص الأذان: بنقفل الـ CPU
+            // صاحي مدة الأذان، وبنقول للـ MediaPlayer يفضل صاحي معاه.
+            try {
+                val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "fekra:adhan")
+                lock.setReferenceCounted(false)
+                lock.acquire(15 * 60 * 1000L)
+                wakeLock = lock
+            } catch (_: Exception) {
+            }
+
             val mp = MediaPlayer()
+            try {
+                mp.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
+            } catch (_: Exception) {
+            }
             mp.setAudioAttributes(attributes)
             mp.setDataSource(file.absolutePath)
             mp.setOnCompletionListener {
@@ -193,6 +210,11 @@ class AdhanService : Service() {
         } catch (_: Exception) {
         }
         player = null
+        try {
+            wakeLock?.release()
+        } catch (_: Exception) {
+        }
+        wakeLock = null
         try {
             @Suppress("DEPRECATION")
             audioManager?.abandonAudioFocus(focusListener)

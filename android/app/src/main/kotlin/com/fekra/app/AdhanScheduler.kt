@@ -56,6 +56,11 @@ object AdhanScheduler {
         }
     }
 
+    /** بيسجّل فشل حصل على الجهاز عشان يبان في كارت حالة الأذان. */
+    fun noteError(context: Context, message: String) {
+        prefs(context).edit().putString(KEY_LAST_ERROR, message).apply()
+    }
+
     fun setRespectSilent(context: Context, respect: Boolean) {
         prefs(context).edit().putBoolean(KEY_RESPECT_SILENT, respect).apply()
     }

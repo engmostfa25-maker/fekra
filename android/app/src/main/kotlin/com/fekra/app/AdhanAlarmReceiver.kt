@@ -18,7 +18,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         try {
             ContextCompat.startForegroundService(context, service)
         } catch (e: Exception) {
-            // الموبايل رفض يشغّل الخدمة من الخلفية: منسيبش المنبه الجاي كمان
+            // الموبايل رفض يشغّل الخدمة من الخلفية: بنسجّل السبب عشان يبان
+            // للمستخدم في كارت حالة الأذان بدل ما يفضل ساكت.
+            AdhanScheduler.noteError(context, "service start refused: ${e.javaClass.simpleName}")
         }
         try {
             AdhanScheduler.armAll(context)
