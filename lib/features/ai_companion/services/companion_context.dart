@@ -44,6 +44,14 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
   return {
     'first_name': fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).first,
     'date': now.toIso8601String(),
+    'profession': state.profile.profession,
+    if (state.profile.specialization.trim().isNotEmpty)
+      'specialization': state.profile.specialization.trim(),
+    if (state.profile.graduationYear != null)
+      'graduation_year': state.profile.graduationYear,
+    if (state.profile.yearsExperience != null)
+      'years_experience': state.profile.yearsExperience,
+    'has_cv': (state.profile.cvUrl ?? '').isNotEmpty,
     'currency': state.profile.currency,
     'available_balance': state.availableBalance.round(),
     'spent_today': spentToday.round(),

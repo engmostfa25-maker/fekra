@@ -18,6 +18,17 @@ class UserProfile {
   final int vacationStudyMinutes;
   final String? avatarUrl;
 
+  /// التخصص: مصدر واحد للاتصال بالمساعد وخطة المهارات.
+  final String specialization;
+  /// سنة التخرج، اختيارية.
+  final int? graduationYear;
+  /// سنين الخبرة، اختيارية.
+  final int? yearsExperience;
+  /// رابط الـ CV المرفوع على التخزين السحابي.
+  final String? cvUrl;
+  /// اسم ملف الـ CV اللي المستخدم رفعه، للعرض بس.
+  final String? cvFileName;
+
   const UserProfile({
     required this.fullName,
     required this.profession,
@@ -31,6 +42,11 @@ class UserProfile {
     required this.targetSkill,
     this.vacationStudyMinutes = 90,
     this.avatarUrl,
+    this.specialization = '',
+    this.graduationYear,
+    this.yearsExperience,
+    this.cvUrl,
+    this.cvFileName,
   });
 
   UserProfile copyWith({
@@ -46,6 +62,11 @@ class UserProfile {
     String? targetSkill,
     String? avatarUrl,
     int? vacationStudyMinutes,
+    String? specialization,
+    int? graduationYear,
+    int? yearsExperience,
+    String? cvUrl,
+    String? cvFileName,
   }) {
     return UserProfile(
       fullName: fullName ?? this.fullName,
@@ -60,6 +81,11 @@ class UserProfile {
       targetSkill: targetSkill ?? this.targetSkill,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       vacationStudyMinutes: vacationStudyMinutes ?? this.vacationStudyMinutes,
+      specialization: specialization ?? this.specialization,
+      graduationYear: graduationYear ?? this.graduationYear,
+      yearsExperience: yearsExperience ?? this.yearsExperience,
+      cvUrl: cvUrl ?? this.cvUrl,
+      cvFileName: cvFileName ?? this.cvFileName,
     );
   }
 }

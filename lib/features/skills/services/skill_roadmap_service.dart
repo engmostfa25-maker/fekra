@@ -27,6 +27,8 @@ class SkillRoadmapService {
     int targetWeeks = 4,
     String preferredAnchor = 'evening',
     String? customCourseUrl,
+    String? specialization,
+    String? goal,
   }) async {
     final roadmapId = _uuid.v4();
     String? userId;
@@ -43,6 +45,11 @@ class SkillRoadmapService {
           'daily_minutes': dailyMinutes,
           'target_weeks': targetWeeks,
           'custom_course_url': customCourseUrl,
+          // الاتنين دول اختياريين في الفنكشن: لو مفيش تخصص مسجل
+          // مبنبعتش الحقل خالص، والفنكشن بتشتغل زي ما هي.
+          if (specialization != null && specialization.trim().isNotEmpty)
+            'specialization': specialization.trim(),
+          if (goal != null && goal.trim().isNotEmpty) 'goal': goal.trim(),
         },
       );
 

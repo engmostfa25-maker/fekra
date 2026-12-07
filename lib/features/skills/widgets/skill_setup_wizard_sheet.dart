@@ -115,6 +115,7 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
       }
 
       final customUrl = _urlCtrl.text.trim();
+      final currentProfile = ref.read(fekraProvider).profile;
 
       // 1. Generate via Edge Function / Gemini 2.5 Flash
       final roadmap = await service.generateRoadmap(
@@ -124,6 +125,8 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
         targetWeeks: _selectedTargetWeeks,
         preferredAnchor: _selectedAnchor,
         customCourseUrl: customUrl.isNotEmpty ? customUrl : null,
+        specialization: currentProfile.specialization,
+        goal: skill,
       );
 
       // 2. Save and Auto-Schedule into EventsTable (holiday days get the

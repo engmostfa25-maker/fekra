@@ -578,6 +578,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'targetSkill': s.profile.targetSkill,
           'vacationStudyMinutes': s.profile.vacationStudyMinutes,
           'avatarUrl': s.profile.avatarUrl,
+          'specialization': s.profile.specialization,
+          'graduationYear': s.profile.graduationYear,
+          'yearsExperience': s.profile.yearsExperience,
+          'cvUrl': s.profile.cvUrl,
+          'cvFileName': s.profile.cvFileName,
         },
         'settings': {
           'autoSalaryEnabled': s.settings.autoSalaryEnabled,
@@ -729,6 +734,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
         targetSkill: prof['targetSkill'] as String? ?? '',
         vacationStudyMinutes: (prof['vacationStudyMinutes'] as num?)?.toInt() ?? 90,
         avatarUrl: prof['avatarUrl'] as String?,
+        specialization: prof['specialization'] as String? ?? '',
+        graduationYear: (prof['graduationYear'] as num?)?.toInt(),
+        yearsExperience: (prof['yearsExperience'] as num?)?.toInt(),
+        cvUrl: prof['cvUrl'] as String?,
+        cvFileName: prof['cvFileName'] as String?,
       ),
       settings: AppSettings(
         autoSalaryEnabled: setMap['autoSalaryEnabled'] as bool? ?? true,
@@ -888,6 +898,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
     String? targetSkill,
     String? avatarUrl,
     int? vacationStudyMinutes,
+    String? specialization,
+    int? graduationYear,
+    int? yearsExperience,
+    String? cvUrl,
+    String? cvFileName,
   }) {
     final updated = state.profile.copyWith(
       fullName: fullName,
@@ -902,6 +917,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
       targetSkill: targetSkill,
       avatarUrl: avatarUrl,
       vacationStudyMinutes: vacationStudyMinutes,
+      specialization: specialization,
+      graduationYear: graduationYear,
+      yearsExperience: yearsExperience,
+      cvUrl: cvUrl,
+      cvFileName: cvFileName,
     );
     _setStateAndPersist(state.copyWith(profile: updated));
   }

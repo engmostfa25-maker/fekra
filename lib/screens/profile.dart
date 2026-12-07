@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +10,7 @@ import '../models/fekra_models.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../providers/fekra_provider.dart';
 import '../core/utils/time_format.dart';
+import '../features/profile/services/profile_media_service.dart';
 import '../features/suggestions/gap_finder.dart';
 import '../features/suggestions/gap_suggestion_service.dart';
 import '../widgets/time_picker_12h.dart';
@@ -32,6 +37,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late TextEditingController _profCtrl;
   late TextEditingController _salaryCtrl;
   late TextEditingController _skillCtrl;
+  late TextEditingController _specCtrl;
+  late TextEditingController _gradCtrl;
+  late TextEditingController _expCtrl;
+  bool _isUploading = false;
 
   @override
   void initState() {
@@ -41,6 +50,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _profCtrl = TextEditingController(text: p.profession);
     _salaryCtrl = TextEditingController(text: p.monthlySalary.toStringAsFixed(0));
     _skillCtrl = TextEditingController(text: p.targetSkill);
+    _specCtrl = TextEditingController(text: p.specialization);
+    _gradCtrl = TextEditingController(text: p.graduationYear?.toString() ?? '');
+    _expCtrl = TextEditingController(text: p.yearsExperience?.toString() ?? '');
   }
 
   @override
@@ -49,6 +61,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _profCtrl.dispose();
     _salaryCtrl.dispose();
     _skillCtrl.dispose();
+    _specCtrl.dispose();
+    _gradCtrl.dispose();
+    _expCtrl.dispose();
     super.dispose();
   }
 
@@ -60,6 +75,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             profession: _profCtrl.text.trim().isEmpty ? current.profession : _profCtrl.text.trim(),
             monthlySalary: double.tryParse(_salaryCtrl.text) ?? current.monthlySalary,
             targetSkill: _skillCtrl.text.trim().isEmpty ? current.targetSkill : _skillCtrl.text.trim(),
+            specialization: _specCtrl.text.trim(),
+            graduationYear: int.tryParse(_gradCtrl.text.trim()),
+            yearsExperience: int.tryParse(_expCtrl.text.trim()),
           ),
         );
     ScaffoldMessenger.of(context).showSnackBar(
@@ -68,6 +86,111 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         backgroundColor: Color(0xFF34C759),
       ),
     );
+  }
+
+  /// رقم الموبايل المرتبط بالحساب، من غير ما توقع الشاشة لو
+  /// Supabase لسه مش متظبط (معاينات/اختبارات).
+  String get _currentUserPhone {
+    try {
+      return Supabase.instance.client.auth.currentUser?.phone ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  String? get _userId {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _toast(String message, {bool ok = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: ok ? const Color(0xFF34C759) : const Color(0xFFFF3B30),
+      ),
+    );
+  }
+
+  /// صورة البروفايل: نختار من المعرض، نقصها مربع من نصها ونصغّرها،
+  /// وبعدها نرفعها على حساب المستخدم عشان ترجع على أي جهاز.
+  Future<void> _pickAvatar() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 95,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final service = ProfileMediaService(supabase: Supabase.instance.client);
+      final square = service.squareCropJpeg(bytes);
+
+      final uid = _userId;
+      if (uid == null) {
+        final dir = Directory('${Directory.systemTemp.path}/fekra_profile');
+        await dir.create(recursive: true);
+        final file = File('${dir.path}/avatar.jpg')..writeAsBytesSync(square);
+        ref.read(fekraProvider.notifier).patchProfile(avatarUrl: file.path);
+        _toast('اتحفظت على الجهاز. سجّل الدخول عشان ترجع على أي موبايل.', ok: true);
+        return;
+      }
+
+      setState(() => _isUploading = true);
+      final url = await service.uploadAvatar(square, userId: uid);
+      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: url);
+      _toast('اتحدّثت الصورة على حسابك.', ok: true);
+    } on ProfileMediaException catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      _toast('مش قادر يفتح المعرض دلوقتي.');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  /// الـ CV: ملف PDF واحد، بيترفع على نفس مساحة البروفايل.
+  Future<void> _pickCv() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        dialogTitle: 'اختار الـ CV (PDF)',
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      if (files.isEmpty) return;
+      final picked = files.first;
+      final bytes = await picked.readAsBytes();
+      if (bytes.isEmpty) {
+        _toast('الملف فاضي أو مش مقروء.');
+        return;
+      }
+
+      final uid = _userId;
+      if (uid == null) {
+        _toast('سجّل الدخول الأول عشان الـ CV يتحفظ على حسابك.');
+        return;
+      }
+
+      setState(() => _isUploading = true);
+      final service = ProfileMediaService(supabase: Supabase.instance.client);
+      final url = await service.uploadCv(bytes, userId: uid);
+      ref.read(fekraProvider.notifier).patchProfile(
+            cvUrl: url,
+            cvFileName: picked.name,
+          );
+      _toast('اترفع الـ CV على حسابك.', ok: true);
+    } on ProfileMediaException catch (e) {
+      _toast(e.message);
+    } catch (e) {
+      _toast('مش قادر يقرا الملف دلوقتي.');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
   }
 
   @override
@@ -149,7 +272,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   children: [
                     Row(
                       children: [
-                        Stack(
+                        GestureDetector(
+                          onTap: _isUploading ? null : _pickAvatar,
+                          child: Stack(
                           children: [
                             CircleAvatar(
                               radius: 32,
@@ -177,6 +302,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                             ),
                           ],
+                          ),
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -271,6 +397,123 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+
+              // 1ب. بطاقة التخصص والخبرة والـ CV
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(CupertinoIcons.person_badge_plus,
+                            size: 18, color: Color(0xFF007AFF)),
+                        const SizedBox(width: 8),
+                        Text(
+                          'التخصص والخبرة',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'المساعد بيستخدم الجزء ده عشان يخصّص كلامه وخطط المهارات.',
+                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    CupertinoTextField(
+                      controller: _specCtrl,
+                      placeholder: 'التخصص (هندسة حاسبات، طب، محاسبة...)',
+                      placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
+                      decoration: null,
+                    ),
+                    Divider(height: 12, color: theme.colorScheme.outlineVariant),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: CupertinoTextField(
+                            controller: _gradCtrl,
+                            placeholder: 'سنة التخرج',
+                            placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                            keyboardType: TextInputType.number,
+                            style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
+                            decoration: null,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: CupertinoTextField(
+                            controller: _expCtrl,
+                            placeholder: 'سنين الخبرة',
+                            placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                            keyboardType: TextInputType.number,
+                            style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
+                            decoration: null,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            p.cvUrl != null && p.cvUrl!.isNotEmpty
+                                ? CupertinoIcons.checkmark_seal_fill
+                                : CupertinoIcons.doc_text,
+                            size: 18,
+                            color: p.cvUrl != null && p.cvUrl!.isNotEmpty
+                                ? const Color(0xFF34C759)
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              p.cvUrl != null && p.cvUrl!.isNotEmpty
+                                  ? (p.cvFileName?.isNotEmpty == true
+                                      ? p.cvFileName!
+                                      : 'الـ CV مرفوع على حسابك')
+                                  : 'ارفع الـ CV بتاعك (PDF)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface),
+                            ),
+                          ),
+                          CupertinoButton(
+                            padding: EdgeInsets.zero,
+                            minSize: 0,
+                            onPressed: _isUploading ? null : _pickCv,
+                            child: Text(
+                              p.cvUrl != null && p.cvUrl!.isNotEmpty ? 'استبدال' : 'رفع',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_isUploading)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
 
               // 2. بطاقة الدخل والالتزامات الثابتة
               const _CardHeader('الدخل والالتزامات الثابتة (BR-06)'),
@@ -591,7 +834,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           _ProviderChip('Google', false),
                           _ProviderChip('Apple', state.authProviderName == 'apple'),
                           _ProviderChip('Facebook', false),
-                          _ProviderChip('الموبايل', (Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty),
+                          _ProviderChip('الموبايل', _currentUserPhone.isNotEmpty),
                         ],
                       ),
                     ),
