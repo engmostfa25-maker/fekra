@@ -89,7 +89,18 @@ Map<String, dynamic> buildStudyContext({
         'minutes': e.end.difference(e.start).inMinutes,
       };
 
+  // المواد المسجلة والمواعيد الجاية بالاسم، عشان المساعد يرد من اللي عند
+  // المستخدم فعلاً بدل ما يقول مفيش حاجة.
+  final subjects = <String>{};
+  for (final e in study) {
+    final title = e.title.trim();
+    if (title.isEmpty) continue;
+    subjects.add(title.contains(':') ? title.split(':').first.trim() : title);
+  }
+
   return {
+    'subjects': subjects.take(10).toList(),
+    'upcoming_schedule': [for (final e in upcoming.take(10)) brief(e)],
     'sessions_today_done': todays.where((e) => e.completed).length,
     'sessions_today_planned': todays.length,
     'due_today': [

@@ -451,7 +451,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final now = DateTime.now();
       final appContext = buildCompanionContext(state, now);
       try {
-        final study = await loadStudyContext(ref.read(appDatabaseProvider), now);
+        final study = await loadStudyContext(ref.read(appDatabaseProvider), now,
+            memoryEvents: state.events);
         appContext['study'] = study;
         final usage = buildUsageContext(
           usage: await UsageService.today(),
