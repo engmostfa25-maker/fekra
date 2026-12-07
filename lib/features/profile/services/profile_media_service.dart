@@ -47,10 +47,23 @@ class ProfileMediaService {
     return '$url?v=${DateTime.now().millisecondsSinceEpoch}';
   }
 
+  /// بيرجع مسار الملف في المساحة الخاصة، مش رابط. الـ CV شخصي، فالرابط
+  /// بيتولد موقّت وقت الفتح بس ومبيتخزنش.
   Future<String> uploadCv(Uint8List pdfBytes, {required String userId}) async {
     final path = '$userId/cv.pdf';
     await _put(path, pdfBytes, 'application/pdf');
-    return supabase.storage.from(bucket).getPublicUrl(path);
+    return path;
+  }
+
+  /// رابط موقّت لفتح الـ CV. بيتولد كل مرة، ومبيتحفظش في البروفايل.
+  Future<String> signedCvUrl(String path, {int seconds = 300}) async {
+    try {
+      return await supabase.storage.from(bucket).createSignedUrl(path, seconds);
+    } on StorageException catch (e) {
+      throw ProfileMediaException(
+        'مش قادر يفتح الـ CV دلوقتي${e.statusCode == null ? '' : ' (${e.statusCode})'}.',
+      );
+    }
   }
 
   Future<void> _put(String path, Uint8List bytes, String contentType) async {

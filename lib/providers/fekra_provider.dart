@@ -581,7 +581,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'specialization': s.profile.specialization,
           'graduationYear': s.profile.graduationYear,
           'yearsExperience': s.profile.yearsExperience,
-          'cvUrl': s.profile.cvUrl,
+          'cvPath': s.profile.cvPath,
           'cvFileName': s.profile.cvFileName,
         },
         'settings': {
@@ -737,7 +737,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         specialization: prof['specialization'] as String? ?? '',
         graduationYear: (prof['graduationYear'] as num?)?.toInt(),
         yearsExperience: (prof['yearsExperience'] as num?)?.toInt(),
-        cvUrl: prof['cvUrl'] as String?,
+        cvPath: prof['cvPath'] as String?,
         cvFileName: prof['cvFileName'] as String?,
       ),
       settings: AppSettings(
@@ -901,7 +901,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     String? specialization,
     int? graduationYear,
     int? yearsExperience,
-    String? cvUrl,
+    String? cvPath,
     String? cvFileName,
   }) {
     final updated = state.profile.copyWith(
@@ -920,7 +920,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       specialization: specialization,
       graduationYear: graduationYear,
       yearsExperience: yearsExperience,
-      cvUrl: cvUrl,
+      cvPath: cvPath,
       cvFileName: cvFileName,
     );
     _setStateAndPersist(state.copyWith(profile: updated));

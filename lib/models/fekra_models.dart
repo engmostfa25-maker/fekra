@@ -24,8 +24,9 @@ class UserProfile {
   final int? graduationYear;
   /// سنين الخبرة، اختيارية.
   final int? yearsExperience;
-  /// رابط الـ CV المرفوع على التخزين السحابي.
-  final String? cvUrl;
+  /// مسار الـ CV في التخزين السحابي (مش رابط دايم). الرابط بيتولد موقّت
+  /// وقت الفتح بس، لأن الملف شخصي والمساحة خاصة.
+  final String? cvPath;
   /// اسم ملف الـ CV اللي المستخدم رفعه، للعرض بس.
   final String? cvFileName;
 
@@ -45,7 +46,7 @@ class UserProfile {
     this.specialization = '',
     this.graduationYear,
     this.yearsExperience,
-    this.cvUrl,
+    this.cvPath,
     this.cvFileName,
   });
 
@@ -65,7 +66,7 @@ class UserProfile {
     String? specialization,
     int? graduationYear,
     int? yearsExperience,
-    String? cvUrl,
+    String? cvPath,
     String? cvFileName,
   }) {
     return UserProfile(
@@ -84,7 +85,7 @@ class UserProfile {
       specialization: specialization ?? this.specialization,
       graduationYear: graduationYear ?? this.graduationYear,
       yearsExperience: yearsExperience ?? this.yearsExperience,
-      cvUrl: cvUrl ?? this.cvUrl,
+      cvPath: cvPath ?? this.cvPath,
       cvFileName: cvFileName ?? this.cvFileName,
     );
   }

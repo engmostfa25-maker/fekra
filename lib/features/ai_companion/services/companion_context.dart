@@ -51,7 +51,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
       'graduation_year': state.profile.graduationYear,
     if (state.profile.yearsExperience != null)
       'years_experience': state.profile.yearsExperience,
-    'has_cv': (state.profile.cvUrl ?? '').isNotEmpty,
+    'has_cv': (state.profile.cvPath ?? '').isNotEmpty,
     'currency': state.profile.currency,
     'available_balance': state.availableBalance.round(),
     'spent_today': spentToday.round(),

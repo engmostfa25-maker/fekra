@@ -99,7 +99,7 @@ bool hasUserData(Map<String, dynamic> m) {
   }
   final p = m['profile'];
   if (p is Map) {
-    for (final k in ['profession', 'targetSkill', 'avatarUrl', 'specialization', 'cvUrl']) {
+    for (final k in ['profession', 'targetSkill', 'avatarUrl', 'specialization', 'cvPath']) {
       final v = p[k];
       if (v is String && v.trim().isNotEmpty) return true;
     }

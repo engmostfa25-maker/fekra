@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -178,9 +179,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
       setState(() => _isUploading = true);
       final service = ProfileMediaService(supabase: Supabase.instance.client);
-      final url = await service.uploadCv(bytes, userId: uid);
+      final path = await service.uploadCv(bytes, userId: uid);
       ref.read(fekraProvider.notifier).patchProfile(
-            cvUrl: url,
+            cvPath: path,
             cvFileName: picked.name,
           );
       _toast('اترفع الـ CV على حسابك.', ok: true);
@@ -188,6 +189,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _toast(e.message);
     } catch (e) {
       _toast('مش قادر يقرا الملف دلوقتي.');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
+  /// الـ CV شخصي، فبنتولد رابط موقّت كل مرة بدل ما نخزنه.
+  Future<void> _openCv() async {
+    final path = ref.read(fekraProvider).profile.cvPath;
+    if (path == null || path.isEmpty) return;
+    try {
+      setState(() => _isUploading = true);
+      final url = await ProfileMediaService(supabase: Supabase.instance.client)
+          .signedCvUrl(path);
+      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened) _toast('مش قادر يفتح الـ CV على الجهاز ده.');
+    } on ProfileMediaException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('مش قادر يفتح الـ CV دلوقتي.');
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
@@ -472,18 +492,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       child: Row(
                         children: [
                           Icon(
-                            p.cvUrl != null && p.cvUrl!.isNotEmpty
+                            p.cvPath != null && p.cvPath!.isNotEmpty
                                 ? CupertinoIcons.checkmark_seal_fill
                                 : CupertinoIcons.doc_text,
                             size: 18,
-                            color: p.cvUrl != null && p.cvUrl!.isNotEmpty
+                            color: p.cvPath != null && p.cvPath!.isNotEmpty
                                 ? const Color(0xFF34C759)
                                 : theme.colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              p.cvUrl != null && p.cvUrl!.isNotEmpty
+                              p.cvPath != null && p.cvPath!.isNotEmpty
                                   ? (p.cvFileName?.isNotEmpty == true
                                       ? p.cvFileName!
                                       : 'الـ CV مرفوع على حسابك')
@@ -493,12 +513,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface),
                             ),
                           ),
+                          if (p.cvPath != null && p.cvPath!.isNotEmpty)
+                            CupertinoButton(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              minSize: 0,
+                              onPressed: _isUploading ? null : _openCv,
+                              child: const Text(
+                                'فتح',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                            ),
                           CupertinoButton(
                             padding: EdgeInsets.zero,
                             minSize: 0,
                             onPressed: _isUploading ? null : _pickCv,
                             child: Text(
-                              p.cvUrl != null && p.cvUrl!.isNotEmpty ? 'استبدال' : 'رفع',
+                              p.cvPath != null && p.cvPath!.isNotEmpty ? 'استبدال' : 'رفع',
                               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                             ),
                           ),
