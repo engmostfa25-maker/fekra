@@ -159,6 +159,12 @@ class MuslimSettings {
   final String madhab; // 'shafi' or 'hanafi'
   final bool showPrayersOnTimeline;
   final bool enablePrayerNotifications;
+
+  /// الأذان الصوتي الكامل وقت كل صلاة (مش نغمة إشعار).
+  final bool enableAdhanSound;
+
+  /// true = الأذان يحترم السايلنت. false (الافتراضي) = يشتغل حتى في السايلنت.
+  final bool adhanRespectSilent;
   final int reminderMinutesBefore; // 0 = at adhan, 5/10/15 mins before
   final bool enableConflictProtection; // warn if event overlaps with prayer
   /// The user confirmed this location (GPS or a city picked by hand).
@@ -175,6 +181,8 @@ class MuslimSettings {
     this.madhab = 'shafi',
     this.showPrayersOnTimeline = true,
     this.enablePrayerNotifications = true,
+    this.enableAdhanSound = true,
+    this.adhanRespectSilent = false,
     this.reminderMinutesBefore = 0,
     this.enableConflictProtection = true,
     this.locationConfirmed = false,
@@ -190,6 +198,8 @@ class MuslimSettings {
     String? madhab,
     bool? showPrayersOnTimeline,
     bool? enablePrayerNotifications,
+    bool? enableAdhanSound,
+    bool? adhanRespectSilent,
     int? reminderMinutesBefore,
     bool? enableConflictProtection,
     bool? locationConfirmed,
@@ -204,6 +214,8 @@ class MuslimSettings {
       madhab: madhab ?? this.madhab,
       showPrayersOnTimeline: showPrayersOnTimeline ?? this.showPrayersOnTimeline,
       enablePrayerNotifications: enablePrayerNotifications ?? this.enablePrayerNotifications,
+      enableAdhanSound: enableAdhanSound ?? this.enableAdhanSound,
+      adhanRespectSilent: adhanRespectSilent ?? this.adhanRespectSilent,
       reminderMinutesBefore: reminderMinutesBefore ?? this.reminderMinutesBefore,
       enableConflictProtection: enableConflictProtection ?? this.enableConflictProtection,
       locationConfirmed: locationConfirmed ?? this.locationConfirmed,
@@ -220,6 +232,8 @@ class MuslimSettings {
         'madhab': madhab,
         'showPrayersOnTimeline': showPrayersOnTimeline,
         'enablePrayerNotifications': enablePrayerNotifications,
+        'enableAdhanSound': enableAdhanSound,
+        'adhanRespectSilent': adhanRespectSilent,
         'reminderMinutesBefore': reminderMinutesBefore,
         'enableConflictProtection': enableConflictProtection,
         'locationConfirmed': locationConfirmed,
@@ -236,6 +250,8 @@ class MuslimSettings {
       madhab: json['madhab'] as String? ?? 'shafi',
       showPrayersOnTimeline: json['showPrayersOnTimeline'] as bool? ?? true,
       enablePrayerNotifications: json['enablePrayerNotifications'] as bool? ?? true,
+      enableAdhanSound: json['enableAdhanSound'] as bool? ?? true,
+      adhanRespectSilent: json['adhanRespectSilent'] as bool? ?? false,
       reminderMinutesBefore: json['reminderMinutesBefore'] as int? ?? 0,
       enableConflictProtection: json['enableConflictProtection'] as bool? ?? true,
       locationConfirmed: json['locationConfirmed'] as bool? ?? false,

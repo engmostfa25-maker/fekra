@@ -6,6 +6,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import android.os.Process
 import java.util.Calendar
 import android.content.Intent
@@ -27,9 +28,29 @@ class MainActivity : FlutterFragmentActivity() {
         private const val USAGE_CHANNEL = "com.fekra.app/usage_stats"
         private const val BANK_CHANNEL = "com.fekra.app/bank_listener"
         private const val BANK_EVENTS = "com.fekra.app/bank_notif_events"
+        private const val ADHAN_CHANNEL = "com.fekra.app/adhan"
     }
 
     private var pendingMicResult: MethodChannel.Result? = null
+    private var pendingAdhanName: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureAdhanIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureAdhanIntent(intent)
+    }
+
+    /** الإشعار الكامل للأذان بيفتح الشاشة دي، وبنبلّغ فلاتر إن الأذان شغال. */
+    private fun captureAdhanIntent(incoming: Intent?) {
+        if (incoming?.getBooleanExtra("adhan_playing", false) == true) {
+            pendingAdhanName = incoming.getStringExtra("adhan_name") ?: "الصلاة"
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -95,6 +116,66 @@ class MainActivity : FlutterFragmentActivity() {
                                 result.success(null)
                             }
                         }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ADHAN_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "schedule" -> {
+                        val raw = call.arguments as? List<*> ?: emptyList<Any?>()
+                        val entries = ArrayList<AdhanScheduler.Entry>()
+                        val now = System.currentTimeMillis()
+                        for (item in raw) {
+                            val map = item as? Map<*, *> ?: continue
+                            val at = (map["at"] as? Number)?.toLong() ?: continue
+                            if (at <= now) continue
+                            val key = map["key"] as? String ?: ""
+                            val name = map["name"] as? String ?: "الصلاة"
+                            entries.add(AdhanScheduler.Entry(at, key, name))
+                        }
+                        AdhanScheduler.store(this, entries)
+                        AdhanScheduler.armAll(this)
+                        result.success(entries.size)
+                    }
+                    "cancel" -> {
+                        AdhanScheduler.cancelAll(this)
+                        result.success(true)
+                    }
+                    "stop" -> {
+                        try {
+                            startService(Intent(this, AdhanService::class.java).apply {
+                                action = AdhanService.ACTION_STOP
+                            })
+                        } catch (e: Exception) {
+                            stopService(Intent(this, AdhanService::class.java))
+                        }
+                        result.success(true)
+                    }
+                    "preview" -> {
+                        val name = call.argument<String>("name") ?: "الصلاة"
+                        val service = Intent(this, AdhanService::class.java).apply {
+                            action = AdhanService.ACTION_PLAY
+                            putExtra("key", "preview")
+                            putExtra("name", name)
+                        }
+                        try {
+                            ContextCompat.startForegroundService(this, service)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    "isPlaying" -> result.success(AdhanService.isPlaying)
+                    "setRespectSilent" -> {
+                        AdhanScheduler.setRespectSilent(this, call.arguments as? Boolean ?: false)
+                        result.success(true)
+                    }
+                    "consumeLaunch" -> {
+                        val name = pendingAdhanName
+                        pendingAdhanName = null
+                        result.success(name)
                     }
                     else -> result.notImplemented()
                 }

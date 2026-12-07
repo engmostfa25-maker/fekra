@@ -1,6 +1,8 @@
 import 'core/services/device_timezone.dart';
 import 'features/muslim/providers/muslim_provider.dart';
 import 'features/muslim/widgets/location_confirm.dart';
+import 'features/muslim/services/adhan_service.dart';
+import 'features/muslim/views/adhan_playing_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
@@ -329,6 +331,9 @@ class FekraApp extends ConsumerStatefulWidget {
 class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
   Timer? _overlayTimer;
   StreamSubscription<BankNotification>? _bankSub;
+
+  /// اسم الصلاة لما الأذان يفتح التطبيق من الإشعار الكامل.
+  String? _adhanName;
   @override
   void initState() {
     super.initState();
@@ -338,6 +343,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       _handleOverlayRequest();
     });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
+    unawaited(_checkAdhanLaunch());
     Future.microtask(() {
       if (!mounted) return;
       final db = ref.read(appDatabaseProvider);
@@ -419,11 +425,19 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_checkAdhanLaunch());
       unawaited(_checkTimezone());
       _handleOverlayRequest();
     } else if (state == AppLifecycleState.paused) {
       FloatingAvatarService.syncContext(ref.read(fekraProvider));
     }
+  }
+
+  /// الأذان فتح التطبيق: نعرض شاشة الأذان فوق كل حاجة.
+  Future<void> _checkAdhanLaunch() async {
+    final name = await AdhanAudioService.consumeLaunch();
+    if (name == null || !mounted) return;
+    setState(() => _adhanName = name);
   }
 
   /// The floating avatar asked to continue in the full app.
@@ -593,6 +607,15 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
                 AppLockGate(child: child ?? const SizedBox.shrink()),
                 if (!SplashIntro.shown)
                   SplashIntro(onDone: () => setState(() => SplashIntro.shown = true)),
+                if (_adhanName != null)
+                  AdhanPlayingScreen(
+                    prayerName: _adhanName!,
+                    now: DateTime.now(),
+                    onStop: () async {
+                      await AdhanAudioService.stop();
+                      if (mounted) setState(() => _adhanName = null);
+                    },
+                  ),
               ],
             ),
           ),

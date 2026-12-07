@@ -6,6 +6,7 @@ import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/muslim_settings_model.dart';
 import '../../../core/services/alert_sound_service.dart';
+import 'adhan_service.dart';
 
 class PrayerTimeService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
@@ -230,6 +231,19 @@ class PrayerTimeService {
           );
         }
       }
+      // الأذان الصوتي الكامل: نفس المواعيد، بس منبه بيفتح خدمة الصوت عشان
+      // التسجيل يشتغل والتطبيق مقفول. لو المستخدم قافله، بنشيل أي منبه قديم.
+      if (settings.enableAdhanSound) {
+        await AdhanAudioService.setRespectSilent(settings.adhanRespectSilent);
+        final alarms = <AdhanAlarm>[
+          for (final p in combinedList)
+            if (p.time.isAfter(now)) AdhanAlarm(at: p.time, key: p.key, name: p.arabicName),
+        ];
+        final armed = await AdhanAudioService.schedule(alarms);
+        debugPrint('Scheduled $armed adhan alarms for ${settings.cityName}');
+      } else {
+        await AdhanAudioService.cancel();
+      }
       debugPrint('Scheduled prayer notifications successfully for ${settings.cityName}');
     } catch (e) {
       debugPrint('Failed to schedule prayer notifications: $e');
@@ -243,6 +257,7 @@ class PrayerTimeService {
       for (int i = 50000; i <= 50025; i++) {
         await _notifications.cancel(id: i);
       }
+      await AdhanAudioService.cancel();
     } catch (e) {
       debugPrint('Error canceling prayer notifications: $e');
     }

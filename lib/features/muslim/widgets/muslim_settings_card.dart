@@ -5,6 +5,7 @@ import 'package:intl/intl.dart' hide TextDirection;
 import '../models/muslim_settings_model.dart';
 import '../providers/muslim_provider.dart';
 import 'location_confirm.dart';
+import '../services/adhan_service.dart';
 
 class MuslimSettingsCard extends ConsumerStatefulWidget {
   const MuslimSettingsCard({Key? key}) : super(key: key);
@@ -282,6 +283,35 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                       value: settings.enablePrayerNotifications,
                       onChanged: (v) => notifier.updateSettings(settings.copyWith(enablePrayerNotifications: v)),
                     ),
+                    _buildSubToggle(
+                      title: 'الأذان صوت كامل وقت الصلاة',
+                      subtitle: 'بيشتغل والتطبيق مقفول والموبايل مقفول، وشاشة فيها زرار «وقف الأذان»',
+                      value: settings.enableAdhanSound,
+                      onChanged: (v) => notifier.updateSettings(settings.copyWith(enableAdhanSound: v)),
+                    ),
+                    if (settings.enableAdhanSound) ...[
+                      _buildSubToggle(
+                        title: 'الأذان يحترم وضع السايلنت',
+                        subtitle: 'مقفول = الأذان بيشتغل حتى لو الموبايل سايلنت، زي معظم تطبيقات الأذان',
+                        value: settings.adhanRespectSilent,
+                        onChanged: (v) {
+                          notifier.updateSettings(settings.copyWith(adhanRespectSilent: v));
+                          AdhanAudioService.setRespectSilent(v);
+                        },
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          minSize: 0,
+                          onPressed: () => AdhanAudioService.preview(prayerName: 'الأذان'),
+                          child: const Text(
+                            'اسمع الأذان دلوقتي',
+                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
                     _buildSubToggle(
                       title: 'حماية المواعيد من التعارض مع الصلاة (15 دقيقة)',
                       subtitle: 'تنبيهك قبل جدولة أي حصة أو ميعاد يتداخل مع وقت الفريضة',
