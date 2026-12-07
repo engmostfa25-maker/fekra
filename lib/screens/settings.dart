@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
+import '../core/content/stage_vocabulary.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
@@ -577,6 +578,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final nameCtrl = TextEditingController(text: p.fullName);
     final profCtrl = TextEditingController(text: p.profession);
     String currency = p.currency;
+    var stage = educationStageFrom(p.educationStage);
     const currencies = ['ج.م', 'ر.س', 'د.إ', 'د.ك', 'ر.ق', 'د.ب', 'ر.ع', 'د.أ', '\$', '€', '£'];
 
     showCupertinoDialog(
@@ -594,6 +596,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 CupertinoTextField(controller: nameCtrl, placeholder: 'الاسم بالكامل'),
                 const SizedBox(height: 8),
                 CupertinoTextField(controller: profCtrl, placeholder: 'المسمى الوظيفي'),
+                const SizedBox(height: 10),
+                CupertinoSlidingSegmentedControl<EducationStage>(
+                  groupValue: stage,
+                  children: const {
+                    EducationStage.school: Text('مدرسة', style: TextStyle(fontSize: 11)),
+                    EducationStage.university: Text('جامعة', style: TextStyle(fontSize: 11)),
+                    EducationStage.graduate: Text('خريج', style: TextStyle(fontSize: 11)),
+                  },
+                  onValueChanged: (v) => setState(() => stage = v ?? stage),
+                ),
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 120,
@@ -622,6 +634,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         fullName: nameCtrl.text.trim(),
                         profession: profCtrl.text.trim(),
                         currency: currency,
+                        educationStage: stage.storageValue,
                       ),
                     );
                 Navigator.pop(ctx);
