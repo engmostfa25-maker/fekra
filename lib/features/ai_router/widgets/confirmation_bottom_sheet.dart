@@ -46,6 +46,9 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
   late List<ParsedCommitmentItem> _commitments;
   late List<ParsedProjectItem> _projects;
 
+  /// زرار الحفظ بيتقفل بعد أول دوسة، عشان دبل تاتش ميعملش عمليتين.
+  bool _submitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +62,8 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
   int get _totalCount => _events.length + _transactions.length + _debts.length + _commitments.length + _projects.length;
 
   void _saveChanges() {
+    if (_submitting) return;
+    setState(() => _submitting = true);
     final modified = ParsedCommandResponse(
       transcribedText: widget.initialResponse.transcribedText,
       events: _events,
@@ -287,7 +292,7 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     color: const Color(0xFF4F46E5),
                     borderRadius: BorderRadius.circular(16),
-                    onPressed: _totalCount > 0 ? _saveChanges : null,
+                    onPressed: _totalCount > 0 && !_submitting ? _saveChanges : null,
                     child: Text(
                       'تأكيد وحفظ الكل ($_totalCount)',
                       style: const TextStyle(

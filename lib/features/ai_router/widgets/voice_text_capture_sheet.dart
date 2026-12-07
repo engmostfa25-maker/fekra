@@ -569,7 +569,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
             );
 
             // Reflect immediately in Riverpod fekraProvider without using disposed ref
-            _syncToFekraNotifier(fekraNotifier, finalResponse);
+            _syncToFekraNotifier(fekraNotifier, finalResponse, receipt: receipt);
 
             final scContext = rootNavigatorKey.currentContext ?? rootContext;
             if (scContext.mounted) {
@@ -627,7 +627,11 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     }
   }
 
-  void _syncToFekraNotifier(FekraNotifier notifier, ParsedCommandResponse response) {
+  void _syncToFekraNotifier(
+    FekraNotifier notifier,
+    ParsedCommandResponse response, {
+    ExecutionReceipt? receipt,
+  }) {
     for (final ev in response.events) {
       final evType = eventTypeForStored(ev.category, title: ev.title);
       notifier.addEvent(
@@ -638,12 +642,28 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       );
     }
 
+    // السيرفر بيسجّل العملية ويرجّع الـ id بتاعها. بنستخدم نفس الـ id في النسخة
+    // المحلية، عشان المزامنة تدمج السطر بدل ما تضيفه تاني.
+    final txIds = receipt?.insertedTransactionIds ?? const <String>[];
+    var txIndex = 0;
     for (final tx in response.transactions) {
+      final savedId = txIndex < txIds.length ? txIds[txIndex] : null;
+      txIndex++;
       notifier.addTransaction(
         type: tx.type == 'income' ? TransactionType.income : TransactionType.expense,
         amount: tx.amount,
         category: tx.category,
         description: tx.note,
+        tx: savedId == null
+            ? null
+            : FekraTransaction(
+                id: savedId,
+                type: tx.type == 'income' ? TransactionType.income : TransactionType.expense,
+                amount: tx.amount,
+                category: tx.category,
+                description: tx.note,
+                date: DateTime.now(),
+              ),
       );
     }
 
