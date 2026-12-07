@@ -31,6 +31,7 @@ import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
 import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
+import '../../../core/services/latency_probe.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
   const VoiceCompanionScreen({Key? key}) : super(key: key);
@@ -354,6 +355,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   Future<void> _stopListeningAndSend() async {
     if (_isFinalizingSpeech) return;
     _isFinalizingSpeech = true;
+    LatencyProbe.reset();
+    LatencyProbe.mark('end_of_speech');
     final transcript = _liveTranscript.trim();
     if (mounted) setState(() => _isListening = false);
     try {
@@ -361,6 +364,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     } catch (_) {}
     _isFinalizingSpeech = false;
     if (transcript.isNotEmpty) {
+      LatencyProbe.mark('transcript');
+      if (_voiceReplies || _liveMode) unawaited(VoiceCallReminderService.speakFiller());
       await _sendTurn(transcript);
     } else if (mounted) {
       setState(() => _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.');
@@ -370,11 +375,15 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   Future<void> _submitRecognizedSpeech(String transcript) async {
     if (_isFinalizingSpeech || _isSending) return;
     _isFinalizingSpeech = true;
+    LatencyProbe.reset();
+    LatencyProbe.mark('end_of_speech');
     if (mounted) setState(() => _isListening = false);
     try {
       await _speech.stop();
     } catch (_) {}
     _isFinalizingSpeech = false;
+    LatencyProbe.mark('transcript');
+    if (_voiceReplies || _liveMode) unawaited(VoiceCallReminderService.speakFiller());
     await _sendTurn(transcript);
   }
 
@@ -958,6 +967,35 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          ValueListenableBuilder<String?>(
+            valueListenable: LatencyProbe.lastLine,
+            builder: (context, latencyLine, _) {
+              if (latencyLine == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: GestureDetector(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: latencyLine));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('اتنسخ', style: TextStyle(fontFamily: 'Cairo')),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                  child: Text(
+                    latencyLine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
           if (caption != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),

@@ -66,6 +66,14 @@ Deno.serve(async (req: Request) => {
 
   try {
     const body = await req.json();
+    // Warm-up: the app pings this once at start so the first real turn does not
+    // pay the cold start. Costs nothing: no model call, no quota.
+    if (body && (body as Record<string, unknown>).warmup === true) {
+      return new Response(JSON.stringify({ warmup: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const history: Array<{ role: "model" | "user"; text: string }> = (Array.isArray(body.history) ? body.history : [])
       .slice(-6)
       .flatMap((item: unknown) => {

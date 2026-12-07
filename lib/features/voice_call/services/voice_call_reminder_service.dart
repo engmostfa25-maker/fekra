@@ -11,6 +11,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../../main.dart';
 import '../widgets/in_call_screen.dart';
 import '../../../core/services/alert_sound_service.dart';
+import '../../../core/services/latency_probe.dart';
 
 class VoiceCallReminderService {
   static final FlutterTts _tts = FlutterTts();
@@ -318,13 +319,15 @@ class VoiceCallReminderService {
   static Future<void> speakAssistantReply(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    // Natural Egyptian voice from Gemini first; device voice if that fails.
-    final played = await GeminiTtsService.speak(
-      trimmed,
-      onStart: () => isSpeakingNotifier.value = true,
-      onEnd: () => isSpeakingNotifier.value = false,
-    );
-    if (played) return;
+    LatencyProbe.mark('tts_start');
+    _firstAudioMarked = false;
+    // أول جملة لوحدها عشان أول صوت يطلع بدري، والباقي بعدها.
+    final split = _splitFirstSentence(trimmed);
+    final played = await _speakChunk(split.$1);
+    if (played) {
+      if (split.$2.isNotEmpty) await _speakChunk(split.$2);
+      return;
+    }
     try {
       await initialize();
       if (isSpeakingNotifier.value) {
@@ -346,6 +349,44 @@ class VoiceCallReminderService {
     } catch (e) {
       debugPrint('Assistant TTS skipped/error: $e');
     }
+  }
+
+  static bool _firstAudioMarked = false;
+
+  /// بيرجّع أول جملة والباقي. الجملة القصيرة أوي مش بنقسّمها.
+  static (String, String) _splitFirstSentence(String text) {
+    final match = RegExp(r'[.؟!\n]').firstMatch(text);
+    if (match == null) return (text, '');
+    final first = text.substring(0, match.end).trim();
+    final rest = text.substring(match.end).trim();
+    if (first.length < 12 || rest.isEmpty) return (text, '');
+    return (first, rest);
+  }
+
+  static Future<bool> _speakChunk(String text) {
+    return GeminiTtsService.speak(
+      text,
+      onStart: () {
+        isSpeakingNotifier.value = true;
+        if (!_firstAudioMarked) {
+          _firstAudioMarked = true;
+          LatencyProbe.mark('first_audio');
+          LatencyProbe.finish();
+        }
+      },
+      onEnd: () => isSpeakingNotifier.value = false,
+    );
+  }
+
+  /// كلمة قصيرة بصوت الجهاز فورًا بعد ما المستخدم يخلص كلام،
+  /// عشان مايحسّش إن التطبيق واقف وهو مستني الرد.
+  static Future<void> speakFiller([String text = 'ثانية واحدة']) async {
+    try {
+      await initialize();
+      await _tts.setLanguage('ar-EG');
+      await _tts.setSpeechRate(0.5);
+      await _tts.speak(text);
+    } catch (_) {}
   }
 
   /// Stops any active assistant TTS utterance safely.

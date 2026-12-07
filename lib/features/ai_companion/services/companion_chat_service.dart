@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/companion_message.dart';
+import '../../../core/services/latency_probe.dart';
 
 /// Monthly message allowance reported by the companion-chat function.
 /// Null on [CompanionReply.quota] means the server did not report one
@@ -64,6 +65,7 @@ class CompanionChatService {
     required Map<String, dynamic> appContext,
     String dialect = 'تلقائي',
   }) async {
+    LatencyProbe.mark('request_sent');
     final response = await Supabase.instance.client.functions
         .invoke(
           'companion-chat',
@@ -97,6 +99,7 @@ class CompanionChatService {
       throw StateError('Companion returned an invalid response');
     }
 
+    LatencyProbe.mark('reply_received');
     final reply = decoded['reply']?.toString().trim() ?? '';
     if (reply.isEmpty) throw const FormatException('Empty companion reply');
     final returnedMemory = decoded['memory_summary']?.toString().trim() ?? '';
