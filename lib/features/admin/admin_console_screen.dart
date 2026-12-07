@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin_mfa.dart';
+import 'admin_users_screen.dart';
 
 /// One row of the admin user list (from the admin_list_users RPC).
 class AdminUserRow {
@@ -280,6 +281,13 @@ class AdminConsoleView extends StatelessWidget {
           actions: [
             if (onEnableMfa != null)
               TextButton.icon(onPressed: onEnableMfa, icon: const Icon(Icons.shield_outlined, size: 18), label: const Text('فعّل التحقق بخطوتين')),
+            IconButton(
+              tooltip: 'مستخدميني',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AdminUsersScreen()),
+              ),
+              icon: const Icon(Icons.people_alt_outlined),
+            ),
             IconButton(onPressed: onRefresh, icon: const Icon(Icons.refresh)),
           ],
         ),
