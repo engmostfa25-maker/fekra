@@ -313,7 +313,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                       ),
                     ],
                     const SizedBox(height: 10),
-                    const _AdhanHealthCard(),
+                    const AdhanHealthCard(),
                     _buildSubToggle(
                       title: 'حماية المواعيد من التعارض مع الصلاة (15 دقيقة)',
                       subtitle: 'تنبيهك قبل جدولة أي حصة أو ميعاد يتداخل مع وقت الفريضة',
@@ -540,14 +540,14 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
 
 /// ليه الأذان ممكن مبيشتغلش على الموبايل: إذن المنبهات الدقيقة، إشعارات
 /// التطبيق، توفير البطارية، وكام منبه متظبط فعلاً. كل سطر فيه زرار إصلاح.
-class _AdhanHealthCard extends StatefulWidget {
-  const _AdhanHealthCard({Key? key}) : super(key: key);
+class AdhanHealthCard extends StatefulWidget {
+  const AdhanHealthCard({Key? key}) : super(key: key);
 
   @override
-  State<_AdhanHealthCard> createState() => _AdhanHealthCardState();
+  State<AdhanHealthCard> createState() => _AdhanHealthCardState();
 }
 
-class _AdhanHealthCardState extends State<_AdhanHealthCard> {
+class _AdhanHealthCardState extends State<AdhanHealthCard> {
   AdhanHealth? _health;
   bool _loading = true;
 
@@ -646,7 +646,7 @@ class _AdhanHealthCardState extends State<_AdhanHealthCard> {
             title: 'أذان متظبط على الموبايل',
             okText: h.nextAlarmAt == null
                 ? '${h.armedCount} منبه'
-                : '${h.armedCount} منبه، أقربها ${DateFormat('d/M h:mm a').format(h.nextAlarmAt!)}',
+                : '${h.armedCount} منبه، أقربها ${DateFormat('d/M HH:mm').format(h.nextAlarmAt!)}',
             badText: 'مفيش ولا منبه متظبط',
             actionText: 'حدّث',
             onTap: _load,
@@ -688,6 +688,7 @@ class _AdhanHealthCardState extends State<_AdhanHealthCard> {
             CupertinoButton(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               minSize: 0,
+              foregroundColor: theme.colorScheme.primary,
               onPressed: onTap,
               child: Text(
                 actionText,
