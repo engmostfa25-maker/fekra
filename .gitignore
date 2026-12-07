@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Live restore test needs a disposable account and real network; not for CI.
+test/restore_live_test.dart

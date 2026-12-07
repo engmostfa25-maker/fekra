@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:drift/drift.dart' show Value;
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../features/sync/chat_sync.dart';
 import '../features/sync/cloud_sync.dart';
@@ -199,6 +200,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// Hydrate state from SharedPreferences and merge persisted Drift DB rows on app startup.
   AppDatabase? _db;
 
+  /// Skills live in the local database, so the account snapshot carries a
+  /// copy of them. These two lists are that copy, refreshed whenever the
+  /// database changes and restored into the database after a pull.
+  List<Map<String, dynamic>> _skills = [];
+  List<Map<String, dynamic>> _skillSteps = [];
+
   Future<void> hydrateFromLocalAndDb([AppDatabase? db]) async {
     if (_hasHydrated) return;
     _hasHydrated = true;
@@ -220,6 +227,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (db != null) {
       await _mergeDriftRows(db);
       await importLegacyPeople(db);
+      await _loadSkillsFromDb(db);
+      // A roadmap or a step changed: refresh the account copy.
+      SkillRoadmapService.onChanged = () async {
+        final local = _db;
+        if (local == null) return;
+        await _loadSkillsFromDb(local);
+        _setStateAndPersist(state);
+      };
     }
     _syncReminders(state);
     // The server owns the paid plan; adopt its answer once we can reach it.
@@ -308,7 +323,103 @@ class FekraNotifier extends StateNotifier<FekraState> {
   Future<void> refreshFromDb(AppDatabase db) async {
     final before = state;
     await _mergeDriftRows(db);
+    await _loadSkillsFromDb(db);
     if (!identical(before, state)) _setStateAndPersist(state);
+  }
+
+  /// Reads the skill roadmaps and steps from the local database into the
+  /// snapshot copy that goes to the account.
+  Future<void> _loadSkillsFromDb(AppDatabase db) async {
+    try {
+      final roadmaps = await db.select(db.skillRoadmapsTable).get();
+      final steps = await db.select(db.skillStepsTable).get();
+      _skills = [
+        for (final r in roadmaps)
+          {
+            'id': r.id,
+            'skillTitle': r.skillTitle,
+            'currentLevel': r.currentLevel,
+            'dailyMinutes': r.dailyMinutes,
+            'targetWeeks': r.targetWeeks,
+            'preferredAnchor': r.preferredAnchor,
+            'progressPercent': r.progressPercent,
+            'createdAt': r.createdAt.toIso8601String(),
+          }
+      ];
+      _skillSteps = [
+        for (final s in steps)
+          {
+            'id': s.id,
+            'roadmapId': s.roadmapId,
+            'weekNumber': s.weekNumber,
+            'stepOrder': s.stepOrder,
+            'title': s.title,
+            'description': s.description,
+            'resourcePlatform': s.resourcePlatform,
+            'resourceSearchQuery': s.resourceSearchQuery,
+            'customUrl': s.customUrl,
+            'isCompleted': s.isCompleted,
+          }
+      ];
+    } catch (e) {
+      debugPrint('FekraNotifier skill snapshot warning: $e');
+    }
+  }
+
+  /// Writes the account's roadmaps and steps into the local database. Only
+  /// fills in what is missing or behind; never removes a local row, and never
+  /// drops the link between a step and its scheduled event.
+  Future<void> _writeSkillsToDb(
+    AppDatabase db,
+    List<Map<String, dynamic>> skills,
+    List<Map<String, dynamic>> steps,
+  ) async {
+    try {
+      for (final m in skills) {
+        final id = m['id']?.toString() ?? '';
+        if (id.isEmpty) continue;
+        await db.into(db.skillRoadmapsTable).insertOnConflictUpdate(
+              SkillRoadmapsTableCompanion.insert(
+                id: id,
+                userId: Value(Supabase.instance.client.auth.currentUser?.id),
+                skillTitle: m['skillTitle']?.toString() ?? 'مهارة',
+                currentLevel: Value(m['currentLevel']?.toString() ?? 'beginner'),
+                dailyMinutes: Value((m['dailyMinutes'] as num?)?.toInt() ?? 60),
+                targetWeeks: Value((m['targetWeeks'] as num?)?.toInt() ?? 4),
+                preferredAnchor: Value(m['preferredAnchor']?.toString() ?? 'evening'),
+                progressPercent: Value((m['progressPercent'] as num?)?.toDouble() ?? 0),
+                createdAt: Value(
+                  DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+                ),
+              ),
+            );
+      }
+      final existing = {
+        for (final s in await db.select(db.skillStepsTable).get()) s.id: s
+      };
+      for (final m in steps) {
+        final id = m['id']?.toString() ?? '';
+        final roadmapId = m['roadmapId']?.toString() ?? '';
+        if (id.isEmpty || roadmapId.isEmpty) continue;
+        await db.into(db.skillStepsTable).insertOnConflictUpdate(
+              SkillStepsTableCompanion.insert(
+                id: id,
+                roadmapId: roadmapId,
+                weekNumber: (m['weekNumber'] as num?)?.toInt() ?? 1,
+                stepOrder: (m['stepOrder'] as num?)?.toInt() ?? 1,
+                title: m['title']?.toString() ?? '',
+                description: m['description']?.toString() ?? '',
+                resourcePlatform: Value(m['resourcePlatform']?.toString() ?? 'YouTube'),
+                resourceSearchQuery: m['resourceSearchQuery']?.toString() ?? '',
+                customUrl: Value(m['customUrl']?.toString()),
+                isCompleted: Value(m['isCompleted'] == true),
+                scheduledEventId: Value(existing[id]?.scheduledEventId),
+              ),
+            );
+      }
+    } catch (e) {
+      debugPrint('FekraNotifier skill restore warning: $e');
+    }
   }
 
   void _syncReminders(FekraState s) {
@@ -398,6 +509,21 @@ class FekraNotifier extends StateNotifier<FekraState> {
     state = _decodeState(merged);
     if (state.people.isNotEmpty) {
       state = state.copyWith(people: [for (final p in state.people) _rebalanced(p)]);
+    }
+    final db = _db;
+    if (db != null) {
+      final cloudSkills = (merged['skills'] as List? ?? [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      final cloudSteps = (merged['skillSteps'] as List? ?? [])
+          .whereType<Map>()
+          .map((m) => Map<String, dynamic>.from(m))
+          .toList();
+      if (cloudSkills.isNotEmpty || cloudSteps.isNotEmpty) {
+        await _writeSkillsToDb(db, cloudSkills, cloudSteps);
+      }
+      await _loadSkillsFromDb(db);
     }
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -543,6 +669,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'monthlyAllocation': g.monthlyAllocation,
                 })
             .toList(),
+        'skills': _skills,
+        'skillSteps': _skillSteps,
       };
 
   FekraState _decodeState(Map<String, dynamic> map) {
@@ -1394,16 +1522,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (!kEnableCloudSync) return true;
     unawaited(ChatSync.pull());
     unawaited(VaultWatchService.sync(state.vault));
+    // Skills live in the local database; read them in so the snapshot this
+    // device sends carries them, and so the pull can fill them back.
+    final db = _db;
+    if (db != null) await _loadSkillsFromDb(db);
     final ok = await CloudSync.syncNow(
       readLocal: () => _encodeState(state),
       apply: _applyCloudState,
     );
-    // Skills live in the local database and in their own account tables, so
-    // they are restored separately from the state snapshot.
-    final db = _db;
-    if (ok && db != null) {
-      unawaited(SkillRoadmapService(supabase: Supabase.instance.client, db: db).pullAll());
-    }
     return ok;
   }
 

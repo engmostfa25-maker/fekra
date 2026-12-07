@@ -10,7 +10,7 @@
 ///   A whole section is never replaced, so one missing number on the device
 ///   cannot wipe the account's copy of it.
 /// * Lists (events, transactions, people, commitments, goals, projects,
-///   offlineVoiceLogs, skills) are united by `id`. An item that exists on one
+///   offlineVoiceLogs, skills, skillSteps) are united by `id`. An item that exists on one
 ///   side only is kept. When both sides have the same id, the side that
 ///   actually changed it since the baseline wins.
 /// * Deletions are recorded as tombstones so a deleted item does not come back
@@ -34,6 +34,7 @@ const List<String> kSyncedLists = [
   'projects',
   'offlineVoiceLogs',
   'skills',
+  'skillSteps',
 ];
 
 /// Map sections merged field by field.
