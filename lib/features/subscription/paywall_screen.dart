@@ -214,7 +214,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 const SizedBox(height: 6),
                 Center(
                   child: Text(
-                    'رتّب مصاريفك ومواعيدك وحصصك، مع مكالمات تذكير تلقائية',
+                    'رتّب مصاريفك ومواعيدك وجلساتك، مع مكالمات تذكير تلقائية',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 13,
@@ -254,7 +254,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         icon: CupertinoIcons.phone_fill,
                         color: Color(0xFF34C759),
                         title: 'مكالمات تذكير حقيقية (CallKit + Arabic TTS)',
-                        subtitle: 'شاشة رنين كاملة بتنطق اسم الميعاد والحصة حتى لو الموبايل مقفول',
+                        subtitle: 'شاشة رنين كاملة بتنطق اسم الميعاد والجلسة حتى لو الموبايل مقفول',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(

@@ -29,7 +29,7 @@ class AlertSoundService {
       prayer ? prayerChannelName : notificationChannelName,
       description: prayer
           ? 'تنبيهات ومواقيت الصلوات الخمس في تطبيق فكرة'
-          : 'تنبيهات الحصص والمذاكرة والمراجعة اليومية',
+          : 'تنبيهات الجلسات والمذاكرة والمراجعة اليومية',
       importance: Importance.max,
       playSound: true,
       enableVibration: true,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
+import '../core/content/stage_vocabulary.dart';
 import '../features/profile/profile_completion.dart';
 import '../features/profile/widgets/profile_completion_card.dart';
 import '../features/profile/widgets/profile_intro_sheet.dart';
@@ -39,6 +40,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(fekraProvider);
     final notifier = ref.read(fekraProvider.notifier);
+    final vocab = StageVocabulary.of(state.profile);
     final completion = ProfileCompletion.of(state.profile);
     final cur = state.profile.currency;
 
@@ -187,13 +189,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: const [
+                          children: [
                             Text(
-                              'منظم الطلاب والحصص والمذاكرة',
+                              'منظم الطلاب و${vocab.sessions} والمذاكرة',
                               style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13.5),
                             ),
-                            SizedBox(height: 2),
-                            Text(
+                            const SizedBox(height: 2),
+                            const Text(
                               'جدولة ذكية مع تذكيرات قبل الميعاد بنصف ساعة',
                               style: TextStyle(color: Colors.white70, fontSize: 11),
                             ),

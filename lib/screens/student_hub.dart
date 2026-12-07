@@ -12,6 +12,7 @@ import '../features/ai_router/widgets/voice_text_capture_sheet.dart';
 import '../models/fekra_models.dart';
 import '../widgets/time_picker_12h.dart';
 import '../core/content/stage_vocabulary.dart';
+import '../widgets/stage_choice_chips.dart';
 import '../core/theme/app_theme.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/providers/muslim_provider.dart';
@@ -101,7 +102,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
 
                 if (educationStageFrom(appState.profile.educationStage) ==
                     EducationStage.unknown) ...[
-                  const _StageAskCard(),
+                  const StageAskCard(),
                   const SizedBox(height: 10),
                 ],
 
@@ -512,7 +513,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
           Icon(CupertinoIcons.book_circle, size: 56, color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4)),
           const SizedBox(height: 12),
           Text(
-            'مفيش حصص أو جلسات مذاكرة متسجلة في التصنيف ده',
+            'مفيش ${StageVocabulary.of(ref.read(fekraProvider).profile).sessions} أو جلسات مذاكرة متسجلة في التصنيف ده',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700, fontSize: 14, color: theme.colorScheme.onSurface),
           ),
@@ -536,6 +537,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
   }
 
   void _showAddClassModal(BuildContext context, {required bool isClass}) {
+    final vocab = StageVocabulary.of(ref.read(fekraProvider).profile);
     final titleCtrl = TextEditingController();
     final subjectCtrl = TextEditingController();
     final placeCtrl = TextEditingController();
@@ -563,7 +565,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    isClass ? 'حجز حصة دراسية جديدة' : 'تحديد جلسة مذاكرة وتركيز',
+                    isClass ? vocab.bookSession : 'تحديد جلسة مذاكرة وتركيز',
                     style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w800, fontSize: 16, color: theme.colorScheme.onSurface),
                   ),
                   const SizedBox(height: 14),
@@ -703,14 +705,14 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
 
 /// بيسأل المستخدم القديم مرحلته مرة واحدة. مش بيمنع أي حاجة: الشاشة شغالة
 /// عادي بالكلام المحايد لحد ما يجاوب.
-class _StageAskCard extends ConsumerStatefulWidget {
-  const _StageAskCard({Key? key}) : super(key: key);
+class StageAskCard extends ConsumerStatefulWidget {
+  const StageAskCard({Key? key}) : super(key: key);
 
   @override
-  ConsumerState<_StageAskCard> createState() => _StageAskCardState();
+  ConsumerState<StageAskCard> createState() => _StageAskCardState();
 }
 
-class _StageAskCardState extends ConsumerState<_StageAskCard> {
+class _StageAskCardState extends ConsumerState<StageAskCard> {
   bool _dismissed = false;
 
   @override
@@ -752,31 +754,17 @@ class _StageAskCardState extends ConsumerState<_StageAskCard> {
             style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              EducationStage.school,
-              EducationStage.university,
-              EducationStage.graduate,
-            ].map((stage) {
-              return CupertinoButton(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                minSize: 0,
-                color: theme.colorScheme.surface,
-                foregroundColor: const Color(0xFF4F46E5),
-                onPressed: () {
-                  ref.read(fekraProvider.notifier).updateProfile(
-                        ref.read(fekraProvider).profile.copyWith(
-                              educationStage: stage.storageValue,
-                            ),
-                      );
-                },
-                child: Text(
-                  stage.label,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, fontFamily: 'Cairo'),
-                ),
-              );
-            }).toList(),
+          StageChoiceChips(
+            value: EducationStage.unknown,
+            showHints: false,
+            allowClear: false,
+            onChanged: (stage) {
+              ref.read(fekraProvider.notifier).updateProfile(
+                    ref.read(fekraProvider).profile.copyWith(
+                          educationStage: stage.storageValue,
+                        ),
+                  );
+            },
           ),
         ],
       ),

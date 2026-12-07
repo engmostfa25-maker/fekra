@@ -102,7 +102,7 @@ class _InCallScreenState extends State<InCallScreen> with SingleTickerProviderSt
   String _getCategoryArabic(String? cat) {
     switch (cat) {
       case 'class_lesson':
-        return 'حصة / درس تعليمي';
+        return 'جلسة / درس تعليمي';
       case 'study_session':
         return 'جلسة مذاكرة ومراجعة';
       case 'appointment':

@@ -17,7 +17,7 @@ class SmartReminderService {
   // app's own notification sound instead of the phone default.
   static const String channelId = 'fekra_smart_reminders_v2';
   static const String channelName = 'تنبيهات فكرة الذكية';
-  static const String channelDescription = 'تنبيهات الحصص والمذاكرة والمراجعة اليومية';
+  static const String channelDescription = 'تنبيهات الجلسات والمذاكرة والمراجعة اليومية';
 
   /// Global callback handler for notification clicks
   static ValueNotifier<String?> onNotificationPayload = ValueNotifier<String?>(null);
@@ -494,7 +494,7 @@ class SmartReminderService {
       await _notifications.zonedSchedule(
         id: reviewNotifId,
         title: '🌙 مراجعة اليوم في فكرة',
-        body: 'هل سجلت حصصك ومواعيد مذاكرتك ومصاريف النهاردة؟ اضغط للتسجيل الصوتي السريع',
+        body: 'هل سجلت جلساتك ومواعيد مذاكرتك ومصاريف النهاردة؟ اضغط للتسجيل الصوتي السريع',
         scheduledDate: adjustForFocus(scheduledDate),
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(

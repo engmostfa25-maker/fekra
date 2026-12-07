@@ -211,7 +211,7 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                           // 1. Events & Study Section
                           if (_events.isNotEmpty) ...[
                             _buildSectionHeader(
-                              title: 'المواعيد والحصص الدراسية',
+                              title: 'المواعيد والجلسات الدراسية',
                               count: _events.length,
                               icon: CupertinoIcons.calendar_badge_plus,
                               color: const Color(0xFF2563EB),

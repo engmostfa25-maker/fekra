@@ -36,7 +36,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       featureTag: 'إدارة مالية شخصية بلا تعقيد',
     ),
     _OnboardingSlideData(
-      title: 'مواعيدك وحصصك عمرها ما هتروح عليك',
+      title: 'مواعيدك وجلساتك عمرها ما هتروح عليك',
       subtitle:
           'تنبيهات بمكالمات صوتية تنطق اسم ميعادك حتى والموبايل مقفول، مع تثبيت فلكي أوفلاين لمواقيت الصلاة كفواصل إيمانية في جدولك اليومي.',
       icon: CupertinoIcons.phone_fill,

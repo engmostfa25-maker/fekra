@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:drift/drift.dart' as drift;
 
 import '../../../core/content/stage_vocabulary.dart';
+import '../../../widgets/stage_choice_chips.dart';
 import '../../../database/app_database.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
@@ -492,52 +493,9 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
                 style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  EducationStage.school,
-                  EducationStage.university,
-                  EducationStage.graduate,
-                ].map((stage) {
-                  final isSelected = _stage == stage;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(
-                      () => _stage = isSelected ? EducationStage.unknown : stage,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? const Color(0xFF007AFF).withValues(alpha: 0.12)
-                            : theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isSelected ? const Color(0xFF007AFF) : theme.colorScheme.outlineVariant,
-                          width: isSelected ? 1.5 : 1.0,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            stage.label,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: isSelected ? const Color(0xFF007AFF) : theme.colorScheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            stage.hint,
-                            style: TextStyle(fontSize: 10, color: theme.colorScheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
+              StageChoiceChips(
+                value: _stage,
+                onChanged: (stage) => setState(() => _stage = stage),
               ),
             ],
           ),

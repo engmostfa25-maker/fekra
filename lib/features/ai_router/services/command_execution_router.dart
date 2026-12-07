@@ -1,3 +1,4 @@
+import '../../../core/content/stage_vocabulary.dart';
 import '../../../core/services/device_timezone.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -337,6 +338,7 @@ class CommandExecutionRouter {
       DateTime.now().toIso8601String(),
       prayerTimes,
       snapshot,
+      educationStageFrom(appState?.profile.educationStage),
     );
   }
 
@@ -348,6 +350,7 @@ class CommandExecutionRouter {
     String nowIso, [
     Map<String, String>? prayerTimes,
     LocalAssistantSnapshot? snapshot,
+    EducationStage stage = EducationStage.unknown,
   ]) {
     final effectiveSnapshot = snapshot;
     final normalizedRaw = _normalizeDigits(text.trim());
@@ -445,6 +448,7 @@ class CommandExecutionRouter {
         clause: clause,
         now: now,
         prayerTimes: prayerTimes,
+        stage: stage,
         events: events,
         txs: txs,
         debts: debts,
@@ -844,6 +848,7 @@ class CommandExecutionRouter {
     required String clause,
     required DateTime now,
     required Map<String, String>? prayerTimes,
+    required EducationStage stage,
     required List<ParsedEventItem> events,
     required List<ParsedTransactionItem> txs,
     required List<ParsedDebtItem> debts,
@@ -896,8 +901,15 @@ class CommandExecutionRouter {
         if (clause.contains('برمجة') || clause.contains('برمجه') || clause.contains('coding')) subject = 'برمجة';
         if (clause.contains('احياء') || clause.contains('أحياء')) subject = 'أحياء';
 
+        // كلمة المستخدم بتغلب: لو قال «محاضرة» أو «حصة» بنسيبها زي ما قال.
+        // لو مقلش، بنستخدم كلمة مرحلته: محاضرة للجامعة، كورس للخريج، حصة للمدرسة.
+        final vocab = StageVocabulary.forStage(stage);
+        final saidLecture = clause.contains('محاضرة') || clause.contains('محاضره');
+        final saidLesson =
+            clause.contains('حصة') || clause.contains('حصه') || clause.contains('درس');
+        final sessionWord = saidLecture ? 'محاضرة' : (saidLesson ? 'حصة' : vocab.session);
         events.add(ParsedEventItem(
-          title: clause.contains('محاضرة') || clause.contains('محاضره') ? 'محاضرة $subject' : 'حصة $subject',
+          title: '$sessionWord $subject',
           category: 'class_lesson',
           subjectName: subject,
           startTime: startTime,
