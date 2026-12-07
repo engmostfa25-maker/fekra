@@ -23,11 +23,16 @@ class DailyBrief {
   final String priority;
   final String priorityReason;
 
+  /// لو الأولوية هي ميعاد، ده وقته. الويدجت بيستخدمه عشان ميكررش نفس
+  /// الميعاد في سطر «أقرب ميعاد».
+  final DateTime? priorityAt;
+
   const DailyBrief({
     required this.forDate,
     required this.sections,
     required this.priority,
     required this.priorityReason,
+    this.priorityAt,
   });
 
   /// اللي بيتقرا بالصوت: نفس النص المكتوب من غير العناوين.
@@ -164,10 +169,12 @@ class DailyBrief {
     // 5. الأولوية: أقرب ميعاد لسه مجاش، بعده خطر الفلوس، بعده المذاكرة.
     var priority = '';
     var reason = '';
+    DateTime? priorityAt;
     final nextEvent = todayEvents.where((e) => !e.isCompleted && e.startTime.isAfter(now)).toList();
     if (nextEvent.isNotEmpty) {
       priority = '${nextEvent.first.title} الساعة ${_hm(nextEvent.first.startTime)}';
       reason = 'أقرب ميعاد لسه مجاش';
+      priorityAt = nextEvent.first.startTime;
     } else if (budget > 0 && daysLeft > 0 && spent + state.safeDailySpend * daysLeft > budget) {
       priority = 'قلل صرف النهاردة وخليك في حدود ${state.safeDailySpend.toStringAsFixed(0)} ${state.profile.currency}';
       reason = 'الحد الشهري في خطر قبل آخر الشهر';
@@ -191,6 +198,7 @@ class DailyBrief {
       ],
       priority: priority,
       priorityReason: reason,
+      priorityAt: priorityAt,
     );
   }
 }

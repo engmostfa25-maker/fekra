@@ -58,6 +58,12 @@ class HomeWidgetService {
           : 'صرفت ${s.totalExpenses.toStringAsFixed(0)} من ${budget.toStringAsFixed(0)}';
 
       await HomeWidget.saveWidgetData<String>('widget_priority', priority);
+      // وقت الميعاد اللي الأولوية اختارته، عشان الويدجت ميكررش نفس الميعاد
+      // في سطر «أقرب ميعاد».
+      await HomeWidget.saveWidgetData<String>(
+        'widget_priority_epoch',
+        (brief.priorityAt?.millisecondsSinceEpoch ?? 0).toString(),
+      );
       await HomeWidget.saveWidgetData<String>('widget_events', events);
       await HomeWidget.saveWidgetData<String>('widget_money', money);
       await HomeWidget.saveWidgetData<String>('widget_money_sub', moneySub);

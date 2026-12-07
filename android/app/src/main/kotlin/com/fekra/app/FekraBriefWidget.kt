@@ -38,18 +38,43 @@ class FekraBriefWidget : HomeWidgetProvider() {
         private const val EMPTY_PRIORITY = "مفيش حاجة مستعجلة النهاردة"
         private const val NO_EVENT = "مفيش مواعيد قدامك"
 
-        /** أول ميعاد لسه مجاش من القايمة اللي كتبها التطبيق. */
-        private fun nextEventText(prefs: SharedPreferences, now: Long): String {
-            val raw = prefs.getString("widget_events", null) ?: return NO_EVENT
+        /**
+         * أول ميعاد لسه مجاش، بعد الميعاد اللي الأولوية اختارته (ده أصلاً
+         * مكتوب في السطر الكبير). null يعني مفيش ميعاد تاني، فالسطر بيتشال.
+         */
+        private fun nextEventText(prefs: SharedPreferences, now: Long): String? {
+            val raw = prefs.getString("widget_events", null)
+            if (raw.isNullOrBlank()) return NO_EVENT
+            val skip = prefs.getString("widget_priority_epoch", null)?.toLongOrNull() ?: 0L
             for (line in raw.split("\n")) {
                 val at = line.indexOf('|')
                 if (at <= 0) continue
                 val epoch = line.substring(0, at).toLongOrNull() ?: continue
                 if (epoch < now) continue
-                return hm(epoch) + " · " + line.substring(at + 1)
+                if (epoch == skip) continue
+                return dayPrefix(epoch, now) + hm(epoch) + " · " + line.substring(at + 1)
             }
-            return NO_EVENT
+            return null
         }
+
+        /** «بكرة» أو التاريخ لو الميعاد مش النهاردة، عشان السطر ميبقاش مضلل. */
+        private fun dayPrefix(epoch: Long, now: Long): String {
+            val a = Calendar.getInstance()
+            a.timeInMillis = now
+            val b = Calendar.getInstance()
+            b.timeInMillis = epoch
+            if (sameDay(a, b)) return ""
+            val next = Calendar.getInstance()
+            next.timeInMillis = now
+            next.add(Calendar.DAY_OF_YEAR, 1)
+            if (sameDay(next, b)) return "بكرة "
+            return b.get(Calendar.DAY_OF_MONTH).toString() + "/" +
+                (b.get(Calendar.MONTH) + 1).toString() + " "
+        }
+
+        private fun sameDay(a: Calendar, b: Calendar): Boolean =
+            a.get(Calendar.YEAR) == b.get(Calendar.YEAR) &&
+                a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
 
         private fun hm(epoch: Long): String {
             val c = Calendar.getInstance()
@@ -77,14 +102,16 @@ class FekraBriefWidget : HomeWidgetProvider() {
                 views.setViewVisibility(R.id.brief_money, View.GONE)
             }
 
-            if (prefs.getBoolean("widget_show_next", true)) {
-                views.setViewVisibility(R.id.brief_next_row, View.VISIBLE)
-                views.setTextViewText(
-                    R.id.brief_next,
-                    nextEventText(prefs, System.currentTimeMillis()),
-                )
+            val next = if (prefs.getBoolean("widget_show_next", true)) {
+                nextEventText(prefs, System.currentTimeMillis())
             } else {
+                null
+            }
+            if (next == null) {
                 views.setViewVisibility(R.id.brief_next_row, View.GONE)
+            } else {
+                views.setViewVisibility(R.id.brief_next_row, View.VISIBLE)
+                views.setTextViewText(R.id.brief_next, next)
             }
 
             if (prefs.getBoolean("widget_show_quick", true)) {
