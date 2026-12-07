@@ -18,6 +18,8 @@ import '../core/utils/time_format.dart';
 import '../widgets/time_picker_12h.dart';
 import '../features/notifications/widgets/notification_health_card.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
+import '../features/support/report_issue_sheet.dart';
+import '../features/support/support_contact.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -436,6 +438,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: 'مسح المعاملات والبدء من جديد',
                     titleColor: const Color(0xFFFF3B30),
                     onTap: () => _confirmResetDialog(context, ref),
+                  ),
+                ],
+              ),
+
+              // 7. خدمة العملاء
+              const _SectionTitle('خدمة العملاء'),
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.chat_bubble_2_fill,
+                    iconBg: const Color(0xFF25D366),
+                    title: 'كلّمنا على واتساب',
+                    subtitle: 'رسالة بتتفتح جاهزة بإصدار التطبيق ونوع الموبايل',
+                    onTap: () => openSupportWhatsApp(),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.question_circle_fill,
+                    iconBg: const Color(0xFF007AFF),
+                    title: 'أسئلة شائعة',
+                    subtitle: 'الاشتراك، الأذان، النسخ الاحتياطي، وميرا',
+                    onTap: () => context.push('/support'),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.exclamationmark_bubble_fill,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'ابلغ عن مشكلة',
+                    subtitle: 'بتوصل تذكرة لفريق فكرة',
+                    onTap: () => ReportIssueSheet.show(context),
                   ),
                 ],
               ),

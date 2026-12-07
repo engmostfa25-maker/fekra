@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'admin_tickets_screen.dart';
 
 /// صف واحد من admin_list_user_profiles: البروفايل اللي المستخدم مكمّله
 /// نفسه، جنب بيانات الباقة والاستخدام.
@@ -166,6 +167,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       appBar: AppBar(
         title: const Text('مستخدميني'),
         actions: [
+          IconButton(
+            icon: const Icon(CupertinoIcons.tray_full),
+            tooltip: 'تذاكر الدعم',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AdminTicketsScreen()),
+            ),
+          ),
           PopupMenuButton<_SortMode>(
             icon: const Icon(CupertinoIcons.sort_down),
             tooltip: 'ترتيب',

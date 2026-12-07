@@ -44,6 +44,7 @@ import 'screens/people_ledger.dart';
 import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
+import 'screens/support_faq_screen.dart';
 import 'screens/profile.dart';
 import 'screens/student_hub.dart';
 import 'features/subscription/paywall_screen.dart';
@@ -294,6 +295,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/profile',
       pageBuilder: (context, state) => const CupertinoPage(child: ProfileScreen()),
+    ),
+    GoRoute(
+      path: '/support',
+      pageBuilder: (context, state) => const CupertinoPage(child: SupportFaqScreen()),
     ),
     GoRoute(
       path: '/privacy',
