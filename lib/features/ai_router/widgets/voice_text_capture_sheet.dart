@@ -18,6 +18,7 @@ import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../../people/person_ledger.dart';
 import '../models/parsed_command_models.dart';
 import '../services/command_execution_router.dart';
+import '../services/confirmation_gate.dart';
 import 'confirmation_bottom_sheet.dart';
 import '../../skills/widgets/skill_setup_wizard_sheet.dart';
 import '../../../main.dart';
@@ -26,14 +27,33 @@ class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
   final String? initialText;
   /// Parse on-device only (no server/model call). Used by the scripted layer.
   final bool localOnly;
-  const VoiceTextCaptureSheet({Key? key, this.initialText, this.localOnly = false}) : super(key: key);
 
-  static Future<void> show(BuildContext context, {String? initialText, bool localOnly = false}) {
+  /// الشاشة اتفتحت بكلام جه من المساعد: بنقول للمستخدم ده صريح.
+  final bool proposal;
+  const VoiceTextCaptureSheet({
+    Key? key,
+    this.initialText,
+    this.localOnly = false,
+    this.proposal = false,
+  }) : super(key: key);
+
+  /// [proposal] يعني الشاشة اتفتحت بكلام جه من المساعد، مش من المستخدم:
+  /// بنقول ده صريح فوق، والحفظ لسه محتاج دوسة تأكيد.
+  static Future<void> show(
+    BuildContext context, {
+    String? initialText,
+    bool localOnly = false,
+    bool proposal = false,
+  }) {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => VoiceTextCaptureSheet(initialText: initialText, localOnly: localOnly),
+      builder: (ctx) => VoiceTextCaptureSheet(
+        initialText: initialText,
+        localOnly: localOnly,
+        proposal: proposal,
+      ),
     );
   }
 
@@ -542,7 +562,10 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         response: parsedResponse,
         onConfirm: (finalResponse) async {
           try {
-            final receipt = await router.executeTransaction(response: finalResponse);
+            final receipt = await router.executeTransaction(
+              response: finalResponse,
+              confirmation: ConfirmationGate.issue(finalResponse),
+            );
 
             // Reflect immediately in Riverpod fekraProvider without using disposed ref
             _syncToFekraNotifier(fekraNotifier, finalResponse);
@@ -698,6 +721,36 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 ),
               ),
               const SizedBox(height: 18),
+              if (widget.proposal) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4E5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFF0C48A)),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(CupertinoIcons.lightbulb, size: 16, color: Color(0xFF8A5300)),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'ده اقتراح من المساعد، مش حاجة اتحفظت. راجعه وعدّل اللي تحبه، ومش هيتسجل غير لما تدوس حفظ.',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 12,
+                            height: 1.5,
+                            color: Color(0xFF6B4100),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // Title Header
               Row(

@@ -10,6 +10,7 @@ import '../../../providers/fekra_provider.dart';
 import '../models/parsed_command_models.dart';
 import 'local_context_builder.dart';
 import 'smart_reminder_service.dart';
+import 'confirmation_gate.dart';
 
 const _uuid = Uuid();
 
@@ -142,8 +143,11 @@ class CommandExecutionRouter {
   /// Atomic Drift database execution of all extracted intents
   Future<ExecutionReceipt> executeTransaction({
     required ParsedCommandResponse response,
+    required ConfirmationToken confirmation,
     String? userId,
   }) async {
+    // البوابة: مفيش أي حفظ من غير تأكيد صريح على الأمر النهائي نفسه.
+    ConfirmationGate.consume(confirmation, response);
     final insertedEventIds = <String>[];
     final insertedTransactionIds = <String>[];
     final insertedDebtRecordIds = <String>[];

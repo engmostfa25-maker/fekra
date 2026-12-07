@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:fekra/database/app_database.dart';
 import 'package:fekra/features/ai_router/services/command_execution_router.dart';
+import 'package:fekra/features/ai_router/services/confirmation_gate.dart';
 import 'package:fekra/features/ai_router/models/parsed_command_models.dart';
 import 'package:fekra/features/muslim/models/muslim_settings_model.dart';
 import 'package:fekra/features/muslim/services/prayer_time_service.dart';
@@ -176,6 +177,50 @@ void main() {
       await db.close();
     });
 
+    // بوابة التأكيد: مفيش حفظ من غير تأكيد صريح على الأمر النهائي نفسه.
+    ParsedCommandResponse _oneEvent(String title) => ParsedCommandResponse(
+          transcribedText: title,
+          events: [
+            ParsedEventItem(
+              title: title,
+              category: 'study_session',
+              startTime: DateTime.now().add(const Duration(hours: 4)),
+              durationMinutes: 45,
+            ),
+          ],
+        );
+
+    test('التأكيد: الحفظ من غير تصريح تأكيد بيرمي استثناء ومبيكتبش حاجة', () async {
+      final response = _oneEvent('حصة أحياء');
+      await expectLater(
+        router.executeTransaction(response: response, confirmation: ConfirmationGate.forgedForTest()),
+        throwsA(isA<StateError>()),
+      );
+      expect(await db.select(db.eventsTable).get(), isEmpty);
+    });
+
+    test('التأكيد: تصريح مرة واحدة، وبيرفض الأمر لو اتغيّر بعد التأكيد', () async {
+      final original = _oneEvent('مراجعة كيمياء');
+      final token = ConfirmationGate.issue(original);
+
+      // الأمر اتغيّر بعد ما المستخدم أكّد: مرفوض ومبيكتبش حاجة
+      await expectLater(
+        router.executeTransaction(response: _oneEvent('حصة أحياء'), confirmation: token),
+        throwsA(isA<StateError>()),
+      );
+      expect(await db.select(db.eventsTable).get(), isEmpty);
+
+      // نفس الأمر اللي اتأكد: بيمشي
+      final receipt = await router.executeTransaction(response: original, confirmation: token);
+      expect(receipt.insertedEventIds.length, 1);
+
+      // ونفس التصريح تاني: مرفوض (مرة واحدة بس)
+      await expectLater(
+        router.executeTransaction(response: original, confirmation: token),
+        throwsA(isA<StateError>()),
+      );
+    });
+
     test('Executes atomic transaction, creates person, updates balance, and cleanly undoes', () async {
       final response = ParsedCommandResponse(
         transcribedText: 'سلفت خالد 750 جنيه',
@@ -198,7 +243,11 @@ void main() {
       );
 
       // 1. Execute
-      final receipt = await router.executeTransaction(response: response, userId: 'test_user');
+      final receipt = await router.executeTransaction(
+        response: response,
+        confirmation: ConfirmationGate.issue(response),
+        userId: 'test_user',
+      );
       expect(receipt.insertedEventIds.length, 1);
       expect(receipt.insertedDebtRecordIds.length, 1);
 

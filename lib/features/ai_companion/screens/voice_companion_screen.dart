@@ -222,7 +222,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     if (pending != null && pending.isNotEmpty) {
       await prefs.remove(FloatingAvatarKeys.pendingAction);
       if (mounted)
-        await VoiceTextCaptureSheet.show(context, initialText: pending);
+        await VoiceTextCaptureSheet.show(context, initialText: pending, proposal: true);
     }
   }
 
@@ -427,7 +427,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         }
         if (localHit.actionText.isNotEmpty && mounted) {
           await VoiceTextCaptureSheet.show(context,
-              initialText: localHit.actionText, localOnly: true);
+              initialText: localHit.actionText, localOnly: true, proposal: true);
         }
         _resumeListening = _liveMode && localHit.actionText.isEmpty;
         return;
@@ -533,7 +533,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       _resumeListening = _liveMode && (action == null || action.isEmpty);
       if (action != null && action.isNotEmpty && mounted) {
         // The command sheet parses, asks for confirmation, then saves for real.
-        await VoiceTextCaptureSheet.show(context, initialText: action);
+        await VoiceTextCaptureSheet.show(context, initialText: action, proposal: true);
       }
     } catch (e) {
       debugPrint('Companion reply failed: $e');
