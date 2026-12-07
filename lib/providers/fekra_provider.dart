@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
 import '../models/fekra_models.dart';
+import '../features/ai_router/services/utterance_classifier.dart';
 import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
@@ -277,9 +278,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
             mergedEvents.add(FekraEvent(
               id: row.id,
               title: row.title,
-              type: row.category == 'career_skill'
-                  ? EventType.skill
-                  : (row.category == 'appointment' ? EventType.work : EventType.personal),
+              type: eventTypeForStored(row.category, title: row.title),
               startTime: row.startTime,
               endTime: row.endTime,
               isCompleted: row.isCompleted,

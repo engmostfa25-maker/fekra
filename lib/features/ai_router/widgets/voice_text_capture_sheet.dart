@@ -18,6 +18,7 @@ import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../../people/person_ledger.dart';
 import '../models/parsed_command_models.dart';
 import '../services/command_execution_router.dart';
+import '../services/utterance_classifier.dart';
 import '../services/confirmation_gate.dart';
 import 'confirmation_bottom_sheet.dart';
 import '../../skills/widgets/skill_setup_wizard_sheet.dart';
@@ -628,9 +629,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
 
   void _syncToFekraNotifier(FekraNotifier notifier, ParsedCommandResponse response) {
     for (final ev in response.events) {
-      final evType = ev.category == 'career_skill'
-          ? EventType.skill
-          : (ev.category == 'appointment' ? EventType.work : EventType.personal);
+      final evType = eventTypeForStored(ev.category, title: ev.title);
       notifier.addEvent(
         title: ev.title,
         type: evType,

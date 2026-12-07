@@ -1,4 +1,4 @@
-enum EventType { work, personal, skill, finance }
+enum EventType { work, personal, skill, finance, medical, leisure }
 
 enum TransactionType { expense, income, personLent, personBorrowed, goalDeposit }
 

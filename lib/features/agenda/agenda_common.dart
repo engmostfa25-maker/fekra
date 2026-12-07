@@ -30,6 +30,27 @@ Color agendaEventColor(EventType type) {
       return const Color(0xFFFF9500);
     case EventType.finance:
       return const Color(0xFFFF3B30);
+    case EventType.medical:
+      return const Color(0xFF30B0C7);
+    case EventType.leisure:
+      return const Color(0xFF34C759);
+  }
+}
+
+IconData agendaEventIcon(EventType type) {
+  switch (type) {
+    case EventType.work:
+      return Icons.work_outline;
+    case EventType.personal:
+      return Icons.person_outline;
+    case EventType.skill:
+      return Icons.school_outlined;
+    case EventType.finance:
+      return Icons.payments_outlined;
+    case EventType.medical:
+      return Icons.local_hospital_outlined;
+    case EventType.leisure:
+      return Icons.sports_soccer_outlined;
   }
 }
 
@@ -43,6 +64,10 @@ String agendaTypeLabel(EventType type) {
       return 'مهارة';
     case EventType.finance:
       return 'مالي';
+    case EventType.medical:
+      return 'صحة';
+    case EventType.leisure:
+      return 'رفاهية';
   }
 }
 

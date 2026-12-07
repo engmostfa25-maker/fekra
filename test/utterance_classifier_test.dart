@@ -1,4 +1,5 @@
 import 'package:fekra/features/ai_router/services/utterance_classifier.dart';
+import 'package:fekra/models/fekra_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -66,6 +67,29 @@ void main() {
       expect(p.kind, UtteranceKind.study);
       expect(p.people, isNotNull);
       expect(p.timePhrase, isNotNull);
+    });
+  });
+
+  group('نوع الحدث اللي بيتحفظ', () {
+    test('دكتور -> medical (قبل كده كان appointment = عمل)', () {
+      expect(eventTypeForStored('appointment', title: 'موعد دكتور أسنان'),
+          EventType.medical);
+    });
+    test('كورة -> leisure (قبل كده كان personal)', () {
+      expect(eventTypeForStored('general', title: 'موعد تمرين ورياضة'),
+          EventType.leisure);
+    });
+    test('شغل -> work', () {
+      expect(eventTypeForStored('appointment', title: 'اجتماع عمل'),
+          EventType.work);
+    });
+    test('محاضرة -> skill (دراسة)', () {
+      expect(eventTypeForStored('class_lesson', title: 'محاضرة فيزياء'),
+          EventType.skill);
+    });
+    test('التصنيف الجديد المحفوظ بيترجع زي ما هو', () {
+      expect(eventTypeForStored('medical', title: 'أي حاجة'), EventType.medical);
+      expect(eventTypeForStored('leisure', title: 'أي حاجة'), EventType.leisure);
     });
   });
 

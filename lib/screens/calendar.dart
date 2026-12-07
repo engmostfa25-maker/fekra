@@ -380,6 +380,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         return const Color(0xFFFF9500);
       case EventType.finance:
         return const Color(0xFFFF3B30);
+      case EventType.medical:
+        return const Color(0xFF30B0C7);
+      case EventType.leisure:
+        return const Color(0xFF34C759);
     }
   }
 

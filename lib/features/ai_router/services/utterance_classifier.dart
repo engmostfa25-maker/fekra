@@ -16,13 +16,12 @@ extension UtteranceKindInfo on UtteranceKind {
         UtteranceKind.personal => 'شخصي',
       };
 
-  /// الـ type اللي بيتحفظ في الأجندة. دلوقتي أربع قيم بس، فالصحه
-  /// والمصلحه بيقعدوا مع personal، والرفاهيه كمان.
+  /// الـ type اللي بيتحفظ في الأجندة، ولكل نوع لونه وأيقونته.
   EventType get eventType => switch (this) {
         UtteranceKind.work => EventType.work,
         UtteranceKind.study => EventType.skill,
-        UtteranceKind.medical => EventType.personal,
-        UtteranceKind.leisure => EventType.personal,
+        UtteranceKind.medical => EventType.medical,
+        UtteranceKind.leisure => EventType.leisure,
         UtteranceKind.personal => EventType.personal,
       };
 }
@@ -64,7 +63,7 @@ const Map<UtteranceKind, List<String>> kUtteranceKeywords = {
     'مقابلة', 'انترفيو', 'تسليم', 'ديدلاين', 'مدير', 'مديره', 'شركه', 'شركة',
     'مكتب', 'بريزنتيشن', 'عرض', 'تقرير', 'اوفر تايم', 'ورديه', 'شيفت',
     'وظيفه', 'وظيفة', 'كلاينت', 'عميل', 'مشروع', 'فريلانس', 'بيزنس',
-    'كونفرانس', 'كول', 'مكالمه شغل', 'بوس', 'team', 'meeting', 'shift',
+    'كونفرانس', 'كول', 'عمل', 'شغله', 'مكالمه شغل', 'بوس', 'team', 'meeting', 'shift',
     'deadline', 'client', 'interview', 'work',
   ],
   UtteranceKind.study: [
@@ -199,4 +198,35 @@ UtteranceParts decomposeUtterance(String text, {UtteranceKind? modelHint}) {
     people: grab(_peoplePattern),
     scores: scoreUtterance(text),
   );
+}
+
+/// بيحوّل تصنيف محفوظ (أو عنوان حدث) لنوع الحدث في الأجندة.
+///
+/// التصنيفات القديمة (appointment/class_lesson/study_session/career_skill/
+/// general) مالهاش مقابل مباشر، فبنتعامل معاها كتلميح ونصنّف من الكلمات.
+/// كده «موعد دكتور» بيتحول صحة و«كورة» بيتحول رفاهية بدل ما الاتنين
+/// يبقوا نفس الحاجة.
+EventType eventTypeForStored(String category, {String title = ''}) {
+  switch (category) {
+    case 'medical':
+      return EventType.medical;
+    case 'leisure':
+      return EventType.leisure;
+    case 'work':
+      return EventType.work;
+    case 'skill':
+      return EventType.skill;
+    case 'finance':
+      return EventType.finance;
+    case 'personal':
+      return EventType.personal;
+  }
+  final UtteranceKind? hint = switch (category) {
+    'career_skill' => UtteranceKind.study,
+    'class_lesson' => UtteranceKind.study,
+    'study_session' => UtteranceKind.study,
+    _ => null,
+  };
+  final kind = classifyUtterance(title.isEmpty ? category : title, modelHint: hint);
+  return kind.eventType;
 }
