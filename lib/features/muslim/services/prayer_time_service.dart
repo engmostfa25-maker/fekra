@@ -195,6 +195,8 @@ class PrayerTimeService {
 
       int baseId = 50000;
       var armedPrayers = 0;
+      // إذن المنبهات الدقيقة بيتسأل مرة واحدة قبل الدفعة، مش ٧٠ مرة.
+      final exactAllowed = await SmartReminderService.exactAlarmsAllowed();
       for (final p in combinedList) {
         baseId++;
         final scheduledTime = p.time.subtract(Duration(minutes: settings.reminderMinutesBefore));
@@ -231,6 +233,9 @@ class PrayerTimeService {
 
         // كل صلاة لوحدها: فشل واحدة مكانش لازم يمنع الـ٦٩ اللي بعدها، ولا
         // يمنع منبهات الأذان اللي تحت خالص. ده كان السبب إن مفيش حاجة تتظبط.
+        final mode = exactAllowed
+            ? AndroidScheduleMode.exactAllowWhileIdle
+            : AndroidScheduleMode.inexactAllowWhileIdle;
         try {
           await _notifications.zonedSchedule(
             id: baseId,
@@ -238,34 +243,43 @@ class PrayerTimeService {
             body: body,
             scheduledDate: tzTime,
             notificationDetails: details,
-            androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+            androidScheduleMode: mode,
             payload: 'prayer_time:${p.key}',
           );
           armedPrayers++;
           await NotificationLedger.record(id: baseId, title: title, at: tzTime);
         } catch (e) {
-          try {
-            await _notifications.zonedSchedule(
-              id: baseId,
-              title: title,
-              body: body,
-              scheduledDate: tzTime,
-              notificationDetails: details,
-              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-              payload: 'prayer_time:${p.key}',
-            );
-            armedPrayers++;
-            await NotificationLedger.record(id: baseId, title: title, at: tzTime);
-            await NotificationLedger.recordError(
-              where: 'جدولة صلاة ${p.arabicName} (مش دقيقة)',
-              error: e,
-            );
-          } catch (e2) {
+          if (!exactAllowed) {
+            // مفيش إذن منبهات دقيقة، والجدولة غير الدقيقة نفسها فشلت.
             await NotificationLedger.forget(baseId);
             await NotificationLedger.recordError(
               where: 'جدولة صلاة ${p.arabicName}',
-              error: e2,
+              error: e,
             );
+          } else {
+            try {
+              await _notifications.zonedSchedule(
+                id: baseId,
+                title: title,
+                body: body,
+                scheduledDate: tzTime,
+                notificationDetails: details,
+                androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+                payload: 'prayer_time:${p.key}',
+              );
+              armedPrayers++;
+              await NotificationLedger.record(id: baseId, title: title, at: tzTime);
+              await NotificationLedger.recordError(
+                where: 'جدولة صلاة ${p.arabicName} (مش دقيقة)',
+                error: e,
+              );
+            } catch (e2) {
+              await NotificationLedger.forget(baseId);
+              await NotificationLedger.recordError(
+                where: 'جدولة صلاة ${p.arabicName}',
+                error: e2,
+              );
+            }
           }
         }
       }

@@ -136,20 +136,12 @@ class SmartReminderService {
   }) async {
     // Work-shift alarms keep their exact time; quiet hours would shift them.
     if (!repeatWeekly) scheduledDate = _applyQuietHours(scheduledDate);
-    try {
-      await _notifications.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: scheduledDate,
-        notificationDetails: notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
-        payload: payload,
-      );
-      await NotificationLedger.record(id: id, title: title, at: scheduledDate);
-    } catch (e) {
-      debugPrint('Exact schedule failed ($e), falling back to inexactAllowWhileIdle');
+    // أندرويد 12+ مش بيدّي إذن المنبهات الدقيقة تلقائي، وأندرويد 14+ بيديه
+    // مقفول افتراضياً. بنسأل قبل ما نجدول ونختار الطريقة المناسبة، بدل ما
+    // نرمي استثناء على كل محاولة ونصلّحه. غير دقيق معناها بيوصل، بس ممكن
+    // يتأخر دقايق، وده ظاهر في شاشة التشخيص.
+    final exactAllowed = await exactAlarmsAllowed();
+    if (exactAllowed) {
       try {
         await _notifications.zonedSchedule(
           id: id,
@@ -157,18 +149,34 @@ class SmartReminderService {
           body: body,
           scheduledDate: scheduledDate,
           notificationDetails: notificationDetails,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
           payload: payload,
         );
         await NotificationLedger.record(id: id, title: title, at: scheduledDate);
-        await NotificationLedger.recordError(where: 'جدولة مش دقيقة: $title', error: e);
-      } catch (e2) {
-        // فشل الاتنين: التنبيه مش متظبط، والسبب بيتسجل بدل ما يضيع في اللوج.
-        debugPrint('Inexact schedule failed too ($e2)');
-        await NotificationLedger.forget(id);
-        await NotificationLedger.recordError(where: 'جدولة: $title', error: e2);
+        return;
+      } catch (e) {
+        debugPrint('Exact schedule failed ($e), falling back to inexactAllowWhileIdle');
+        await NotificationLedger.recordError(where: 'جدولة دقيقة: $title', error: e);
       }
+    }
+    try {
+      await _notifications.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduledDate,
+        notificationDetails: notificationDetails,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
+        payload: payload,
+      );
+      await NotificationLedger.record(id: id, title: title, at: scheduledDate);
+    } catch (e2) {
+      // فشل الاتنين: التنبيه مش متظبط، والسبب بيتسجل بدل ما يضيع في اللوج.
+      debugPrint('Inexact schedule failed too ($e2)');
+      await NotificationLedger.forget(id);
+      await NotificationLedger.recordError(where: 'جدولة: $title', error: e2);
     }
   }
 
@@ -241,24 +249,8 @@ class SmartReminderService {
       iOS: const DarwinNotificationDetails(),
     );
 
-    try {
-      await _notifications.zonedSchedule(
-        id: dailyBriefNotificationId,
-        title: 'موجز فكرة',
-        body: preview,
-        scheduledDate: next,
-        notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: 'daily_brief',
-      );
-      await NotificationLedger.record(
-        id: dailyBriefNotificationId,
-        title: 'موجز فكرة',
-        at: next,
-      );
-    } catch (e) {
-      debugPrint('Daily brief exact schedule failed ($e), falling back to inexact');
+    final exactAllowed = await exactAlarmsAllowed();
+    if (exactAllowed) {
       try {
         await _notifications.zonedSchedule(
           id: dailyBriefNotificationId,
@@ -266,7 +258,7 @@ class SmartReminderService {
           body: preview,
           scheduledDate: next,
           notificationDetails: details,
-          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
           matchDateTimeComponents: DateTimeComponents.time,
           payload: 'daily_brief',
         );
@@ -275,11 +267,31 @@ class SmartReminderService {
           title: 'موجز فكرة',
           at: next,
         );
+        return;
+      } catch (e) {
+        debugPrint('Daily brief exact schedule failed ($e), falling back to inexact');
         await NotificationLedger.recordError(where: 'جدولة الموجز اليومي', error: e);
-      } catch (e2) {
-        await NotificationLedger.forget(dailyBriefNotificationId);
-        await NotificationLedger.recordError(where: 'جدولة الموجز اليومي', error: e2);
       }
+    }
+    try {
+      await _notifications.zonedSchedule(
+        id: dailyBriefNotificationId,
+        title: 'موجز فكرة',
+        body: preview,
+        scheduledDate: next,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'daily_brief',
+      );
+      await NotificationLedger.record(
+        id: dailyBriefNotificationId,
+        title: 'موجز فكرة',
+        at: next,
+      );
+    } catch (e2) {
+      await NotificationLedger.forget(dailyBriefNotificationId);
+      await NotificationLedger.recordError(where: 'جدولة الموجز اليومي', error: e2);
     }
   }
 
@@ -742,6 +754,20 @@ class SmartReminderService {
     } catch (_) {
       return 0;
     }
+  }
+
+  /// بيطلب إذن التنبيهات بس، من غير ما يفتح إعدادات المنبهات الدقيقة، عشان
+  /// خطوات أول تشغيل تفضل بالترتيب اللي المستخدم شايفه.
+  static Future<bool> requestNotificationsOnly() async {
+    if (!_isInitialized) await initialize();
+    final p = _android();
+    if (p == null) return true;
+    try {
+      await p.requestNotificationsPermission();
+    } catch (e) {
+      debugPrint('requestNotificationsPermission failed: $e');
+    }
+    return notificationsAllowed();
   }
 
   /// Asks for the notification permission and exact alarms, then reports the

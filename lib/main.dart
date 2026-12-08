@@ -23,6 +23,7 @@ import 'core/theme/app_theme.dart';
 import 'core/utils/time_format.dart';
 import 'core/utils/platform_settings.dart';
 import 'features/notifications/screens/notification_diagnostics_screen.dart';
+import 'features/notifications/screens/notification_permissions_screen.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
 import 'models/fekra_models.dart';
 import 'features/wallet/services/bank_notification_service.dart';
@@ -357,6 +358,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   /// بنقول للمستخدم مرة واحدة في كل تشغيل إن التنبيهات مقفولة.
   bool _blockedPromptShown = false;
+
+  /// آخر حالة عرفناها لإذن المنبهات الدقيقة، عشان نعرف إمتى المستخدم سمح.
+  static const String _exactAlarmKnownKey = 'notif_exact_known_v1';
   @override
   void initState() {
     super.initState();
@@ -380,6 +384,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
         // لو التنبيهات مقفولة من إعدادات الموبايل، المستخدم لازم يعرف بدل ما
         // يفضل مستني تنبيه مش هييجي.
         unawaited(SmartReminderService.checkCanNotify(where: 'بداية التطبيق'));
+        unawaited(_maybeAskNotificationPermissions());
         ref.read(fekraProvider.notifier).syncFromCloud();
         _askLocationOnce();
       });
@@ -456,6 +461,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     if (state == AppLifecycleState.resumed) {
       unawaited(_checkAdhanLaunch());
       unawaited(_checkTimezone());
+      unawaited(_checkExactAlarmGrant());
       unawaited(_armDailyBrief());
       unawaited(HomeWidgetService.update(ref.read(fekraProvider)));
       _handleOverlayRequest();
@@ -554,6 +560,49 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
     SmartReminderService.blockedNotice.removeListener(_onNotificationsBlocked);
     super.dispose();
+  }
+
+  /// أول تشغيل: بنسأل عن أذونات التنبيهات مرة واحدة، بعد ما التطبيق يستقر
+  /// والمستخدم يبقى داخل. اللي يرفض بيكمّل، والسبب بيبان في التشخيص.
+  Future<void> _maybeAskNotificationPermissions() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      if (Supabase.instance.client.auth.currentUser == null) return;
+      if (await NotificationPermissionsScreen.alreadyAsked()) return;
+      await Future.delayed(const Duration(seconds: 4));
+      if (!mounted) return;
+      final navigator = rootNavigatorKey.currentState;
+      if (navigator == null) return;
+      await navigator.push(
+        CupertinoPageRoute<bool>(
+          fullscreenDialog: true,
+          builder: (_) => const NotificationPermissionsScreen(),
+        ),
+      );
+    } catch (e) {
+      debugPrint('permission flow skipped: $e');
+    }
+  }
+
+  /// إذن المنبهات الدقيقة اتفتح؟ المستخدم بيرجع من الإعدادات، فبنعيد تسليح كل
+  /// حاجة على طول بدل ما نستنى فتحة تانية للتطبيق.
+  Future<void> _checkExactAlarmGrant() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final allowed = await SmartReminderService.exactAlarmsAllowed();
+      final prefs = await SharedPreferences.getInstance();
+      final wasAllowed = prefs.getBool(_exactAlarmKnownKey);
+      await prefs.setBool(_exactAlarmKnownKey, allowed);
+      if (!allowed || wasAllowed != false) return;
+      debugPrint('Exact alarm permission granted; re-arming every alert');
+      final db = ref.read(appDatabaseProvider);
+      await SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+      ref.read(fekraProvider.notifier).resyncReminders();
+      await ref.read(muslimSettingsProvider.notifier).reschedulePrayerNotifications();
+      unawaited(_armDailyBrief());
+    } catch (e) {
+      debugPrint('exact alarm re-arm failed: $e');
+    }
   }
 
   /// التنبيهات مقفولة من إعدادات الموبايل: بنقول للمستخدم مرة واحدة في كل

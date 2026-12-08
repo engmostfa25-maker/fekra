@@ -290,21 +290,33 @@ class _NotificationDiagnosticsScreenState
   }
 
   Widget _summaryCard(ThemeData theme, NotificationDiagnostics data) {
-    final problem = data.blocker;
-    final ok = problem == null && data.notificationsEnabled;
-    final color = ok ? const Color(0xFF1F9D55) : const Color(0xFFD9534F);
+    final blocker = data.blocker;
+    final warnings = data.warnings;
+    final ok = blocker == null && warnings.isEmpty;
+    final color = ok
+        ? const Color(0xFF1F9D55)
+        : (blocker == null ? const Color(0xFFF0A020) : const Color(0xFFD9534F));
+    final lines = data.problems;
     return _card(theme, [
       Row(
         children: [
           Icon(
-            ok ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.exclamationmark_triangle_fill,
+            ok
+                ? CupertinoIcons.checkmark_circle_fill
+                : (blocker == null
+                    ? CupertinoIcons.exclamationmark_triangle_fill
+                    : CupertinoIcons.exclamationmark_circle_fill),
             color: color,
             size: 26,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              ok ? 'التنبيهات شغالة' : 'فيه حاجة مانعة التنبيهات',
+              ok
+                  ? 'التنبيهات شغالة'
+                  : (blocker == null
+                      ? 'التنبيهات شغالة بس فيها تحذير'
+                      : 'فيه حاجة مانعة التنبيهات'),
               style: TextStyle(
                   fontFamily: 'Cairo',
                   fontSize: 16,
@@ -314,11 +326,15 @@ class _NotificationDiagnosticsScreenState
           ),
         ],
       ),
-      if (problem != null) ...[
+      if (lines.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Text(problem,
-            style: const TextStyle(
-                fontFamily: 'Cairo', fontSize: 13, height: 1.5)),
+        for (final line in lines.take(3))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('• $line',
+                style: const TextStyle(
+                    fontFamily: 'Cairo', fontSize: 13, height: 1.5)),
+          ),
       ],
       const SizedBox(height: 6),
       Text(

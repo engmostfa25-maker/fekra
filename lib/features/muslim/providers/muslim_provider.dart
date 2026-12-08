@@ -197,4 +197,12 @@ class MuslimNotifier extends StateNotifier<MuslimSettings> {
       await PrayerTimeService.schedulePrayerNotifications(state);
     }
   }
+
+  /// بيعيد تسجيل التنبيهات بس، من غير ما يلمس الموقع. بيتنادى لما إذن
+  /// المنبهات الدقيقة يتفتح، عشان المواعيد تتحجز دقيقة على طول.
+  Future<void> reschedulePrayerNotifications() async {
+    if (state.isEnabled && state.enablePrayerNotifications) {
+      await PrayerTimeService.schedulePrayerNotifications(state);
+    }
+  }
 }
