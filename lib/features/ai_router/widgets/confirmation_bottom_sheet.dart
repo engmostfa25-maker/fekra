@@ -601,11 +601,20 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                     ),
                   ],
                 ),
-                if (event.subjectName != null || event.instructorOrPlace != null) ...[
+                if (event.category == 'appointment' ||
+                    event.category == 'class_lesson' ||
+                    event.category == 'study_session') ...[
                   const SizedBox(height: 4),
                   Text(
-                    '${event.subjectName != null ? "المادة: ${event.subjectName} " : ""}${event.instructorOrPlace != null ? "• المكان/الأستاذ: ${event.instructorOrPlace}" : ""}',
-                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF4F46E5), fontFamily: 'Cairo'),
+                    '${event.subjectName != null ? "المادة: ${event.subjectName} " : ""}'
+                    '${event.instructorOrPlace != null ? "• المكان/الأستاذ: ${event.instructorOrPlace}" : "• المكان: مش محدد"}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: event.instructorOrPlace == null
+                          ? const Color(0xFF9CA3AF)
+                          : const Color(0xFF4F46E5),
+                      fontFamily: 'Cairo',
+                    ),
                   ),
                 ],
               ],

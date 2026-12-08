@@ -1127,7 +1127,8 @@ class CommandExecutionRouter {
       final eventsBefore = events.length;
 
       if (isClass) {
-        var subject = 'مادة دراسية';
+        // مفيش «مادة دراسية» افتراضية: لو مقلش المادة، العنوان يبقى «حصة» بس.
+        var subject = '';
         if (clause.contains('فيزيا') || clause.contains('physics')) subject = 'فيزياء';
         if (clause.contains('كيميا') || clause.contains('chemistry')) subject = 'كيمياء';
         if (clause.contains('رياضة') || clause.contains('رياضه') || clause.contains('رياضيات') || clause.contains('math')) subject = 'رياضيات';
@@ -1144,9 +1145,9 @@ class CommandExecutionRouter {
             clause.contains('حصة') || clause.contains('حصه') || clause.contains('درس');
         final sessionWord = saidLecture ? 'محاضرة' : (saidLesson ? 'حصة' : vocab.session);
         events.add(ParsedEventItem(
-          title: '$sessionWord $subject',
+          title: subject.isEmpty ? sessionWord : '$sessionWord $subject',
           category: 'class_lesson',
-          subjectName: subject,
+          subjectName: subject.isEmpty ? null : subject,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1164,15 +1165,15 @@ class CommandExecutionRouter {
         // اسم الدكتور جزء من الميعاد: «الدكتور محمود» مش «موعد كشف طبي».
         // التخصص بيفضل تلميح جنبه، مش بديل عن الاسم.
         final doctorName = _doctorName(clause);
+        // العنوان من كلامه: الاسم لو قاله، والتخصص لو قاله، وإلا «موعد» بس.
+        // مفيش «كشف طبي وعيادة» ولا «العيادة» من عندنا.
         final title = doctorName.isNotEmpty
             ? 'موعد مع الدكتور $doctorName${specialty.isNotEmpty ? ' - $specialty' : ''}'
-            : (specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد كشف طبي وعيادة');
+            : (specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد');
         events.add(ParsedEventItem(
           title: title,
           category: 'appointment',
-          instructorOrPlace: doctorName.isNotEmpty
-              ? 'الدكتور $doctorName'
-              : (specialty.isNotEmpty ? 'دكتور $specialty' : 'العيادة'),
+          instructorOrPlace: doctorName.isNotEmpty ? 'الدكتور $doctorName' : null,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1199,7 +1200,12 @@ class CommandExecutionRouter {
         ));
       } else {
         events.add(ParsedEventItem(
-          title: clause.contains('تمرين') ? 'موعد تمرين ورياضة' : (clause.contains('مقابلة') || clause.contains('مقابله') ? 'مقابلة هامة' : 'مشوار وميعاد شخصي'),
+          // لو قال «موعد» بنكتب «موعد»، مش «مشوار وميعاد شخصي».
+          title: clause.contains('تمرين')
+              ? 'موعد تمرين ورياضة'
+              : (clause.contains('مقابلة') || clause.contains('مقابله')
+                  ? 'مقابلة هامة'
+                  : (clause.contains('موعد') ? 'موعد' : 'مشوار وميعاد شخصي')),
           category: 'appointment',
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
