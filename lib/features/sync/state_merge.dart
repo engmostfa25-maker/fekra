@@ -322,6 +322,38 @@ Map<String, dynamic> _mergeSection(
   return out;
 }
 
+/// بيشيل الـtombstones المحلية اللي الحساب نفسه مابقاش فاكرها وأقدم من آخر
+/// تحديث ليه. ده اللي بيرجّع العناصر اللي اتمسحت غلط بعد ما الحساب يتصلّح:
+/// لو السحابة مفيهاش tombstone للعنصر، يبقى مفيش حاجة تمنع رجوعه.
+Map<String, Map<String, String>> pruneStaleTombstones({
+  required Map<String, Map<String, String>> local,
+  required Map<String, Map<String, String>> remoteDeleted,
+  required DateTime? remoteUpdatedAt,
+}) {
+  if (local.isEmpty || remoteUpdatedAt == null) return local;
+  final kept = <String, Map<String, String>>{};
+  local.forEach((list, bucket) {
+    final keep = <String, String>{};
+    final accountDeleted = remoteDeleted[list] ?? const <String, String>{};
+    bucket.forEach((id, at) {
+      if (accountDeleted.containsKey(id)) {
+        // الحساب نفسه لسه معتبره محذوف: نحترمه.
+        keep[id] = at;
+        return;
+      }
+      final when = DateTime.tryParse(at);
+      if (when != null && when.isBefore(remoteUpdatedAt)) return; // قديم ومتنسي
+      keep[id] = at;
+    });
+    if (keep.isNotEmpty) kept[list] = keep;
+  });
+  return kept;
+}
+
+/// نسخة عامة من [_readTombstones] عشان المزامنة تقدر تقارن.
+Map<String, Map<String, String>> readTombstones(Map<String, dynamic>? snapshot) =>
+    _readTombstones(snapshot ?? const <String, dynamic>{});
+
 List<dynamic> _mergeList(
   String name,
   List<dynamic> local,

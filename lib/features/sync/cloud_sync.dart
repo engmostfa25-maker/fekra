@@ -151,6 +151,32 @@ class CloudSync {
     final remote = pulled.remote;
     final remoteAtRaw = pulled.updatedAt;
 
+    // الـtombstones المحلية اللي الحساب مابقاش فاكرها وأقدم من آخر تحديث ليه
+    // بتتشال، وبعدها بنعيد الدمج مرة واحدة. ده مسار الاسترجاع: بعد ما الحساب
+    // يتصلّح، العناصر اللي على الجهاز بترجع بدل ما تفضل محجوبة للأبد.
+    final typedTombstones = <String, Map<String, String>>{};
+    tombstones.forEach((list, bucket) {
+      if (bucket is Map) {
+        typedTombstones[list] = {
+          for (final e in bucket.entries) e.key.toString(): e.value.toString(),
+        };
+      }
+    });
+    final prunedTombstones = pruneStaleTombstones(
+      local: typedTombstones,
+      remoteDeleted: readTombstones(remote),
+      remoteUpdatedAt: DateTime.tryParse(remoteAtRaw ?? ''),
+    );
+    if (jsonEncode(prunedTombstones) != jsonEncode(typedTombstones)) {
+      if (prunedTombstones.isEmpty) {
+        await prefs.remove('${_tombKey}_$uid');
+      } else {
+        await prefs.setString('${_tombKey}_$uid', jsonEncode(prunedTombstones));
+      }
+      _again = true;
+      return false;
+    }
+
     // بوابة أخيرة: لو نتيجة الدمج بروفايل فاضي والسيرفر عنده بروفايل مليان،
     // بناخد بروفايل السيرفر زي ما هو. مفيش كتابة بتمسح بروفايل حد.
     if (wouldWipeProfile(merged, remote)) {
