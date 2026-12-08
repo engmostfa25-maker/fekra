@@ -6,6 +6,7 @@ import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
 import '../core/content/stage_vocabulary.dart';
 import '../features/profile/profile_completion.dart';
+import '../features/profile/profile_intro.dart';
 import '../features/profile/widgets/profile_completion_card.dart';
 import '../features/profile/widgets/profile_intro_sheet.dart';
 import '../features/templates/template_models.dart';
@@ -31,11 +32,24 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   /// خطوة «خلّي ميرا تعرفك»: مرة واحدة بعد التسجيل، ولو التخصص لسه فاضي.
+  ///
+  /// مش بتظهر للأدمن، وبتستنى نسخة الحساب توصل الأول: على تثبيت جديد الذاكرة
+  /// المحلية فاضية، فمن غير الانتظار الشيت كان بيفتح على بروفايل فاضي ويقول
+  /// للمستخدم إن بروفايله 0%.
   Future<void> _maybeShowIntro() async {
     if (!mounted) return;
+    final notifier = ref.read(fekraProvider.notifier);
+    final isAdmin = await notifier.ensureAdminChecked();
+    await notifier.waitForProfileReady();
+    if (!mounted) return;
     final s = ref.read(fekraProvider);
-    if (s.settings.profileIntroSeen) return;
-    if (s.profile.specialization.trim().isNotEmpty) return;
+    if (!shouldShowProfileIntro(
+      isAdmin: isAdmin,
+      seen: s.settings.profileIntroSeen,
+      specialization: s.profile.specialization,
+    )) {
+      return;
+    }
     await ProfileIntroSheet.show(context);
   }
 
@@ -45,6 +59,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final notifier = ref.read(fekraProvider.notifier);
     final vocab = StageVocabulary.of(state.profile);
     final completion = ProfileCompletion.of(state.profile);
+    final profileReady = state.cloudSynced || notifier.hasLocalProfile;
     final cur = state.profile.currency;
 
     String fmt(double v) => state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur';
@@ -65,7 +80,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               children: [
                 const FekraTopHeader(),
                 const SizedBox(height: 14),
-                if (!_completionDismissed && !completion.isComplete) ...[
+                // قبل ما نسخة الحساب توصل مفيش نسبة نعرضها: بنعرض حالة تحميل
+                // بدل ما نقول 0% وهي مش 0%.
+                if (!_completionDismissed && !profileReady) ...[
+                  const ProfileCompletionCard.loading(),
+                  const SizedBox(height: 14),
+                ] else if (!_completionDismissed && !completion.isComplete) ...[
                   ProfileCompletionCard(
                     completion: completion,
                     onDismiss: () => setState(() => _completionDismissed = true),

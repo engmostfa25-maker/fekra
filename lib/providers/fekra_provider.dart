@@ -59,6 +59,11 @@ class FekraState {
   /// خطط التكاليف المرتبطة بالأهداف الكبيرة (مراحل وبنود).
   final List<GoalPlan> goalPlans;
 
+  /// هل نسخة الحساب نزلت على الجهاز في التشغيل ده؟ علامة على الجهاز بس:
+  /// مش بتتخزن ولا بتترفع، وبتستخدم عشان الرئيسية ما تعرضش «0%» في الفريم
+  /// الأول قبل ما البروفايل يوصل من السيرفر.
+  final bool cloudSynced;
+
   const FekraState({
     required this.profile,
     required this.settings,
@@ -76,6 +81,7 @@ class FekraState {
     this.muslim = const {},
     this.templates = const [],
     this.goalPlans = const [],
+    this.cloudSynced = false,
   });
 
   // Computed getters
@@ -157,6 +163,7 @@ class FekraState {
     Map<String, dynamic>? muslim,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
+    bool? cloudSynced,
   }) {
     return FekraState(
       profile: profile ?? this.profile,
@@ -175,6 +182,7 @@ class FekraState {
       muslim: muslim ?? this.muslim,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
+      cloudSynced: cloudSynced ?? this.cloudSynced,
     );
   }
 }
@@ -1760,6 +1768,43 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// No-op while [kEnableCloudSync] is false.
   /// Returns false when the account copy could not be read at all (offline,
   /// server unreachable). Callers use that to avoid showing an empty app.
+  bool _adminChecked = false;
+  bool _isAdmin = false;
+
+  /// هل الحساب ده أدمن؟ بتتسأل مرة واحدة في التشغيل وبتتخزن.
+  Future<bool> ensureAdminChecked() async {
+    if (_adminChecked) return _isAdmin;
+    try {
+      final r = await Supabase.instance.client.rpc('admin_is_admin');
+      _isAdmin = r == true;
+    } catch (_) {
+      _isAdmin = false;
+    }
+    _adminChecked = true;
+    return _isAdmin;
+  }
+
+  /// فيه بروفايل حقيقي على الجهاز من تشغيل سابق؟ الاسم لوحده مش كفاية لأن
+  /// جوجل بتملاه في أي تثبيت جديد.
+  bool get hasLocalProfile {
+    final p = state.profile;
+    return p.specialization.trim().isNotEmpty ||
+        p.profession.trim().isNotEmpty ||
+        (p.avatarUrl ?? '').trim().isNotEmpty ||
+        p.targetSkill.trim().isNotEmpty;
+  }
+
+  final Completer<void> _firstSync = Completer<void>();
+
+  /// بتستنى أول مزامنة تخلص (أو مهلة قصيرة) عشان الشيت ما يفتحش على بروفايل
+  /// لسه ما وصلش من الحساب.
+  Future<void> waitForProfileReady({Duration timeout = const Duration(seconds: 8)}) async {
+    if (state.cloudSynced || hasLocalProfile) return;
+    if (!_firstSync.isCompleted) {
+      await _firstSync.future.timeout(timeout, onTimeout: () {});
+    }
+  }
+
   Future<bool> syncFromCloud() async {
     if (!kEnableCloudSync) return true;
     unawaited(ChatSync.pull());
@@ -1772,6 +1817,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
       readLocal: () => _encodeState(state),
       apply: _applyCloudState,
     );
+    if (ok) {
+      if (!state.cloudSynced) state = state.copyWith(cloudSynced: true);
+      if (!_firstSync.isCompleted) _firstSync.complete();
+    }
     return ok;
   }
 
