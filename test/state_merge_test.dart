@@ -21,6 +21,8 @@ Map<String, dynamic> st({
     };
 
 void main() {
+  profileGuardTests();
+
   final old = DateTime.utc(2026, 12, 1);
   final recent = DateTime.utc(2026, 12, 3);
 
@@ -258,5 +260,103 @@ void main() {
       expect((m['settings'] as Map)['appLockEnabled'], true);
       expect((m['settings'] as Map)['themeMode'], 'dark');
     });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// البروفايل: جهاز رجع للقيم الافتراضية ما يمسحش نسخة الحساب.
+// ---------------------------------------------------------------------------
+
+Map<String, dynamic> snap(
+  Map<String, dynamic> profile, {
+  List<Map<String, dynamic>> tx = const [],
+}) =>
+    {
+      'isGuest': false,
+      'profile': profile,
+      'settings': {'monthlyBudgetLimit': 15000},
+      'transactions': tx,
+      'events': <Map<String, dynamic>>[],
+      'people': <Map<String, dynamic>>[],
+      'commitments': <Map<String, dynamic>>[],
+      'goals': <Map<String, dynamic>>[],
+    };
+
+final goodProfile = <String, dynamic>{
+  'fullName': 'مصطفي ابو الدهب',
+  'profession': 'مبرمج',
+  'specialization': 'مبرمج',
+  'targetSkill': 'البرجمه',
+  'monthlySalary': 12000,
+  'avatarUrl': '68fc9c3d-5493-4415-affd-c1c715be9068/avatar.jpg',
+};
+
+final blankProfile = <String, dynamic>{
+  'fullName': '',
+  'profession': '',
+  'specialization': '',
+  'targetSkill': '',
+  'monthlySalary': 0,
+  'avatarUrl': null,
+};
+
+void profileGuardTests() {
+  final baseAt = DateTime.utc(2026, 12, 5);
+  final later = DateTime.utc(2026, 12, 8);
+
+  test('جهاز بروفايله رجع فاضي ما يمسحش بروفايل الحساب', () {
+    // نفس الجهاز اللي زامن قبل كده: عنده baseline، والسيرفر ما اتغيرش.
+    final local = snap(blankProfile, tx: [
+      {'id': 't1', 'amount': 50},
+    ]);
+    final remote = snap(goodProfile);
+    final base = snap(goodProfile);
+
+    final m = mergeSnapshots(
+      local: local,
+      remote: remote,
+      base: base,
+      localAt: later,
+      remoteAt: baseAt,
+    );
+
+    final p = m['profile'] as Map;
+    expect(p['specialization'], 'مبرمج');
+    expect(p['profession'], 'مبرمج');
+    expect(p['fullName'], 'مصطفي ابو الدهب');
+    expect(p['monthlySalary'], 12000);
+    expect(p['avatarUrl'], goodProfile['avatarUrl']);
+  });
+
+  test('خانة فاضية محليًا ما تكسبش خانة مليانة على السيرفر', () {
+    final local = snap({...goodProfile, 'specialization': ''});
+    final remote = snap(goodProfile);
+    final base = snap(goodProfile);
+
+    final m = mergeSnapshots(
+      local: local,
+      remote: remote,
+      base: base,
+      localAt: later,
+      remoteAt: baseAt,
+    );
+    expect((m['profile'] as Map)['specialization'], 'مبرمج');
+  });
+
+  test('البوابة: نتيجة فاضية مع سيرفر مليان تمنع الكتابة', () {
+    expect(wouldWipeProfile(snap(blankProfile), snap(goodProfile)), isTrue);
+    expect(wouldWipeProfile(snap(goodProfile), snap(goodProfile)), isFalse);
+    // مفيش صف على السيرفر: مفيش حاجة نحميها.
+    expect(wouldWipeProfile(snap(blankProfile), null), isFalse);
+    // بروفايل فاضي على السيرفر كذلك: مفيش حاجة نحميها.
+    expect(wouldWipeProfile(snap(blankProfile), snap(blankProfile)), isFalse);
+  });
+
+  test('isBlankProfile بيفرّق بين الفاضي والحقيقي', () {
+    expect(isBlankProfile(snap(blankProfile)), isTrue);
+    expect(isBlankProfile(snap(goodProfile)), isFalse);
+    expect(isBlankProfile(snap({'monthlySalary': 12000})), isFalse);
+    expect(isBlankProfile({'profile': <String, dynamic>{}}), isTrue);
+    expect(isBlankProfile(<String, dynamic>{}), isTrue);
   });
 }
