@@ -125,6 +125,37 @@ bool sameSnapshot(Map<String, dynamic> a, Map<String, dynamic> b) =>
 Map<String, dynamic> _copy(Map<String, dynamic> m) =>
     Map<String, dynamic>.from(m);
 
+/// البروفايل فاضي: مفيش اسم ولا مهنة ولا تخصص ولا مهارة ولا صورة ولا سي في،
+/// ومفيش مرتب. ده بروفايل جهاز لسه ما وصلوش حاجة، أو جهاز اتمسح.
+bool isBlankProfile(Map<String, dynamic>? snapshot) {
+  final p = snapshot?['profile'];
+  if (p is! Map) return true;
+  for (final k in [
+    'fullName',
+    'profession',
+    'specialization',
+    'targetSkill',
+    'avatarUrl',
+    'cvPath',
+  ]) {
+    final v = p[k];
+    if (v is String && v.trim().isNotEmpty) return false;
+  }
+  final salary = p['monthlySalary'];
+  if (salary is num && salary != 0) return false;
+  return true;
+}
+
+/// بوابة أخيرة قبل الكتابة: ما ينفعش نرفع بروفايل فاضي على حساب عنده بروفايل.
+/// بترجع true لما الكتابة لازم تتوقف.
+bool wouldWipeProfile(
+  Map<String, dynamic> merged,
+  Map<String, dynamic>? remote,
+) {
+  if (remote == null) return false;
+  return isBlankProfile(merged) && !isBlankProfile(remote);
+}
+
 /// Removes device-local keys and stale tombstones before a snapshot is
 /// uploaded.
 Map<String, dynamic> stripForUpload(Map<String, dynamic> snapshot) {
@@ -232,22 +263,28 @@ dynamic _mergeField(
   required bool remoteIsNewer,
   required bool localFirst,
 }) {
+  final lBlank = isBlankValue(lv);
+  final rBlank = isBlankValue(rv);
   if (!hasBase) {
     // No baseline: this device has never synced this account. The account's
     // copy is the authority; the device only fills what the account lacks.
     if (localFirst) {
-      return isBlankValue(lv) ? rv : lv;
+      return lBlank ? rv : lv;
     }
-    return isBlankValue(rv) ? lv : rv;
+    return rBlank ? lv : rv;
   }
+  // الفاضي ما يكسبش الحقيقي في أي فرع، قبل أي مقارنة بالـbaseline.
+  // ده اللي كان بيمسح البروفايل: جهاز رجع للقيم الافتراضية (يعني المحلي
+  // اتغير) والسيرفر ما اتغيرش، فالقاعدة القديمة كانت بترجّع المحلي الفاضي
+  // وتكتبه فوق نسخة الحساب. الثمن: مسح خانة من جهاز واحد مش هينتشر لوحده
+  // والسيرفر عنده قيمة — بنعتمد على بوابة الكتابة تحت كمان.
+  if (lBlank && !rBlank) return rv;
+  if (rBlank && !lBlank) return lv;
   final localChanged = !_same(lv, bv);
   final remoteChanged = !_same(rv, bv);
   if (localChanged && !remoteChanged) return lv;
   if (remoteChanged && !localChanged) return rv;
   if (!localChanged && !remoteChanged) return rv ?? lv;
-  // Both sides changed the same field.
-  if (isBlankValue(lv) && !isBlankValue(rv)) return rv;
-  if (isBlankValue(rv) && !isBlankValue(lv)) return lv;
   return remoteIsNewer ? rv : lv;
 }
 

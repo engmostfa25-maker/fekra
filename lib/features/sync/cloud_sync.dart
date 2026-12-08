@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'single_flight.dart';
 import 'state_merge.dart';
 
 /// Master switch. TEST BUILD: on while the two-phone test runs.
@@ -29,7 +30,7 @@ class CloudSync {
   static Timer? _debounce;
   static bool _applying = false;
   static bool _pulled = false;
-  static bool _syncing = false;
+  static final SingleFlight<bool> _flight = SingleFlight<bool>();
   static bool _again = false;
   static int _conflicts = 0;
 
@@ -82,17 +83,21 @@ class CloudSync {
   /// Pull, merge, apply, write. Returns true when the account copy was read
   /// (so the caller knows the device is in sync with the account). Never
   /// throws.
+  /// One sync at a time. A call that arrives while a sync is running waits for
+  /// that same sync and gets its real result, and asks for one more pass so a
+  /// change made during the sync is not lost.
   static Future<bool> syncNow({
     required Map<String, dynamic> Function() readLocal,
     required FutureOr<void> Function(Map<String, dynamic>) apply,
+  }) {
+    if (_flight.isRunning) _again = true;
+    return _flight.run(() => _runSync(readLocal: readLocal, apply: apply));
+  }
+
+  static Future<bool> _runSync({
+    required Map<String, dynamic> Function() readLocal,
+    required FutureOr<void> Function(Map<String, dynamic>) apply,
   }) async {
-    if (_syncing) {
-      // One sync at a time; run again right after so a change made during a
-      // sync is not lost.
-      _again = true;
-      return _pulled;
-    }
-    _syncing = true;
     var ok = false;
     try {
       var guard = 0;
@@ -103,8 +108,6 @@ class CloudSync {
       } while (_again && guard < 4);
     } catch (e) {
       debugPrint('CloudSync sync failed: $e');
-    } finally {
-      _syncing = false;
     }
     return ok;
   }
@@ -144,9 +147,15 @@ class CloudSync {
     _pulled = true;
     if (pulled == null) return false;
 
-    final merged = pulled.merged;
+    var merged = pulled.merged;
     final remote = pulled.remote;
     final remoteAtRaw = pulled.updatedAt;
+
+    // بوابة أخيرة: لو نتيجة الدمج بروفايل فاضي والسيرفر عنده بروفايل مليان،
+    // بناخد بروفايل السيرفر زي ما هو. مفيش كتابة بتمسح بروفايل حد.
+    if (wouldWipeProfile(merged, remote)) {
+      merged = {...merged, 'profile': remote!['profile']};
+    }
 
     // One-time safety copy of the local state before the first merge.
     if (prefs.getString(_backupKey) == null) {
