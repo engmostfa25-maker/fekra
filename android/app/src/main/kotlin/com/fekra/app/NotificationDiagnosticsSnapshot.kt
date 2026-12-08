@@ -126,6 +126,8 @@ object NotificationDiagnosticsSnapshot {
             "pendingCount" to adhan["pendingCount"],
             "nextAlarmAt" to adhan["nextAlarmAt"],
             "lastError" to adhan["lastError"],
+            "lastNotifiedAt" to adhan["lastNotifiedAt"],
+            "lastNotifiedName" to adhan["lastNotifiedName"],
         )
     }
 }

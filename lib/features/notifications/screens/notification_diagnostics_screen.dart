@@ -467,6 +467,14 @@ class _NotificationDiagnosticsScreenState
             ? 'مفيش أذان متظبط'
             : '${_after(data.adhanNextAt)} (${_clock(data.adhanNextAt)})',
       ),
+      _row(
+        theme,
+        ok: data.adhanLastNotifiedAt != null,
+        label: 'آخر أذان اتنشر فعلاً',
+        value: data.adhanLastNotifiedAt == null
+            ? 'مفيش تنبيه أذان اتنشر لحد دلوقتي'
+            : '${adhanNotifiedLabel(data.adhanLastNotifiedAt, data.adhanLastNotifiedName)} (${_after(data.adhanLastNotifiedAt)})',
+      ),
       if (data.adhanLastError != null && data.adhanLastError!.isNotEmpty)
         _row(
           theme,

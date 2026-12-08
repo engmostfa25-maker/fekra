@@ -22,6 +22,8 @@ object AdhanScheduler {
     private const val KEY_ARMED = "armedCount"
     private const val KEY_NEXT_AT = "nextAt"
     private const val KEY_LAST_ERROR = "lastError"
+    private const val KEY_LAST_NOTIFIED_AT = "lastNotifiedAt"
+    private const val KEY_LAST_NOTIFIED_NAME = "lastNotifiedName"
     const val ACTION_FIRE = "com.fekra.app.ADHAN_FIRE"
     const val ACTION_OPEN = "com.fekra.app.ADHAN_OPEN"
 
@@ -57,6 +59,17 @@ object AdhanScheduler {
     }
 
     /** بيسجّل فشل حصل على الجهاز عشان يبان في كارت حالة الأذان. */
+    /**
+     * بيتسجل لما إشعار الأذان يتنشر فعلاً من الـreceiver: ده الدليل الوحيد
+     * اللي بيثبت إن المنبه ضرب والتطبيق مقفول، وبيتقري في شاشة التشخيص.
+     */
+    fun noteNotified(context: Context, name: String) {
+        prefs(context).edit()
+            .putLong(KEY_LAST_NOTIFIED_AT, System.currentTimeMillis())
+            .putString(KEY_LAST_NOTIFIED_NAME, name)
+            .apply()
+    }
+
     fun noteError(context: Context, message: String) {
         prefs(context).edit().putString(KEY_LAST_ERROR, message).apply()
     }
@@ -189,6 +202,8 @@ object AdhanScheduler {
             "nextAlarmAt" to p.getLong(KEY_NEXT_AT, 0L),
             "pendingCount" to load(context).size,
             "lastError" to p.getString(KEY_LAST_ERROR, null),
+            "lastNotifiedAt" to p.getLong(KEY_LAST_NOTIFIED_AT, 0L),
+            "lastNotifiedName" to p.getString(KEY_LAST_NOTIFIED_NAME, null),
             "respectSilent" to p.getBoolean(KEY_RESPECT_SILENT, false),
             "sdkInt" to Build.VERSION.SDK_INT,
         )
