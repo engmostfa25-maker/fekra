@@ -180,10 +180,31 @@ class BankNotificationService {
     caseSensitive: false,
   );
 
+  /// الأرقام الهندية (١٢٠٠) والفاصلة العربية بتتحول لأرقام عادية. قبل كده
+  /// «تم خصم ١٢٠٠ جنيه» كانت بتتجاهل وماحدش بيعرف إن في عملية فاتت.
+  static String _westernDigits(String s) {
+    final b = StringBuffer();
+    for (final r in s.runes) {
+      if (r >= 0x0660 && r <= 0x0669) {
+        b.writeCharCode(0x30 + r - 0x0660);
+      } else if (r >= 0x06F0 && r <= 0x06F9) {
+        b.writeCharCode(0x30 + r - 0x06F0);
+      } else if (r == 0x066B) {
+        b.write('.');
+      } else if (r == 0x066C) {
+        b.write(',');
+      } else {
+        b.writeCharCode(r);
+      }
+    }
+    return b.toString();
+  }
+
   /// Parse a notification's text into a transaction guess, or null when it
   /// does not look like a money movement. Heuristic by design: every parse is
   /// shown to the user for confirmation before it touches their data.
   static ParsedBankTransaction? parse(String text) {
+    text = _westernDigits(text);
     final m = _amountRe.firstMatch(text) ?? _amountRe2.firstMatch(text);
     if (m == null) return null;
     final amount =
