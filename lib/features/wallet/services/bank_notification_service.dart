@@ -217,6 +217,9 @@ class BankNotificationService {
     }
     return null;
   }
+  /// «تم تحويل 1,250 جنيه الى احمد»: كلمة تحويل وبعدها الى بمسافة. قبل كده
+  /// كنا بندور على «تحويل الى» ورا بعض بس، فالنص الطبيعي كان بيتجاهل.
+  static final _transferTo = RegExp(r'تحويل[^\n]{0,40}?\s(?:إلى|الى)\s');
 
   /// Parse a notification's text into a transaction guess, or null when it
   /// does not look like a money movement. Heuristic by design: every parse is
@@ -231,7 +234,7 @@ class BankNotificationService {
 
     final lower = text.toLowerCase();
     bool has(String w) => lower.contains(w.toLowerCase());
-    final isExpense = _expenseWords.any(has);
+    final isExpense = _expenseWords.any(has) || _transferTo.hasMatch(text);
     final isIncome = _incomeWords.any(has);
     if (isExpense == isIncome) return null; // both or neither: not sure
 
