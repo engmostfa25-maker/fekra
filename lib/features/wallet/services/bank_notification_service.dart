@@ -200,12 +200,30 @@ class BankNotificationService {
     return b.toString();
   }
 
+  /// أول مبلغ في النص مش مسبوق بكلمة رصيد. قبل كده «رصيدك الحالي 5,000 جنيه.
+  /// تم خصم 150 جنيه» كانت بتطلع مصروف 5000.
+  static final _balanceBefore = RegExp(
+    r'(?:رصيد\S*|المتاح|balance|available)\s*(?:الحالي|المتاح|هو|is|:)?\s*$',
+    caseSensitive: false,
+  );
+
+  static RegExpMatch? _firstTransactionAmount(String text) {
+    for (final re in [_amountRe, _amountRe2]) {
+      for (final m in re.allMatches(text)) {
+        final before = text.substring(0, m.start);
+        if (_balanceBefore.hasMatch(before)) continue;
+        return m;
+      }
+    }
+    return null;
+  }
+
   /// Parse a notification's text into a transaction guess, or null when it
   /// does not look like a money movement. Heuristic by design: every parse is
   /// shown to the user for confirmation before it touches their data.
   static ParsedBankTransaction? parse(String text) {
     text = _westernDigits(text);
-    final m = _amountRe.firstMatch(text) ?? _amountRe2.firstMatch(text);
+    final m = _firstTransactionAmount(text);
     if (m == null) return null;
     final amount =
         double.tryParse(m.group(1)!.replaceAll(RegExp(r'[,\u060C]'), ''));
