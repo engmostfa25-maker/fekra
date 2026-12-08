@@ -106,6 +106,19 @@ class FekraState {
       .where((t) => t.type == TransactionType.expense)
       .fold(0.0, (sum, t) => sum + t.amount);
 
+  /// What left the wallet since the first day of the current month. The
+  /// monthly budget is compared against this, not against [totalExpenses]:
+  /// an account older than a month was showing every pound it ever spent
+  /// against one month's limit.
+  double expensesInMonth(DateTime month) => transactions
+      .where((t) =>
+          t.type == TransactionType.expense &&
+          t.date.year == month.year &&
+          t.date.month == month.month)
+      .fold(0.0, (sum, t) => sum + t.amount);
+
+  double get expensesThisMonth => expensesInMonth(DateTime.now());
+
   double get totalIncome => transactions
       .where((t) => t.type == TransactionType.income)
       .fold(0.0, (sum, t) => sum + t.amount);
