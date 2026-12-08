@@ -173,12 +173,37 @@ class PrayerTimeService {
     }
   }
 
+  /// أسباب «مفيش حاجة متظبطة» اللي بتتسجل في الدفتر عشان تبان في التشخيص.
+  static const String _prayerOffReason = 'مواقيت الصلاة متوقفة من إعدادات التطبيق';
+  static const String _prayerAlertsOffReason = 'تنبيهات الصلاة متوقفة من إعدادات التطبيق';
+
+  /// لو آخر خطأ مسجل هو «متوقفة من الإعدادات» والتظبيط رجع شغال، بنشيله.
+  static Future<void> _clearPrayerOffReason() async {
+    try {
+      final last = await NotificationLedger.lastError();
+      if (last == null) return;
+      if (last.message == _prayerOffReason ||
+          last.message == _prayerAlertsOffReason) {
+        await NotificationLedger.clearError();
+      }
+    } catch (e) {
+      debugPrint('clearPrayerOffReason failed: $e');
+    }
+  }
+
   /// Schedule local notifications for today's prayers
   static Future<void> schedulePrayerNotifications(MuslimSettings settings) async {
     if (!settings.isEnabled || !settings.enablePrayerNotifications) {
+      // القسم نفسه أو تنبيهاته مقفولة: مفيش تنبيهات صلاة ولا منبهات أذان
+      // بتتظبط، والسبب كان مستخبي. بنسجله في الدفتر قبل الإلغاء.
+      await NotificationLedger.recordError(
+        where: 'مواقيت الصلاة',
+        error: settings.isEnabled ? _prayerAlertsOffReason : _prayerOffReason,
+      );
       await cancelPrayerNotifications();
       return;
     }
+    await _clearPrayerOffReason();
 
     try {
       await initialize();
