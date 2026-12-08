@@ -1009,33 +1009,6 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              micButton,
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _textController,
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  inputFormatters: [LengthLimitingTextInputFormatter(800)],
-                  onSubmitted: (_) {
-                    if (!busy) _sendTypedMessage();
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'اكتبلي هنا...',
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _textController,
                 builder: (context, value, _) {
@@ -1061,6 +1034,32 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                   );
                 },
               ),
+              Expanded(
+                child: TextField(
+                  controller: _textController,
+                  minLines: 1,
+                  maxLines: 4,
+                  textInputAction: TextInputAction.send,
+                  inputFormatters: [LengthLimitingTextInputFormatter(800)],
+                  onSubmitted: (_) {
+                    if (!busy) _sendTypedMessage();
+                  },
+                  decoration: InputDecoration(
+                    hintText: 'اكتبلي هنا...',
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                    isDense: true,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(24),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              micButton,
             ],
           ),
         ],
