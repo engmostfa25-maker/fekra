@@ -70,7 +70,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
                     return FekraEventData(
                       id: e.id,
                       title: e.title,
-                      category: e.type == EventType.skill ? 'career_skill' : 'class_lesson',
+                      category: studentFallbackCategory(e.type),
                       startTime: e.startTime,
                       endTime: e.endTime,
                       isRecurring: false,
@@ -771,3 +771,9 @@ class _StageAskCardState extends ConsumerState<StageAskCard> {
     );
   }
 }
+
+/// تصنيف الميعاد اللي في الذاكرة لما جدول Drift يكون فاضي. قبل كده كل
+/// الأحداث (شغل، دكتور، شخصي) كانت بتتحسب «حصة مدرسية». دلوقتي المهارة
+/// بس هي اللي بتظهر في منظم الطلاب، والباقي بيتصنّف 'other' وبيتفلتر.
+String studentFallbackCategory(EventType type) =>
+    type == EventType.skill ? 'career_skill' : 'other';
