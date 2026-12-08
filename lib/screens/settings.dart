@@ -8,10 +8,6 @@ import '../core/content/stage_vocabulary.dart';
 import '../features/daily_brief/services/daily_brief_service.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../providers/fekra_provider.dart';
-
-/// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
-const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.1';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
@@ -29,6 +25,10 @@ import '../features/notifications/widgets/notification_health_card.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 import '../features/support/report_issue_sheet.dart';
 import '../features/support/support_contact.dart';
+
+/// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
+const String kAppVersion = '0.1.1';
+const String kBuildLabel = '2026-12-09.1';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
