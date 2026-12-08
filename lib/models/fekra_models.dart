@@ -156,6 +156,12 @@ class FekraTransaction {
   /// lent_to_them | borrowed_from_them | repayment_received | repayment_paid
   /// | unknown. Null for ordinary expenses and income.
   final String? debtDirection;
+  /// علامة الموقف: جملة قصيرة عن الوضع اللي حصلت فيه العملية
+  /// (قدام السوبر ماركت، قاعدين على القهوة مع أحمد...). اختيارية.
+  final String? situationMark;
+  /// وقت كتابة السطر فعلاً. بيفضل ثابت حتى لو المستخدم صحّح وقت العملية،
+  /// عشان السجل يبقى أمين في الاتنين.
+  final DateTime? createdAt;
 
   const FekraTransaction({
     required this.id,
@@ -168,6 +174,8 @@ class FekraTransaction {
     this.personName,
     this.personId,
     this.debtDirection,
+    this.situationMark,
+    this.createdAt,
   });
 
   FekraTransaction copyWith({
@@ -176,6 +184,7 @@ class FekraTransaction {
     double? amount,
     String? description,
     DateTime? date,
+    String? situationMark,
   }) {
     return FekraTransaction(
       id: id,
@@ -188,6 +197,8 @@ class FekraTransaction {
       personName: personName,
       personId: personId ?? this.personId,
       debtDirection: debtDirection ?? this.debtDirection,
+      situationMark: situationMark ?? this.situationMark,
+      createdAt: createdAt,
     );
   }
 }

@@ -6,6 +6,9 @@ import 'package:go_router/go_router.dart';
 import '../features/people/person_ledger.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
+import '../core/utils/time_format.dart';
+import '../features/people/widgets/situation_mark_field.dart';
+import '../features/people/widgets/entry_detail_sheet.dart';
 
 /// One person's page: every transaction with them, in order, and one running
 /// balance that says plainly which way the money goes.
@@ -251,7 +254,15 @@ class PersonLedgerScreen extends ConsumerWidget {
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showEntryDetailSheet(
+          context,
+          tx: t,
+          currency: cur,
+          directionLabel: _directionLabel(t.debtDirection),
+        ),
+        child: Row(
         children: [
           Expanded(
             child: Column(
@@ -268,9 +279,43 @@ class PersonLedgerScreen extends ConsumerWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${t.date.year}/${t.date.month.toString().padLeft(2, '0')}/${t.date.day.toString().padLeft(2, '0')}'
+                  ' • ${fmtTime12(t.date)}'
                   ' • ${_directionLabel(t.debtDirection)}',
                   style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant),
                 ),
+                if ((t.situationMark ?? '').trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.location_solid,
+                          size: 11,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            t.situationMark!.trim(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -288,6 +333,7 @@ class PersonLedgerScreen extends ConsumerWidget {
             ],
           ),
         ],
+        ),
       ),
     );
   }
@@ -415,6 +461,8 @@ class PersonLedgerScreen extends ConsumerWidget {
     final amountCtrl = TextEditingController();
     final noteCtrl = TextEditingController();
     String direction = 'lent_to_them';
+    String mark = '';
+    DateTime occurredAt = DateTime.now();
     final result = await showCupertinoDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -434,6 +482,67 @@ class PersonLedgerScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   CupertinoTextField(controller: noteCtrl, placeholder: 'الوصف (اختياري)'),
+                  const SizedBox(height: 8),
+                  SituationMarkField(onChanged: (v) => mark = v),
+                  const SizedBox(height: 10),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () async {
+                      var picked = occurredAt;
+                      await showCupertinoModalPopup<void>(
+                        context: ctx,
+                        builder: (c) => Container(
+                          height: 280,
+                          color: Theme.of(c).scaffoldBackgroundColor,
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: CupertinoDatePicker(
+                                  mode: CupertinoDatePickerMode.dateAndTime,
+                                  initialDateTime: occurredAt,
+                                  maximumDate: DateTime.now(),
+                                  onDateTimeChanged: (v) => picked = v,
+                                ),
+                              ),
+                              CupertinoButton(
+                                onPressed: () => Navigator.pop(c),
+                                child: const Text('تم', style: TextStyle(fontFamily: 'Cairo')),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                      setState(() => occurredAt = picked);
+                    },
+                    child: Row(
+                      children: [
+                        const Icon(CupertinoIcons.clock, size: 12, color: Color(0xFF007AFF)),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            _occurredLabel(occurredAt),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF007AFF),
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        const Text(
+                          'تعديل',
+                          style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF007AFF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   for (final opt in const [
                     ['lent_to_them', 'سلفته / خد مني'],
@@ -474,7 +583,18 @@ class PersonLedgerScreen extends ConsumerWidget {
           amount: amount,
           direction: direction,
           note: noteCtrl.text.trim().isEmpty ? null : noteCtrl.text.trim(),
+          date: occurredAt,
+          situationMark: mark,
         );
+  }
+
+  /// «النهارده 7:40 م» لو نفس اليوم، وغير كده التاريخ والساعة.
+  String _occurredLabel(DateTime t) {
+    final now = DateTime.now();
+    final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;
+    final time = fmtTime12(t);
+    if (sameDay) return 'النهارده $time';
+    return '${t.year}/${t.month.toString().padLeft(2, '0')}/${t.day.toString().padLeft(2, '0')} $time';
   }
 
   Future<void> _settle(BuildContext context, WidgetRef ref, PersonLedger ledger) async {
