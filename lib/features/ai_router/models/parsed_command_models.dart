@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
+import '../../../core/utils/iso_time.dart';
 
 const _uuid = Uuid();
 
@@ -38,12 +39,10 @@ class ParsedEventItem {
   DateTime get endTime => startTime.add(Duration(minutes: durationMinutes > 0 ? durationMinutes : 60));
 
   factory ParsedEventItem.fromJson(Map<String, dynamic> json) {
-    DateTime parsedStart;
-    try {
-      parsedStart = DateTime.parse(json['start_time'].toString());
-    } catch (_) {
-      parsedStart = DateTime.now().add(const Duration(hours: 1));
-    }
+    // الوقت بيرجع من الموديل بـ "+02:00" أو "Z"؛ لازم يرجع لساعة الجهاز
+    // قبل أي عرض، وإلا الشاشة بتطبع ساعة UTC (12:05 بقت 10:05).
+    final parsedStart =
+        parseIsoLocal(json['start_time']) ?? DateTime.now().add(const Duration(hours: 1));
 
     // مدة مش موجودة = المستخدم مقلش مدة. مفيش 60 افتراضية.
     final rawDuration = json['duration_minutes'];
@@ -147,12 +146,7 @@ class ParsedTransactionItem {
         transactionDate = transactionDate ?? DateTime.now();
 
   factory ParsedTransactionItem.fromJson(Map<String, dynamic> json) {
-    DateTime txDate;
-    try {
-      txDate = json['transaction_date'] != null ? DateTime.parse(json['transaction_date'].toString()) : DateTime.now();
-    } catch (_) {
-      txDate = DateTime.now();
-    }
+    final txDate = parseIsoLocal(json['transaction_date']) ?? DateTime.now();
 
     return ParsedTransactionItem(
       type: json['type']?.toString().toLowerCase() == 'income' ? 'income' : 'expense',
@@ -267,7 +261,7 @@ class ParsedDebtItem {
     DateTime? parsedDue;
     if (json['due_date'] != null && json['due_date'].toString().isNotEmpty) {
       try {
-        parsedDue = DateTime.parse(json['due_date'].toString());
+        parsedDue = parseIsoLocal(json['due_date']);
       } catch (_) {}
     }
 

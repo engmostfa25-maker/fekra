@@ -8,6 +8,7 @@
 /// Pure Dart, no I/O.
 
 import '../../../core/utils/time_format.dart';
+import '../../../core/utils/iso_time.dart';
 
 class OfflineReply {
   final String reply;
@@ -93,7 +94,7 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
       final lines = <String>[];
       for (final e in ev) {
         if (e is! Map) continue;
-        final d = DateTime.tryParse('${e['start']}');
+        final d = parseIsoLocal(e['start']);
         if (d == null) continue;
         final same = (has(r'مواعيدي'))
             ? true

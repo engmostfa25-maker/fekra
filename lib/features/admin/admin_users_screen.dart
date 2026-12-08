@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'admin_tickets_screen.dart';
+import '../../core/utils/iso_time.dart';
 
 /// صف واحد من admin_list_user_profiles: البروفايل اللي المستخدم مكمّله
 /// نفسه، جنب بيانات الباقة والاستخدام.
@@ -71,8 +72,8 @@ class AdminUserProfileRow {
     return AdminUserProfileRow(
       id: j['user_id'].toString(),
       email: (j['email'] ?? '').toString(),
-      createdAt: DateTime.tryParse('${j['created_at']}'),
-      lastSignIn: DateTime.tryParse('${j['last_sign_in_at']}'),
+      createdAt: parseIsoLocal(j['created_at']),
+      lastSignIn: parseIsoLocal(j['last_sign_in_at']),
       monthCalls: asInt(j['month_calls']) ?? 0,
       monthCents: asDouble(j['month_cents']) ?? 0,
       blocked: j['blocked'] == true,
