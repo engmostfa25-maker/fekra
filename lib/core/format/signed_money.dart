@@ -6,5 +6,8 @@
 /// كأنه شرطة في آخر السطر مش ناقص.
 String formatAmount(double value) {
   final text = value.toStringAsFixed(0);
-  return value < 0 ? '\u2066$text\u2069' : text;
+  if (value >= 0) return text;
+  // علامة الناقص العادية (U+002D): علامة U+2212 مش موجودة في خط Cairo،
+  // فبتطلع مربع فاضي في الشاشة.
+  return '\u2066$text\u2069';
 }

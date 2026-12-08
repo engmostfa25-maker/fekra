@@ -57,6 +57,9 @@ void main() {
     ],
   );
 
+  // بصمة البيلد: بتظهر فوق الشاشة جوه الصورة نفسها عشان الصورة متتنسبش لكود تاني.
+  const buildSha = String.fromEnvironment('BUILD_SHA', defaultValue: 'unknown');
+
   Widget wrap(Widget home) => ProviderScope(
         overrides: [fekraProvider.overrideWith((ref) => PreviewNotifier(negative))],
         child: MaterialApp(
@@ -65,7 +68,22 @@ void main() {
           locale: const Locale('ar'),
           builder: (context, child) =>
               Directionality(textDirection: TextDirection.rtl, child: child!),
-          home: home,
+          home: Column(
+            children: [
+              Container(
+                width: double.infinity,
+                color: const Color(0xFF111111),
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                child: Text(
+                  'BUILD $buildSha',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(
+                      color: Color(0xFF33FF99), fontSize: 11, fontFamily: 'Roboto'),
+                ),
+              ),
+              Expanded(child: home),
+            ],
+          ),
         ),
       );
 
