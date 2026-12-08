@@ -134,8 +134,12 @@ class BankNotificationService {
 
   // Amount before currency (Arabic style) or currency before amount
   // (English style: "EGP 1,250.00").
-  static final _amountRe = RegExp('($_num)\\s*(?:$_cur)');
-  static final _amountRe2 = RegExp('(?:$_cur)\\s*($_num)');
+  // (?![\\p{L}]): العملة لازم تكون كلمة لوحدها. «500 جمعية» كانت بتتقرا
+  // 500 جم، و«5 LEFT» كانت بتتقرا 5 LE.
+  static final _amountRe =
+      RegExp('($_num)\\s*(?:$_cur)(?![\\p{L}])', unicode: true);
+  static final _amountRe2 =
+      RegExp('(?<![\\p{L}])(?:$_cur)\\s*($_num)', unicode: true);
 
   static const _expenseWords = [
     'خصم',
