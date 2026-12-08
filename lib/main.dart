@@ -31,6 +31,7 @@ import 'features/wallet/widgets/bank_tx_confirm_sheet.dart';
 import 'features/auth/presentation/phone_activation_screen.dart';
 import 'features/auth/services/phone_activation.dart';
 import 'features/auth/services/profile_restore.dart';
+import 'features/profile/services/profile_media_service.dart';
 import 'widgets/splash_intro.dart';
 import 'features/floating_avatar/floating_avatar_service.dart';
 import 'features/floating_avatar/overlay_app.dart';
@@ -385,7 +386,18 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
         // يفضل مستني تنبيه مش هييجي.
         unawaited(SmartReminderService.checkCanNotify(where: 'بداية التطبيق'));
         unawaited(_maybeAskNotificationPermissions());
-        ref.read(fekraProvider.notifier).syncFromCloud();
+        ref.read(fekraProvider.notifier).syncFromCloud().then((_) {
+          // نفس السبب: نجهّز رابط صورة البروفايل بعد ما الحساب يوصل.
+          try {
+            final uid = Supabase.instance.client.auth.currentUser?.id;
+            if (uid != null) {
+              unawaited(ProfileMediaService.prefetchAvatar(
+                ref.read(fekraProvider).profile.avatarUrl,
+                userId: uid,
+              ));
+            }
+          } catch (_) {}
+        });
         _askLocationOnce();
       });
       _initBankListener();

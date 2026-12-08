@@ -30,10 +30,21 @@ class ProfileRestore {
       final state = row['state'];
       final profile = state is Map ? state['profile'] : null;
       final name = profile is Map ? (profile['fullName'] ?? '').toString().trim() : '';
-      // Quick setup always writes a non-empty profession; a fresh Google
-      // sign-in only fills the name, so name alone does not prove setup.
-      final profession = profile is Map ? (profile['profession'] ?? '').toString().trim() : '';
-      if (name.isEmpty || profession.isEmpty) return false;
+      if (name.isEmpty) return false;
+      // A fresh Google sign-in fills the name only, so the name alone is not
+      // proof of setup. Any one filled profile field is: quick setup always
+      // writes a profession, and a user who filled his specialization or
+      // uploaded a CV has clearly been here before. Requiring the profession
+      // specifically sent those users through onboarding again.
+      final marks = [
+        profile is Map ? (profile['profession'] ?? '').toString().trim() : '',
+        profile is Map ? (profile['specialization'] ?? '').toString().trim() : '',
+        profile is Map ? (profile['cvPath'] ?? '').toString().trim() : '',
+        profile is Map ? (profile['targetSkill'] ?? '').toString().trim() : '',
+        profile is Map ? (profile['educationStage'] ?? '').toString().trim() : '',
+      ];
+      final hasAnyMark = marks.any((m) => m.isNotEmpty);
+      if (!hasAnyMark) return false;
       await prefs.setBool('hasCompletedOnboarding', true);
       await prefs.setBool('fekra_has_completed_onboarding', true);
       await prefs.setBool('hasCompletedProfileSetup', true);

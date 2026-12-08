@@ -46,10 +46,22 @@ class _ProfileIntroSheetState extends ConsumerState<ProfileIntroSheet> {
     'تدريس',
   ];
 
+  /// رابط الصورة الجاهز للعرض (بيتولد من المسار المتخزن، مش بيتحفظ).
+  String? _avatarSrc;
+
   @override
   void initState() {
     super.initState();
     _spec = TextEditingController(text: ref.read(fekraProvider).profile.specialization);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshAvatar());
+  }
+
+  Future<void> _refreshAvatar() async {
+    final uid = _userId;
+    if (uid == null) return;
+    final stored = ref.read(fekraProvider).profile.avatarUrl;
+    final url = await ProfileMediaService.resolveAvatarUrl(stored, userId: uid);
+    if (mounted && url != _avatarSrc) setState(() => _avatarSrc = url);
   }
 
   @override
@@ -87,8 +99,10 @@ class _ProfileIntroSheetState extends ConsumerState<ProfileIntroSheet> {
         return;
       }
       setState(() => _busy = true);
-      final url = await service.uploadAvatar(square, userId: uid);
-      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: url);
+      // المسار هو اللي بيتحفظ، والرابط بيتولد وقت العرض.
+      final path = await service.uploadAvatar(square, userId: uid);
+      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: path);
+      await _refreshAvatar();
     } on ProfileMediaException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -171,14 +185,17 @@ class _ProfileIntroSheetState extends ConsumerState<ProfileIntroSheet> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: theme.colorScheme.surfaceContainerHighest,
-                        image: avatar.isEmpty
-                            ? null
-                            : DecorationImage(
-                                image: avatar.startsWith('http')
-                                    ? NetworkImage(avatar)
-                                    : FileImage(File(avatar)) as ImageProvider,
+                        image: (_avatarSrc ?? (avatar.startsWith('http') ? avatar : null)) != null
+                            ? DecorationImage(
+                                image: NetworkImage(_avatarSrc ?? avatar),
                                 fit: BoxFit.cover,
-                              ),
+                              )
+                            : (!avatar.startsWith('http') && avatar.isNotEmpty
+                                ? DecorationImage(
+                                    image: FileImage(File(avatar)) as ImageProvider,
+                                    fit: BoxFit.cover,
+                                  )
+                                : null),
                       ),
                       child: avatar.isEmpty
                           ? const Icon(CupertinoIcons.camera, size: 22, color: Color(0xFF007AFF))
