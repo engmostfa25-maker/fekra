@@ -9,7 +9,7 @@ const String kSupportWhatsAppNumber = '201025490330';
 /// نص الرسالة اللي بتتفتح جاهزة، عشان اللي بيرد يعرف مين بيكلمه ومن أي
 /// إصدار وعلى أي نظام، بدل ما يسأل تاني.
 Future<String> supportPrefilledMessage() async {
-  var version = '0.1.0';
+  var version = '0.1.1';
   try {
     final info = await PackageInfo.fromPlatform();
     version = info.version;

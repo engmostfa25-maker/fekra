@@ -8,6 +8,10 @@ import '../core/content/stage_vocabulary.dart';
 import '../features/daily_brief/services/daily_brief_service.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../providers/fekra_provider.dart';
+
+/// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
+const String kAppVersion = '0.1.1';
+const String kBuildLabel = '2026-12-09.1';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
@@ -540,7 +544,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.info_circle_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'حول تطبيق فكرة وسياسة الخصوصية',
-                    subtitle: 'الإصدار 0.1.0 • البيانات مشفرة محلياً',
+                    subtitle: 'الإصدار $kAppVersion • البيانات مشفرة محلياً',
                     onTap: () {
                       _handleVersionTap(context);
                       _aboutDialog(context);
@@ -615,7 +619,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     padding:
                         const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                     child: Text(
-                      'فكرة v0.1.0 (Build 2026)',
+                      'فكرة v$kAppVersion (Build $kBuildLabel)',
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context)
@@ -1764,7 +1768,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Padding(
                   padding: EdgeInsets.all(4.0),
                   child: Text(
-                    'الإصدار 0.1.0 (Build 2026)',
+                    'الإصدار $kAppVersion (Build $kBuildLabel)',
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
