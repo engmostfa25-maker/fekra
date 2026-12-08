@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'admin_mfa.dart';
 import 'admin_users_screen.dart';
+import '../../core/utils/iso_time.dart';
 
 /// One row of the admin user list (from the admin_list_users RPC).
 class AdminUserRow {
@@ -40,15 +41,15 @@ class AdminUserRow {
   factory AdminUserRow.fromJson(Map<String, dynamic> j) => AdminUserRow(
         id: j['user_id'].toString(),
         email: (j['email'] ?? '').toString(),
-        createdAt: DateTime.tryParse('${j['created_at']}'),
-        lastSignIn: DateTime.tryParse('${j['last_sign_in_at']}'),
+        createdAt: parseIsoLocal(j['created_at']),
+        lastSignIn: parseIsoLocal(j['last_sign_in_at']),
         monthCalls: (j['month_calls'] as num?)?.toInt() ?? 0,
         monthCents: double.tryParse('${j['month_cents']}') ?? 0,
         blocked: j['blocked'] == true,
         capCents: j['monthly_cap_cents'] == null ? null : double.tryParse('${j['monthly_cap_cents']}'),
         tier: (j['tier'] ?? 'free').toString(),
         planInterval: (j['plan_interval'] ?? 'monthly').toString(),
-        tierExpiresAt: j['tier_expires_at'] == null ? null : DateTime.tryParse('${j['tier_expires_at']}'),
+        tierExpiresAt: parseIsoLocal(j['tier_expires_at']),
         paidMessages: (j['paid_messages'] as num?)?.toInt() ?? 0,
         freeMessages: (j['free_messages'] as num?)?.toInt() ?? 0,
       );
