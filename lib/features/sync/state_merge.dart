@@ -35,6 +35,7 @@ const List<String> kSyncedLists = [
   'offlineVoiceLogs',
   'skills',
   'skillSteps',
+  'templates',
 ];
 
 /// Map sections merged field by field.

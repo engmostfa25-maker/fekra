@@ -8,6 +8,9 @@ import '../core/content/stage_vocabulary.dart';
 import '../features/profile/profile_completion.dart';
 import '../features/profile/widgets/profile_completion_card.dart';
 import '../features/profile/widgets/profile_intro_sheet.dart';
+import '../features/templates/template_models.dart';
+import '../features/templates/widgets/templates_row.dart';
+import '../features/templates/widgets/save_template_sheet.dart';
 import '../widgets/fekra_shell.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -489,89 +492,148 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void _showQuickTxSheet(BuildContext context, WidgetRef ref, TransactionType type) {
     final amountCtrl = TextEditingController();
     final descCtrl = TextEditingController();
-    final category = type == TransactionType.income ? 'عمل حر' : 'طعام';
+    var category = type == TransactionType.income ? 'عمل حر' : 'طعام';
 
     showCupertinoModalPopup(
       context: context,
-      builder: (ctx) => Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            decoration: BoxDecoration(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 5,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFC7C7CC),
-                      borderRadius: BorderRadius.circular(3),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) {
+          final theme = Theme.of(ctx);
+          return Material(
+            color: Colors.transparent,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                decoration: BoxDecoration(
+                  color: theme.scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 5,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFC7C7CC),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                Text(
-                  type == TransactionType.income ? 'إضافة إيراد سريع' : 'إضافة مصروف سريع',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                CupertinoTextField(
-                  controller: amountCtrl,
-                  keyboardType: TextInputType.number,
-                  placeholder: 'المبلغ (ج.م)',
-                  padding: const EdgeInsets.all(14),
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontFamily: 'Cairo'),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                CupertinoTextField(
-                  controller: descCtrl,
-                  placeholder: 'الوصف (مثال: غداء / بونص)',
-                  padding: const EdgeInsets.all(14),
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurface, fontFamily: 'Cairo'),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                CupertinoButton(
-                  color: const Color(0xFF007AFF),
-                  borderRadius: BorderRadius.circular(14),
-                  onPressed: () {
-                    final amount = double.tryParse(amountCtrl.text) ?? 0;
-                    if (amount <= 0) return;
-                    ref.read(fekraProvider.notifier).addTransaction(
-                          type: type,
-                          amount: amount,
-                          category: category,
-                          description: descCtrl.text.trim().isEmpty
-                              ? (type == TransactionType.income ? 'إيراد' : 'مصروف')
-                              : descCtrl.text.trim(),
+                    Text(
+                      type == TransactionType.income ? 'إضافة إيراد سريع' : 'إضافة مصروف سريع',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TemplatesRow(
+                      kind: TemplateKind.transaction,
+                      onPick: (t) {
+                        final v = t.values;
+                        amountCtrl.text =
+                            templateAmountText(v[TxTemplateValues.amount]);
+                        descCtrl.text =
+                            (v[TxTemplateValues.description] as String?) ?? '';
+                        setLocal(() {
+                          category =
+                              (v[TxTemplateValues.category] as String?) ?? category;
+                        });
+                      },
+                    ),
+                    CupertinoTextField(
+                      controller: amountCtrl,
+                      keyboardType: TextInputType.number,
+                      placeholder: 'المبلغ (ج.م)',
+                      padding: const EdgeInsets.all(14),
+                      style: TextStyle(color: theme.colorScheme.onSurface, fontFamily: 'Cairo'),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    CupertinoTextField(
+                      controller: descCtrl,
+                      placeholder: 'الوصف (مثال: غداء / بونص)',
+                      padding: const EdgeInsets.all(14),
+                      style: TextStyle(color: theme.colorScheme.onSurface, fontFamily: 'Cairo'),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    CupertinoButton(
+                      color: const Color(0xFF007AFF),
+                      borderRadius: BorderRadius.circular(14),
+                      onPressed: () {
+                        final amount = double.tryParse(amountCtrl.text) ?? 0;
+                        if (amount <= 0) return;
+                        ref.read(fekraProvider.notifier).addTransaction(
+                              type: type,
+                              amount: amount,
+                              category: category,
+                              description: descCtrl.text.trim().isEmpty
+                                  ? (type == TransactionType.income ? 'إيراد' : 'مصروف')
+                                  : descCtrl.text.trim(),
+                            );
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text('حفظ الآن', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600, color: Colors.white, fontSize: 16)),
+                    ),
+                    CupertinoButton(
+                      padding: const EdgeInsets.only(top: 10),
+                      onPressed: () async {
+                        final desc = descCtrl.text.trim();
+                        final amount = double.tryParse(amountCtrl.text) ?? 0;
+                        if (desc.isEmpty && amount <= 0) return;
+                        final name = await showSaveTemplateSheet(
+                          ctx,
+                          defaultName: desc.isEmpty ? category : desc,
                         );
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text('حفظ الآن', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600, color: Colors.white, fontSize: 16)),
+                        if (name == null) return;
+                        ref.read(fekraProvider.notifier).saveTemplate(
+                              ItemTemplate(
+                                id: DateTime.now()
+                                    .microsecondsSinceEpoch
+                                    .toString(),
+                                kind: TemplateKind.transaction,
+                                name: name,
+                                values: {
+                                  TxTemplateValues.type: type == TransactionType.income
+                                      ? 'income'
+                                      : 'expense',
+                                  TxTemplateValues.amount: amount,
+                                  TxTemplateValues.description: desc,
+                                  TxTemplateValues.category: category,
+                                },
+                                createdAt: DateTime.now(),
+                              ),
+                            );
+                      },
+                      child: Text(
+                        'احفظ كقالب',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

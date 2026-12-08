@@ -20,6 +20,7 @@ import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
+import '../features/templates/template_models.dart';
 import '../features/suggestions/gap_finder.dart';
 import '../features/suggestions/gap_suggestion_service.dart';
 
@@ -52,6 +53,8 @@ class FekraState {
   /// Muslim-mode settings including the confirmed location. Kept inside the
   /// synced state so a reinstall gets them back with the rest of the account.
   final Map<String, dynamic> muslim;
+  /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
+  final List<ItemTemplate> templates;
 
   const FekraState({
     required this.profile,
@@ -68,6 +71,7 @@ class FekraState {
     this.isGuest = false,
     this.authProviderName = 'Google',
     this.muslim = const {},
+    this.templates = const [],
   });
 
   // Computed getters
@@ -147,6 +151,7 @@ class FekraState {
     bool? isGuest,
     String? authProviderName,
     Map<String, dynamic>? muslim,
+    List<ItemTemplate>? templates,
   }) {
     return FekraState(
       profile: profile ?? this.profile,
@@ -163,6 +168,7 @@ class FekraState {
       isGuest: isGuest ?? this.isGuest,
       authProviderName: authProviderName ?? this.authProviderName,
       muslim: muslim ?? this.muslim,
+      templates: templates ?? this.templates,
     );
   }
 }
@@ -569,6 +575,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'isGuest': s.isGuest,
         'authProviderName': s.authProviderName,
         'muslim': s.muslim,
+        'templates': s.templates.map((t) => t.toJson()).toList(),
         'profile': {
           'fullName': s.profile.fullName,
           'profession': s.profile.profession,
@@ -728,6 +735,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       isGuest: map['isGuest'] as bool? ?? false,
       authProviderName: map['authProviderName'] as String? ?? 'Google',
       muslim: map['muslim'] is Map ? Map<String, dynamic>.from(map['muslim'] as Map) : const {},
+      templates: ItemTemplate.listFromJson(map['templates']),
       profile: UserProfile(
         fullName: prof['fullName'] as String? ?? '',
         profession: prof['profession'] as String? ?? '',
@@ -1034,6 +1042,28 @@ class FekraNotifier extends StateNotifier<FekraState> {
       body: GapSuggestionService.bodyFor(day, gap, session),
       sessionTitle: GapSuggestionService.sessionTitleFor(s.profile),
     );
+  }
+
+  /// بيحفظ قالب جديد. الاسم بييجي من المستخدم، والقيم من الفورم نفسه.
+  void saveTemplate(ItemTemplate template) {
+    _setStateAndPersist(
+      state.copyWith(templates: [...state.templates, template]),
+    );
+  }
+
+  void renameTemplate(String id, String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    _setStateAndPersist(state.copyWith(templates: [
+      for (final t in state.templates) t.id == id ? t.copyWith(name: trimmed) : t,
+    ]));
+  }
+
+  void deleteTemplate(String id) {
+    _setStateAndPersist(state.copyWith(templates: [
+      for (final t in state.templates)
+        if (t.id != id) t,
+    ]));
   }
 
   void addEvent({
