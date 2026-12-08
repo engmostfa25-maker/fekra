@@ -44,11 +44,13 @@ String normalizePersonName(String raw) {
   s = s.replaceAll('ة', 'ه');
   s = s.replaceAll('ؤ', 'و');
   s = s.replaceAll('ئ', 'ي');
-  // Honorifics and filler people type in front of a name.
-  for (final prefix in ['محمد ', 'م ', 'م. ', 'المهندس ', 'مهندس ', 'الاستاذ ', 'أستاذ ', 'استاذ ']) {
+  // Honorifics people type in front of a name. "محمد" is NOT one of them:
+  // it is the most common first name in Egypt, and stripping it made
+  // "محمد سيد" and "سيد" the same person, so a debt for one landed on the
+  // other's balance.
+  for (final prefix in ['م ', 'م. ', 'المهندس ', 'مهندس ', 'الاستاذ ', 'أستاذ ', 'استاذ ']) {
     if (s.startsWith(prefix)) {
       final rest = s.substring(prefix.length).trim();
-      // Only strip "محمد" when something follows it: محمد alone is a name.
       if (rest.isNotEmpty) s = rest;
     }
   }
