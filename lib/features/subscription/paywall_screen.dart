@@ -270,13 +270,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         title: 'خارطة المهارات بالذكاء الاصطناعي',
                         subtitle: 'خطة مذاكرة مفصّلة لكل مهارة، بدل الخطة الجاهزة',
                       ),
-                      Divider(height: 20, thickness: 0.7),
-                      _FeatureRow(
-                        icon: CupertinoIcons.sparkles,
-                        color: Color(0xFF007AFF),
-                        title: 'كل حاجة تانية مفتوحة للكل',
-                        subtitle: 'المصاريف والمواعيد والصلاة ودفتر الناس والنسخ الاحتياطي',
-                      ),
                     ],
                   ),
                 ),
