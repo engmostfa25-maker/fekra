@@ -19,6 +19,9 @@ class ParsedEventItem {
   /// المراجعة قبل الحفظ. وقت غلط أوحش من وقت ناقص.
   final bool timeNeedsConfirm;
 
+  /// true = المستخدم مقلش مدة، فالشاشة بتقول «مش محددة» وتطلبها منه.
+  final bool durationNeedsConfirm;
+
   ParsedEventItem({
     String? id,
     required this.title,
@@ -29,6 +32,7 @@ class ParsedEventItem {
     this.durationMinutes = 60,
     this.reminderType = 'voice_call',
     this.timeNeedsConfirm = false,
+    this.durationNeedsConfirm = false,
   }) : id = id ?? _uuid.v4();
 
   DateTime get endTime => startTime.add(Duration(minutes: durationMinutes > 0 ? durationMinutes : 60));
@@ -40,6 +44,11 @@ class ParsedEventItem {
     } catch (_) {
       parsedStart = DateTime.now().add(const Duration(hours: 1));
     }
+
+    // مدة مش موجودة = المستخدم مقلش مدة. مفيش 60 افتراضية.
+    final rawDuration = json['duration_minutes'];
+    final duration =
+        (rawDuration is num && rawDuration.toInt() > 0) ? rawDuration.toInt() : 0;
 
     final category = json['category']?.toString() ?? 'general';
     final reminderType = json['reminder_type']?.toString() ??
@@ -53,7 +62,8 @@ class ParsedEventItem {
       subjectName: json['subject_name']?.toString(),
       instructorOrPlace: json['instructor_or_place']?.toString(),
       startTime: parsedStart,
-      durationMinutes: json['duration_minutes'] is num ? (json['duration_minutes'] as num).toInt() : 60,
+      durationMinutes: duration,
+      durationNeedsConfirm: duration <= 0,
       timeNeedsConfirm: json['time_needs_confirm'] == true,
       reminderType: reminderType,
     );
@@ -67,6 +77,7 @@ class ParsedEventItem {
         'instructor_or_place': instructorOrPlace,
         'start_time': startTime.toIso8601String(),
         'duration_minutes': durationMinutes,
+        'duration_needs_confirm': durationNeedsConfirm,
         'reminder_type': reminderType,
         'time_needs_confirm': timeNeedsConfirm,
       };
@@ -98,6 +109,7 @@ class ParsedEventItem {
     int? durationMinutes,
     String? reminderType,
     bool? timeNeedsConfirm,
+    bool? durationNeedsConfirm,
   }) {
     return ParsedEventItem(
       id: id,
@@ -109,6 +121,7 @@ class ParsedEventItem {
       durationMinutes: durationMinutes ?? this.durationMinutes,
       reminderType: reminderType ?? this.reminderType,
       timeNeedsConfirm: timeNeedsConfirm ?? this.timeNeedsConfirm,
+      durationNeedsConfirm: durationNeedsConfirm ?? this.durationNeedsConfirm,
     );
   }
 }

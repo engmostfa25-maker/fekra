@@ -30,9 +30,9 @@ const responseSchema: Schema = {
             enum: ["appointment", "class_lesson", "study_session", "career_skill", "general"],
           },
           subject_name: { type: Type.STRING, description: "اسم المادة الدراسية إن وجدت مثل فيزياء، رياضيات، كيمياء" },
-          instructor_or_place: { type: Type.STRING, description: "اسم الأستاذ، السنتر، العيادة، أو مكان اللقاء" },
+          instructor_or_place: { type: Type.STRING, description: "اسم الأستاذ، السنتر، العيادة، أو مكان اللقاء — بس لو المستخدم ذكره. لو مذكرش مكان، سيب الحقل فاضي ومتخترعش عيادة ولا سنتر" },
           start_time: { type: Type.STRING, description: "تاريخ ووقت البدء بصيغة ISO 8601" },
-          duration_minutes: { type: Type.INTEGER, description: "المدة بالدقائق (الافتراضي 60 دقيقة للحصص والمواعيد)" },
+          duration_minutes: { type: Type.INTEGER, description: "المدة بالدقائق، بس لو المستخدم قالها بنفسه («ساعة» = 60، «نص ساعة» = 30، «ساعتين» = 120). لو مذكرش مدة، سيب الحقل فاضي خالص ومتحطش أي رقم افتراضي" },
           reminder_type: {
             type: Type.STRING,
             enum: ["voice_call", "notification"],
@@ -212,6 +212,7 @@ Deno.serve(async (req: Request) => {
    - غير ذلك -> category = "general".
    - استخرج اسم المادة في subject_name إن وُجد (مثال: فيزياء، لغة عربية، برمجة، إحصاء).
    - استخرج الأستاذ أو المكان في instructor_or_place إن وُجد (مثال: مستر محمد، سنتر الأوائل، عيادة دكتور باهر).
+   - **ممنوع الاختلاق في المدة والمكان:** لو الجملة مفيهاش مدة، متحطش duration_minutes خالص. ولو مفيهاش مكان، متحطش instructor_or_place. «دكتور أسنان» لوحدها مش معناها «عيادة الأسنان»، و«ميعاد دكتور» مش معناها 45 دقيقة. السكوت عن الحقل أحسن من رقم أو اسم من عندك، والشاشة هتسأله.
 4. **حساب التواريخ والأوقات النسبية:**
    - التوقيت المرجعي الآن هو: "${currentDatetime}" في المنطقة الزمنية "${timezone}".
    - "النهاردة": نفس تاريخ اليوم المرجعي.

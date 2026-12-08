@@ -86,6 +86,29 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       );
       return;
     }
+    final missingDuration = _events.where((e) => e.durationNeedsConfirm).toList();
+    if (missingDuration.isNotEmpty) {
+      // مدة مخترعة أوحش من مدة ناقصة: مفيش حفظ غير لما هو يحددها.
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+          title: const Text('ناقص مدة', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text(
+            'حدد مدة ${missingDuration.map((e) => e.title).join(' و ')} الأول.',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(c),
+              child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     final modified = ParsedCommandResponse(
       transcribedText: widget.initialResponse.transcribedText,
@@ -121,6 +144,34 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     }
     setState(() {
       _events[index] = event.copyWith(startTime: next, timeNeedsConfirm: false);
+    });
+  }
+
+  /// المدة اللي المستخدم مقلش عنها حاجة: بنسأله بدل ما نحط 45 أو 60 من عندنا.
+  Future<void> _pickEventDuration(int index) async {
+    final event = _events[index];
+    const options = <int>[15, 30, 45, 60, 90, 120];
+    final picked = await showCupertinoModalPopup<int>(
+      context: context,
+      builder: (c) => CupertinoActionSheet(
+        title: Text('مدة ${event.title}', style: const TextStyle(fontFamily: 'Cairo')),
+        actions: [
+          for (final m in options)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(c, m),
+              child: Text(m < 60 ? '$m دقيقة' : '${m ~/ 60} ساعة${m % 60 == 0 ? '' : ' و${m % 60} دقيقة'}',
+                  style: const TextStyle(fontFamily: 'Cairo')),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _events[index] = event.copyWith(durationMinutes: picked, durationNeedsConfirm: false);
     });
   }
 
@@ -531,10 +582,23 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                         ),
                       ),
                     ),
-                    if (event.durationMinutes > 0) ...[
-                      const SizedBox(width: 8),
-                      Text('(${event.durationMinutes} دقيقة)', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo')),
-                    ],
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: event.durationNeedsConfirm ? () => _pickEventDuration(index) : null,
+                      child: Text(
+                        event.durationNeedsConfirm
+                            ? 'المدة: مش محددة'
+                            : '(${event.durationMinutes} دقيقة)',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: event.durationNeedsConfirm
+                              ? const Color(0xFFD97706)
+                              : theme.colorScheme.onSurfaceVariant,
+                          fontWeight: event.durationNeedsConfirm ? FontWeight.w700 : FontWeight.normal,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 if (event.subjectName != null || event.instructorOrPlace != null) ...[
