@@ -439,6 +439,12 @@ class CommandExecutionRouter {
     final freelance = _tryParseFreelance(normalizedFull, now);
     if (freelance != null) return freelance;
 
+    // 1c. جملة دين من غير مبلغ ("في حاجة بيني وبين محمود منصور"، "سلفته"،
+    // "استلفت مني"): مش بنعمل جهة اتصال ومش بنسجّل صفر. بنسأل السؤال الوحيد
+    // اللي بيحدد الاتجاه: هو اللي عليه فلوس لك، ولا أنت اللي عليه؟
+    final debtQuestion = _tryParseDebtQuestion(normalizedFull);
+    if (debtQuestion != null) return debtQuestion;
+
     // 2. Split into independent semantic clauses so each intent is analyzed cleanly
     final clauses = _splitIntoClauses(normalizedFull);
 
@@ -465,6 +471,100 @@ class CommandExecutionRouter {
       debts: debts,
       commitments: commitments,
     );
+  }
+
+  /// العبارات اللي بتقول إن فيه فلوس بينك وبين حد، من غير رقم.
+  static const List<String> _debtPhrases = [
+    'بيني وبين',
+    'بينى وبين',
+    'في حاجه عندي',
+    'في حاجة عندي',
+    'في حاجه بيني',
+    'في حاجة بيني',
+    'سلفته',
+    'سلفت ل',
+    'سلفت لحد',
+    'استلفت من',
+    'استلفت مني',
+    'استلفت منه',
+    'خد مني',
+    'خدت منه',
+    'ليا عنده',
+    'عليه فلوس',
+    'ليه فلوس',
+    'عليا فلوس',
+    'فيه فلوس بينا',
+    'فيه فلوس بيني',
+  ];
+
+  /// لو الجملة عن فلوس بينك وبين حد ومفيش مبلغ، بنرجّع سؤال بيحدد الاتجاه
+  /// بدل ما الجملة تتحوّل لجهة اتصال أو مصروف بصفر.
+  ParsedCommandResponse? _tryParseDebtQuestion(String text) {
+    final t = text
+        .replaceAll(RegExp(r'[\u064B-\u0652\u0640]'), '')
+        .replaceAll(RegExp(r'[أإآ]'), 'ا')
+        .replaceAll('ى', 'ي')
+        .replaceAll('ة', 'ه');
+    final hit = _debtPhrases.any(t.contains);
+    if (!hit) return null;
+    // لو فيه مبلغ، المسار العادي للديون بيتعامل معاه.
+    if (_extractClauseAmount(t) > 0) return null;
+
+    final name = _extractDebtPersonName(t);
+    final who = name.isEmpty ? '' : ' $name';
+
+    final heOwes = t.contains('سلفته') ||
+        t.contains('سلفت ل') ||
+        t.contains('خد مني') ||
+        t.contains('ليا عنده') ||
+        t.contains('عليه فلوس') ||
+        t.contains('هو عليه');
+    final youOwe = t.contains('استلفت من') ||
+        t.contains('خدت منه') ||
+        t.contains('عليا فلوس') ||
+        t.contains('انا عليه');
+
+    String reply;
+    if (heOwes && !youOwe) {
+      reply = 'تمام،$who عليه فلوس لك. قوللي المبلغ كام وأنا أسجله في دفتر$who، '
+          'وتقدر تسجله من تبويب «الناس» لو تحب.';
+    } else if (youOwe && !heOwes) {
+      reply = 'تمام، أنت اللي عليك فلوس$who. قوللي المبلغ كام وأنا أسجله في دفتر$who.';
+    } else {
+      reply = 'تمام، فلوس بينك وبين$who. السؤال الوحيد اللي يحددها: '
+          'هو اللي عليه فلوس لك، ولا أنت اللي عليه؟';
+    }
+
+    return ParsedCommandResponse(
+      transcribedText: text.trim(),
+      intentType: 'query_summary',
+      queryScope: 'debts',
+      replyMessage: reply,
+    );
+  }
+
+  /// بيطلع اسم الشخص من جملة دين من غير مبلغ: الكلمات العربي اللي بعد آخر
+  /// كلمة بتدل على العلاقة، من غير كلمات الحشو.
+  String _extractDebtPersonName(String text) {
+    const stop = {
+      'في', 'حاجه', 'حاجة', 'عندي', 'عند', 'بيني', 'وبين', 'بين', 'مع', 'عليه',
+      'عليا', 'ليا', 'ليه', 'هو', 'انا', 'أنا', 'فلوس', 'جنيه', 'حساب', 'شخص',
+      'واحد', 'حد', 'اللي', 'مش', 'بس', 'عايز', 'اقصد', 'أقصد', 'لا', 'ان', 'إن',
+      'سلفته', 'سلفت', 'استلفت', 'من', 'مني', 'منه', 'خد', 'خدت',
+    };
+    final words = text.split(RegExp(r'\s+'));
+    final tail = <String>[];
+    for (final w in words.reversed) {
+      final clean = w.replaceAll(RegExp(r'[^\u0621-\u064A]'), '');
+      if (clean.isEmpty) continue;
+      if (stop.contains(clean)) {
+        if (tail.isNotEmpty) break;
+        continue;
+      }
+      tail.insert(0, clean);
+      if (tail.length == 2) break;
+    }
+    return tail.join(' ');
   }
 
   /// Freelance project: client, title, due date, deposit received and total.
