@@ -59,10 +59,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final notifier = ref.read(fekraProvider.notifier);
     final vocab = StageVocabulary.of(state.profile);
     final completion = ProfileCompletion.of(state.profile);
-    final profileReady = state.cloudSynced || notifier.hasLocalProfile;
+    final profileReady = state.dataReady;
     final cur = state.profile.currency;
 
-    String fmt(double v) => state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur';
+    // قبل ما نسخة الحساب توصل مفيش أرقام نعرضها: «0 ج.م» غلط وبيتقري كإن
+    // الرصيد خلص.
+    String fmt(double v) => !state.dataReady
+        ? '…'
+        : (state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur');
 
     final theme = Theme.of(context);
 
@@ -170,9 +174,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 StitchedLeatherWalletCard(
                   title: 'الرصيد المتاح للصرف',
                   amountText: fmt(state.availableBalance),
-                  subLabel: state.hideBalances
-                      ? '•••••'
-                      : 'متاح لك تصرف النهاردة: ${state.safeDailySpend.toStringAsFixed(0)} $cur (باقي ${state.daysUntilNextSalary} يوم للراتب)',
+                  subLabel: !state.dataReady
+                      ? 'لحظة واحدة، بنجيب رصيدك من حسابك…'
+                      : (state.hideBalances
+                          ? '•••••'
+                          : 'متاح لك تصرف النهاردة: ${state.safeDailySpend.toStringAsFixed(0)} $cur (باقي ${state.daysUntilNextSalary} يوم للراتب)'),
                   cardLabel: 'محفظة فكرة',
                   cardNumber: '3745 6987 4096 3960',
                   hideBalance: state.hideBalances,

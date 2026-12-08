@@ -16,7 +16,10 @@ class WalletScreen extends ConsumerWidget {
     final notifier = ref.read(fekraProvider.notifier);
     final cur = state.profile.currency;
 
-    String fmt(double v) => state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur';
+    // نفس حكم الرئيسية: قبل ما نسخة الحساب توصل، مفيش صفر بنعرضه.
+    String fmt(double v) => !state.dataReady
+        ? '…'
+        : (state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur');
     final spendLimit = state.settings.monthlyBudgetLimit > 0 ? state.settings.monthlyBudgetLimit : 15000.0;
     final limitProgress = (state.totalExpenses / spendLimit).clamp(0.05, 1.0);
 
