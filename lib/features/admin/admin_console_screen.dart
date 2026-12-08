@@ -128,6 +128,12 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
   Future<void> _save(AdminUserRow u, bool blocked, double? cap) async {
     try {
       await _db.rpc('admin_set_user_limit', params: {'p_user': u.id, 'p_blocked': blocked, 'p_cap_cents': cap});
+      if (!blocked) {
+        // فك الإيقاف لازم يشيل البان من المصادقة كمان، وإلا العلم يتفك والدخول يفضل مقفول.
+        try {
+          await _db.functions.invoke('account-status', body: {'action': 'resume', 'user_id': u.id});
+        } catch (_) {}
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتحفظ')));
       }

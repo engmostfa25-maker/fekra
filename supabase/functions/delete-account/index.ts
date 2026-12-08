@@ -31,6 +31,27 @@ Deno.serve(async (req: Request) => {
   if (error || !data.user) return json({ error: "Unauthorized" }, 401);
 
   const admin = createClient(url, service);
+
+  // Files first: the bucket keeps the avatar and the CV under the user's id, and
+  // once the auth row is gone there is nothing left to list that folder by.
+  // A storage failure must not block the deletion the user asked for, but it is
+  // logged so it can be cleaned up by hand.
+  try {
+    const { data: objects, error: listError } = await admin.storage
+      .from("profile-media")
+      .list(data.user.id, { limit: 100 });
+    if (listError) {
+      console.warn("profile-media list failed", listError.message);
+    } else if (objects && objects.length > 0) {
+      const paths = objects.map((o: { name: string }) => `${data.user!.id}/${o.name}`);
+      const { error: removeError } = await admin.storage.from("profile-media").remove(paths);
+      if (removeError) console.warn("profile-media remove failed", removeError.message);
+      else console.log("profile-media removed", paths.length);
+    }
+  } catch (e) {
+    console.warn("profile-media cleanup threw", e);
+  }
+
   const { error: delError } = await admin.auth.admin.deleteUser(data.user.id);
   if (delError) return json({ error: delError.message }, 500);
   return json({ ok: true });

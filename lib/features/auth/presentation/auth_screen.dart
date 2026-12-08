@@ -198,6 +198,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         msg = 'يرجى تأكيد بريدك الإلكتروني أولاً من الرسالة المرسلة إليك';
       } else if (e.message.toLowerCase().contains('already registered')) {
         msg = 'هذا البريد مسجل بالفعل — جرّب تسجيل الدخول';
+      } else if (e.message.toLowerCase().contains('banned')) {
+        // إيقاف مؤقت، مش حذف: البيانات لسه موجودة والحساب بيرجع لوحده.
+        msg = 'حسابك متوقف مؤقتاً. ده مش حذف — بياناتك محفوظة، وترجع بنفس الإيميل بعد ما المدة تخلص.';
       }
       if (mounted) setState(() => _errorMsg = msg);
     } catch (e) {

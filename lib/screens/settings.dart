@@ -12,6 +12,7 @@ import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/account/account_deletion.dart';
+import '../features/account/account_pause.dart';
 import '../features/floating_avatar/floating_avatar_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import '../features/auth/services/app_lock_service.dart';
@@ -551,6 +552,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'سياسة الخصوصية',
                     subtitle: 'كيف نجمع بياناتك ونستخدمها',
                     onTap: () => context.push('/privacy'),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.pause_circle_fill,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'إيقاف الحساب مؤقتاً',
+                    subtitle: 'مش حذف — بياناتك بتفضل وترجع بنفس الإيميل',
+                    onTap: () => confirmAndPauseAccount(context, ref),
                   ),
                   _SettingsTile(
                     icon: CupertinoIcons.delete_solid,
