@@ -42,8 +42,11 @@ function cairoDayStart(now = new Date()): Date {
   return new Date(localMidnight - offAtMidnight * 60000);
 }
 
+// Every model attempt came back 429/503. Say it in one plain line, and say the
+// message is not lost: the app keeps the user's turn in the chat, so "ابعتلي
+// تاني" is a retry, not a rewrite. The app has the same line client-side.
 const BUSY_REPLY =
-  "السيرفر مشغول دلوقتي ومقدرتش أجهزلك رد. استنى دقيقة وجرّب تاني. ولو كررت ومفيش رد، التسجيل العادي (مصاريف ومواعيد) شغال عادي ومش متأثر.";
+  "معلش، الخدمة عليها ضغط دلوقتي ومقدرتش أرد عليك. رسالتك محفوظة عندي في الشات ومش ضاعت، ابعتلي تاني كمان شوية وأنا هرد. والمصاريف والمواعيد بتتسجل عادي.";
 const DAILY_CAP_REPLY =
   `وصلت لحد الرسايل النهارده (${DAILY_MODEL_MESSAGE_CAP} رسالة في اليوم). الحد بيرجع من أول جديد بكرة الصبح، والتسجيل العادي (مصاريف ومواعيد) شغال عادي ومش بيتحسب من الحد.`;
 
@@ -506,6 +509,10 @@ ${dialectOverride}`;
     const maxOut = wantsAdvice ? 320 : 160;
     for (let attempt = 0; attempt < 2; attempt++) {
       geminiResponse = await requestGemini(primaryModel, maxOut);
+      // Log every primary status, not only the last one. A burst of 503s here
+      // is provider load, and without this line the cause has to be guessed
+      // from what the user saw.
+      console.log(`companion-attempt primary=${primaryModel} try=${attempt + 1} status=${geminiResponse?.status ?? "no-response"}`);
       if (geminiResponse && geminiResponse.status !== 429 && geminiResponse.status !== 503) break;
       if (attempt < 1) await new Promise((resolve) => setTimeout(resolve, 500));
     }
@@ -516,6 +523,7 @@ ${dialectOverride}`;
       lastModelUsed = fallback;
       route = primaryRoute === "layer2" ? "layer1" : "layer2";
       geminiResponse = await requestGemini(fallback, maxOut);
+      console.log(`companion-attempt fallback=${fallback} status=${geminiResponse?.status ?? "no-response"}`);
     }
 
     if (!geminiResponse?.ok) {
@@ -592,7 +600,7 @@ ${dialectOverride}`;
     // Same rule as the model-refusal path: answer with something readable in
     // Arabic instead of a bare error the app can only show as a failure.
     return new Response(JSON.stringify({
-      reply: "حصلت مشكلة مؤقتة عندي ومقدرتش أجهزلك رد. جرّب تاني بعد شوية، والتسجيل العادي (مصاريف ومواعيد) شغال عادي.",
+      reply: "حصلت مشكلة مؤقتة عندي ومقدرتش أجهزلك رد. رسالتك محفوظة عندي في الشات ومش ضاعت، جرّب تاني كمان شوية، والتسجيل العادي (مصاريف ومواعيد) شغال عادي.",
       memory_summary: "",
       journal_entry: "",
       progress_note: "",

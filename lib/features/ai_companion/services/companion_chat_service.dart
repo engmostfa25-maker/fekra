@@ -1,6 +1,7 @@
 import '../../../core/services/device_timezone.dart';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/companion_message.dart';
@@ -45,6 +46,10 @@ class CompanionReply {
   final String? actionText;
   final CompanionQuota? quota;
 
+  /// اللي رد: layer0، layer1، layer2، busy، quota، daily_cap، capped، blocked،
+  /// error. null لو السيرفر مقلش.
+  final String? layer;
+
   const CompanionReply({
     required this.reply,
     required this.memorySummary,
@@ -53,12 +58,28 @@ class CompanionReply {
     this.nextStep,
     this.actionText,
     this.quota,
+    this.layer,
   });
+
+  /// كل محاولات الموديل رجعت 503/429، يعني مفيش رد حقيقي. دي الحالة الوحيدة
+  /// اللي بتستاهل محاولة تانية ساكتة.
+  bool get busy => layer == 'busy';
+
+  /// مفيش رد خالص: مشغول، أو السيرفر رفض الطلب. وقتها بنعرض سطر الفشل الودود.
+  bool get failed =>
+      layer == 'busy' || layer == 'unavailable' || layer == 'error';
 }
 
 class CompanionChatService {
   const CompanionChatService();
 
+  /// بيتعرض بس لو المحاولة الساكتة كمان فشلت. بيطمنه إن رسالته مش ضاعت،
+  /// وده صح فعلاً: رسالته لسه في الشات.
+  static const busyLine =
+      'معلش، الخدمة عليها ضغط دلوقتي ومقدرتش أرد عليك. رسالتك محفوظة عندي في الشات ومش ضاعت، ابعتلي تاني كمان شوية وأنا هرد. والمصاريف والمواعيد بتتسجل عادي.';
+
+  /// دور واحد مع المساعد. لو الموديل كان مشغول، بنعمل محاولة تانية ساكتة بعد
+  /// ثانية ونص؛ المستخدم مبيشوفش سطر فشل غير لو الاتنين فشلوا.
   Future<CompanionReply> sendTurn({
     required List<CompanionMessage> recentMessages,
     required String memorySummary,
@@ -66,6 +87,50 @@ class CompanionChatService {
     String dialect = 'تلقائي',
   }) async {
     LatencyProbe.mark('request_sent');
+    var reply = await _sendOnce(
+      recentMessages: recentMessages,
+      memorySummary: memorySummary,
+      appContext: appContext,
+      dialect: dialect,
+    );
+
+    if (reply.busy) {
+      // 503 من المزوّد بتيجي في موجات قصيرة، فمحاولة تانية بعد ثانية ونص
+      // بتنجح في أغلب الحالات من غير ما يشوف حاجة.
+      debugPrint('Companion busy; one quiet retry');
+      await Future.delayed(const Duration(milliseconds: 1500));
+      try {
+        final second = await _sendOnce(
+          recentMessages: recentMessages,
+          memorySummary: memorySummary,
+          appContext: appContext,
+          dialect: dialect,
+        );
+        if (!second.busy) reply = second;
+      } catch (e) {
+        // نسيب الرد المشغول اللي في إيدينا بدل ما نحوّله لخطأ اتصال.
+        debugPrint('Quiet retry failed: $e');
+      }
+    }
+
+    if (reply.failed) {
+      reply = CompanionReply(
+        reply: busyLine,
+        memorySummary: reply.memorySummary,
+        quota: reply.quota,
+        layer: reply.layer,
+      );
+    }
+    LatencyProbe.mark('reply_received');
+    return reply;
+  }
+
+  Future<CompanionReply> _sendOnce({
+    required List<CompanionMessage> recentMessages,
+    required String memorySummary,
+    required Map<String, dynamic> appContext,
+    String dialect = 'تلقائي',
+  }) async {
     final response = await Supabase.instance.client.functions
         .invoke(
           'companion-chat',
@@ -99,7 +164,6 @@ class CompanionChatService {
       throw StateError('Companion returned an invalid response');
     }
 
-    LatencyProbe.mark('reply_received');
     final reply = decoded['reply']?.toString().trim() ?? '';
     if (reply.isEmpty) throw const FormatException('Empty companion reply');
     final returnedMemory = decoded['memory_summary']?.toString().trim() ?? '';
@@ -112,6 +176,7 @@ class CompanionChatService {
       nextStep: _optionalString(decoded['next_step']),
       actionText: _optionalString(decoded['action_text']),
       quota: CompanionQuota.fromJson(decoded['quota']),
+      layer: _optionalString(decoded['layer']),
     );
   }
 
