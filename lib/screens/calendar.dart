@@ -17,6 +17,9 @@ import '../features/suggestions/gap_suggestion_service.dart';
 import '../core/utils/time_format.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
+import '../features/templates/template_models.dart';
+import '../features/templates/widgets/templates_row.dart';
+import '../features/templates/widgets/save_template_sheet.dart';
 import '../widgets/fekra_shell.dart';
 
 class CalendarScreen extends ConsumerStatefulWidget {
@@ -452,6 +455,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 children: [
                   const SizedBox(height: 10),
                   CupertinoTextField(controller: titleCtrl, placeholder: 'اسم الميعاد'),
+                  TemplatesRow(
+                    kind: TemplateKind.event,
+                    onPick: (t) {
+                      final v = t.values;
+                      amountCtrl.text =
+                          templateAmountText(v[EventTemplateValues.linkedAmount]);
+                      setState(() {
+                        titleCtrl.text =
+                            (v[EventTemplateValues.title] as String?) ?? '';
+                        selectedType = eventTypeFromName(
+                            v[EventTemplateValues.eventType] as String?);
+                        selectedHour =
+                            (v[EventTemplateValues.hour] as num?)?.toInt() ??
+                                selectedHour;
+                        selectedMinute =
+                            (v[EventTemplateValues.minute] as num?)?.toInt() ??
+                                selectedMinute;
+                      });
+                    },
+                  ),
                   const SizedBox(height: 8),
                   CupertinoSlidingSegmentedControl<EventType>(
                     groupValue: selectedType,
@@ -516,6 +539,47 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     controller: amountCtrl,
                     keyboardType: TextInputType.number,
                     placeholder: 'مبلغ مرتبط (اختياري)',
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () async {
+                      final title = titleCtrl.text.trim();
+                      final name = await showSaveTemplateSheet(
+                        ctx,
+                        defaultName: title.isEmpty ? 'ميعاد' : title,
+                      );
+                      if (name == null) return;
+                      final linked = double.tryParse(amountCtrl.text.trim());
+                      ref.read(fekraProvider.notifier).saveTemplate(
+                            ItemTemplate(
+                              id: DateTime.now()
+                                  .microsecondsSinceEpoch
+                                  .toString(),
+                              kind: TemplateKind.event,
+                              name: name,
+                              values: {
+                                EventTemplateValues.title: title,
+                                EventTemplateValues.eventType: selectedType.name,
+                                EventTemplateValues.hour: selectedHour,
+                                EventTemplateValues.minute: selectedMinute,
+                                EventTemplateValues.linkedAmount: linked,
+                              },
+                              createdAt: DateTime.now(),
+                            ),
+                          );
+                    },
+                    child: const Padding(
+                      padding: EdgeInsets.only(top: 10),
+                      child: Text(
+                        'احفظ كقالب',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF007AFF),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
