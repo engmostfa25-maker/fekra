@@ -211,6 +211,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// آخر عملية اتضافت: بتمنع إن نفس الأمر يتنفذ مرتين (دبل تاتش أو إعادة إرسال).
   String? _lastAddSignature;
   DateTime? _lastAddAt;
+  static const Duration _duplicateWindow = Duration(milliseconds: 800);
 
   FekraNotifier()
       : super(
@@ -1202,9 +1203,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final signature =
         '${newTx.type.name}|${newTx.amount.toStringAsFixed(2)}|${newTx.category}|${newTx.description.trim()}';
     final now = DateTime.now();
+    // Double-tap protection only. The window used to be two minutes, so a
+    // second coffee, a second metro ticket or the same debt recorded twice in
+    // the same minute was silently thrown away: the customer paid twice and the
+    // app kept one row.
     final duplicate = _lastAddSignature == signature &&
         _lastAddAt != null &&
-        now.difference(_lastAddAt!).inSeconds <= 120;
+        now.difference(_lastAddAt!) <= _duplicateWindow;
     if (duplicate) return; // نفس العملية اتنفذت تاني في نفس اللحظة
     _lastAddSignature = signature;
     _lastAddAt = now;
@@ -1255,6 +1260,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (match.isEmpty) return false;
     final tx = match.first;
     if (tx.category == 'رصيد افتتاحي') return false;
+    // A delete cancels the double-tap guard: re-adding the same row right after
+    // deleting it is a deliberate action, not a double tap.
+    _lastAddSignature = null;
+    _lastAddAt = null;
     _setStateAndPersist(
       state.copyWith(transactions: state.transactions.where((t) => t.id != id).toList()),
     );
