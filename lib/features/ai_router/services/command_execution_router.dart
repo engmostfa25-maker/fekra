@@ -808,13 +808,6 @@ class CommandExecutionRouter {
     return s.split('|').map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
   }
 
-  /// كلمة «الساعة» لوحدها. بتفرق بين جملة مفيهاش ساعة خالص، وجملة قالت
-  /// «الساعة» والرقم اللي بعدها مش مقروء (زي «الساعة بالظبط»).
-  static final RegExp _clockKeyword = RegExp(
-    r'الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a',
-    caseSensitive: false,
-  );
-
   /// كلمات تاريخ لو جت ملزوقة في الرقم تبقى الرقم بتاعها مش بتاع الساعة
   /// («يوم 9» مش الساعة 9). الحشو العادي زي «بالظبط» و«حوالي» مش هنا.
   static const List<String> _clockFillBreakers = <String>[
@@ -840,10 +833,6 @@ class CommandExecutionRouter {
     }
     return null;
   }
-
-  /// الجملة قالت «الساعة» بس مفيش ساعة اتقريت منها.
-  static bool _clockNamedButUnreadable(String clause) =>
-      _clockKeyword.hasMatch(clause) && _matchClock(clause) == null;
 
   /// كلمات مش أسماء ناس لو جت بعد «دكتور».
   static const List<String> _nameStopWords = <String>[
@@ -871,7 +860,9 @@ class CommandExecutionRouter {
     return out.join(' ');
   }
 
-  DateTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
+  /// الوقت اللي طلع من الجملة، وهل هو فعلاً من كلام المستخدم (ساعة قالها أو
+  /// وقت صلاة قاله) ولا مجرد مكان فاضي بيتحط في الشاشة عشان يختار.
+  _ClauseTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
     // 1. Determine day offset
     var dayOffset = 0;
     if (clause.contains('بعد بكرة') || clause.contains('بعد بكره') || clause.contains('ba3d bokra')) {
@@ -954,9 +945,12 @@ class CommandExecutionRouter {
           } else if (clause.contains('بنص ساعة') || clause.contains('بنصف ساعة')) {
             deltaMinutes = 30;
           }
-          return isBefore
-              ? pTime.subtract(Duration(minutes: deltaMinutes))
-              : pTime.add(Duration(minutes: deltaMinutes));
+          return _ClauseTime(
+            isBefore
+                ? pTime.subtract(Duration(minutes: deltaMinutes))
+                : pTime.add(Duration(minutes: deltaMinutes)),
+            true,
+          );
         }
       }
     }
@@ -991,17 +985,21 @@ class CommandExecutionRouter {
       }
 
       if (clause.contains('الا ربع') || clause.contains('إلا ربع')) {
-        return DateTime(baseDay.year, baseDay.month, baseDay.day, hour, 0).subtract(const Duration(minutes: 15));
+        return _ClauseTime(
+          DateTime(baseDay.year, baseDay.month, baseDay.day, hour, 0)
+              .subtract(const Duration(minutes: 15)),
+          true,
+        );
       }
 
-      return DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute);
+      return _ClauseTime(
+          DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute), true);
     }
 
-    // 4. Default time when no explicit clock is mentioned
-    if (dayOffset > 0) {
-      return DateTime(baseDay.year, baseDay.month, baseDay.day, 18, 0);
-    }
-    return now.add(const Duration(hours: 2));
+    // 4. مفيش وقت في كلام المستخدم: بنرجّع مكان فاضي (بداية اليوم المستهدف)
+    // ومش «وقت» — الشاشة بتقول «مش محدد» والمستخدم هو اللي يختار. مفيش
+    // now + ساعتين ولا 18:00 ثابتة تتحسب كأنه قالها.
+    return _ClauseTime(DateTime(baseDay.year, baseDay.month, baseDay.day), false);
   }
 
   void _parseSingleClause({
@@ -1049,7 +1047,8 @@ class CommandExecutionRouter {
         clause.contains('سفر');
 
     if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
-      final startTime = _resolveClauseDateTime(clause, now, prayerTimes);
+      final resolvedTime = _resolveClauseDateTime(clause, now, prayerTimes);
+      final startTime = resolvedTime.at;
       final eventsBefore = events.length;
 
       if (isClass) {
@@ -1129,9 +1128,10 @@ class CommandExecutionRouter {
         ));
       }
 
-      // «الساعة» اتقالت والرقم مش مقروء: الوقت يتساب للمستخدم يختاره في
-      // شاشة المراجعة، بدل ما نخترع وقت ونبعته كأنه صح.
-      if (_clockNamedButUnreadable(clause) && events.length > eventsBefore) {
+      // الوقت مش من كلامه (مفيش ساعة، أو «بكرة» من غير ساعة، أو ساعة مش
+      // مقروءة): يتساب للمستخدم يختاره في شاشة المراجعة، بدل ما نخترع وقت
+      // ونبعته كأنه صح.
+      if (!resolvedTime.fromUser && events.length > eventsBefore) {
         events[events.length - 1] =
             events.last.copyWith(timeNeedsConfirm: true);
       }
@@ -1385,4 +1385,15 @@ class CommandExecutionRouter {
 
 class _LocalOnly implements Exception {
   const _LocalOnly();
+}
+
+/// وقت محسوب من جملة المستخدم: القيمة، وهل هي فعلاً من كلامه.
+class _ClauseTime {
+  final DateTime at;
+
+  /// true = المستخدم قال الوقت (ساعة، أو وقت صلاة). false = مفيش وقت في
+  /// كلامه وده مجرد مكان فاضي لحد ما يختار.
+  final bool fromUser;
+
+  const _ClauseTime(this.at, this.fromUser);
 }
