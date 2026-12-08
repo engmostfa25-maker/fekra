@@ -1203,11 +1203,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final signature =
         '${newTx.type.name}|${newTx.amount.toStringAsFixed(2)}|${newTx.category}|${newTx.description.trim()}';
     final now = DateTime.now();
-    // Double-tap protection only. The window used to be two minutes, so a
-    // second coffee, a second metro ticket or the same debt recorded twice in
-    // the same minute was silently thrown away: the customer paid twice and the
-    // app kept one row.
-    final duplicate = _lastAddSignature == signature &&
+    // A row the caller built itself (a goal deposit, a project payment, a voice
+    // save with the server id) already has its own id, so it is never a double
+    // tap: two deposits of the same amount are two deposits. Everything else
+    // gets double-tap protection only: the window used to be two minutes, so a
+    // second coffee or a second metro ticket in the same minute was silently
+    // thrown away.
+    final duplicate = tx == null &&
+        _lastAddSignature == signature &&
         _lastAddAt != null &&
         now.difference(_lastAddAt!) <= _duplicateWindow;
     if (duplicate) return; // نفس العملية اتنفذت تاني في نفس اللحظة
