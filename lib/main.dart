@@ -21,6 +21,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/theme/app_theme.dart';
 import 'core/utils/time_format.dart';
+import 'core/utils/platform_settings.dart';
+import 'features/notifications/screens/notification_diagnostics_screen.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
 import 'models/fekra_models.dart';
 import 'features/wallet/services/bank_notification_service.dart';
@@ -298,6 +300,11 @@ final _router = GoRouter(
       pageBuilder: (context, state) => const CupertinoPage(child: SettingsScreen()),
     ),
     GoRoute(
+      path: '/notif-diagnostics',
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: NotificationDiagnosticsScreen()),
+    ),
+    GoRoute(
       path: '/profile',
       pageBuilder: (context, state) => const CupertinoPage(child: ProfileScreen()),
     ),
@@ -347,6 +354,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   /// اسم الصلاة لما الأذان يفتح التطبيق من الإشعار الكامل.
   String? _adhanName;
+
+  /// بنقول للمستخدم مرة واحدة في كل تشغيل إن التنبيهات مقفولة.
+  bool _blockedPromptShown = false;
   @override
   void initState() {
     super.initState();
@@ -357,6 +367,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       _handleOverlayRequest();
     });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
+    SmartReminderService.blockedNotice.addListener(_onNotificationsBlocked);
     unawaited(_checkAdhanLaunch());
     unawaited(_checkWidgetLaunch());
     Future.microtask(() {
@@ -366,6 +377,9 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
         // Re-arm every upcoming reminder, so events from an earlier install
         // (or whose alarm the system dropped) ring again.
         SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+        // لو التنبيهات مقفولة من إعدادات الموبايل، المستخدم لازم يعرف بدل ما
+        // يفضل مستني تنبيه مش هييجي.
+        unawaited(SmartReminderService.checkCanNotify(where: 'بداية التطبيق'));
         ref.read(fekraProvider.notifier).syncFromCloud();
         _askLocationOnce();
       });
@@ -538,7 +552,43 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     _widgetTapSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
+    SmartReminderService.blockedNotice.removeListener(_onNotificationsBlocked);
     super.dispose();
+  }
+
+  /// التنبيهات مقفولة من إعدادات الموبايل: بنقول للمستخدم مرة واحدة في كل
+  /// تشغيل، ونوديه للإعدادات على طول بدل ما التطبيق يفضل ساكت.
+  Future<void> _onNotificationsBlocked() async {
+    final reason = SmartReminderService.blockedNotice.value;
+    if (reason == null || _blockedPromptShown) return;
+    _blockedPromptShown = true;
+    final ctx = rootNavigatorKey.currentContext;
+    if (ctx == null) return;
+    await showCupertinoDialog<void>(
+      context: ctx,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('التنبيهات مقفولة', style: TextStyle(fontFamily: 'Cairo')),
+        content: Text(
+          '$reason.\n\nمن غيرها مش هيوصلك أي تنبيه ولا أذان والتطبيق مقفول.',
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontFamily: 'Cairo', height: 1.5),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('بعدين', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              Navigator.pop(dialogContext);
+              PlatformSettings.openNotificationSettings('com.fekra.app');
+            },
+            child: const Text('افتح الإعدادات', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
   }
 
   void _handleNotificationPayload() {

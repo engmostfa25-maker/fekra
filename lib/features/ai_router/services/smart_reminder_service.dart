@@ -6,6 +6,7 @@ import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
 import '../../../core/services/alert_sound_service.dart';
+import '../../notifications/services/notification_ledger.dart';
 import '../../../database/app_database.dart';
 
 class SmartReminderService {
@@ -146,18 +147,54 @@ class SmartReminderService {
         matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
         payload: payload,
       );
+      await NotificationLedger.record(id: id, title: title, at: scheduledDate);
     } catch (e) {
       debugPrint('Exact schedule failed ($e), falling back to inexactAllowWhileIdle');
-      await _notifications.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: scheduledDate,
-        notificationDetails: notificationDetails,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
-        payload: payload,
-      );
+      try {
+        await _notifications.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: scheduledDate,
+          notificationDetails: notificationDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: repeatWeekly ? DateTimeComponents.dayOfWeekAndTime : null,
+          payload: payload,
+        );
+        await NotificationLedger.record(id: id, title: title, at: scheduledDate);
+        await NotificationLedger.recordError(where: 'جدولة مش دقيقة: $title', error: e);
+      } catch (e2) {
+        // فشل الاتنين: التنبيه مش متظبط، والسبب بيتسجل بدل ما يضيع في اللوج.
+        debugPrint('Inexact schedule failed too ($e2)');
+        await NotificationLedger.forget(id);
+        await NotificationLedger.recordError(where: 'جدولة: $title', error: e2);
+      }
+    }
+  }
+
+  /// آخر سبب إن التنبيهات متقفلة، عشان الواجهة تنبّه المستخدم بدل ما الجدولة
+  /// تفضل شغالة في الفراغ.
+  static final ValueNotifier<String?> blockedNotice = ValueNotifier<String?>(null);
+
+  /// بتتنادى قبل الجدولة. لو النظام قافل التنبيهات بنسجّل السبب وبنبلّغ الواجهة،
+  /// وبترجع false. اللي بينادي بيكمّل جدولة عادي، عشان أول ما التنبيهات تفتح
+  /// المنبهات تبقى موجودة ومش محتاجة يفتح التطبيق تاني.
+  static Future<bool> checkCanNotify({required String where}) async {
+    try {
+      final allowed = await notificationsAllowed();
+      if (allowed) {
+        blockedNotice.value = null;
+        await NotificationLedger.setBlockedReason(null);
+        return true;
+      }
+      const reason = 'التنبيهات مقفولة للتطبيق من إعدادات الموبايل';
+      blockedNotice.value = reason;
+      await NotificationLedger.setBlockedReason(reason);
+      await NotificationLedger.recordError(where: where, error: reason);
+      return false;
+    } catch (e) {
+      debugPrint('checkCanNotify failed: $e');
+      return true;
     }
   }
 
@@ -179,8 +216,10 @@ class SmartReminderService {
   }) async {
     await initialize();
     if (kIsWeb) return;
+    await checkCanNotify(where: 'الموجز اليومي');
     try {
       await _notifications.cancel(id: dailyBriefNotificationId);
+      await NotificationLedger.forget(dailyBriefNotificationId);
     } catch (_) {}
     if (!enabled) return;
 
@@ -213,18 +252,34 @@ class SmartReminderService {
         matchDateTimeComponents: DateTimeComponents.time,
         payload: 'daily_brief',
       );
-    } catch (e) {
-      debugPrint('Daily brief exact schedule failed ($e), falling back to inexact');
-      await _notifications.zonedSchedule(
+      await NotificationLedger.record(
         id: dailyBriefNotificationId,
         title: 'موجز فكرة',
-        body: preview,
-        scheduledDate: next,
-        notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
-        payload: 'daily_brief',
+        at: next,
       );
+    } catch (e) {
+      debugPrint('Daily brief exact schedule failed ($e), falling back to inexact');
+      try {
+        await _notifications.zonedSchedule(
+          id: dailyBriefNotificationId,
+          title: 'موجز فكرة',
+          body: preview,
+          scheduledDate: next,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: DateTimeComponents.time,
+          payload: 'daily_brief',
+        );
+        await NotificationLedger.record(
+          id: dailyBriefNotificationId,
+          title: 'موجز فكرة',
+          at: next,
+        );
+        await NotificationLedger.recordError(where: 'جدولة الموجز اليومي', error: e);
+      } catch (e2) {
+        await NotificationLedger.forget(dailyBriefNotificationId);
+        await NotificationLedger.recordError(where: 'جدولة الموجز اليومي', error: e2);
+      }
     }
   }
 
@@ -255,6 +310,8 @@ class SmartReminderService {
       for (var wd = 1; wd <= 7; wd++) {
         await _notifications.cancel(id: _workId(wd, true));
         await _notifications.cancel(id: _workId(wd, false));
+        await NotificationLedger.forget(_workId(wd, true));
+        await NotificationLedger.forget(_workId(wd, false));
       }
       final now = tz.TZDateTime.now(tz.local);
       for (final name in workDays) {
@@ -551,6 +608,7 @@ class SmartReminderService {
     const reviewNotifId = 99999;
     try {
       await _notifications.cancel(id: reviewNotifId);
+      await NotificationLedger.forget(reviewNotifId);
       if (!enabled) return;
       final now = tz.TZDateTime.now(tz.local);
       var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour.clamp(0, 23), 0);
@@ -578,8 +636,15 @@ class SmartReminderService {
         matchDateTimeComponents: DateTimeComponents.time,
         payload: 'open_voice_quick_add',
       );
+      await NotificationLedger.record(
+        id: reviewNotifId,
+        title: 'مراجعة اليوم',
+        at: scheduledDate,
+      );
     } catch (e) {
       debugPrint('Error scheduling nightly review notification: $e');
+      await NotificationLedger.forget(reviewNotifId);
+      await NotificationLedger.recordError(where: 'جدولة المراجعة الليلية', error: e);
     }
   }
 

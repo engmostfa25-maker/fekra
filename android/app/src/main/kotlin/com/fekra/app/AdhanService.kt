@@ -80,10 +80,22 @@ class AdhanService : Service() {
             manager.createNotificationChannel(channel)
         }
         val notification = buildNotification(name)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        // أندرويد 14+ بيرمي استثناء لو نوع الخدمة الأمامية مش مسموح، وكان
+        // هيوقّع التطبيق ويخلي الأذان يسكت من غير أثر. بنسجّل السبب وبنحاول
+        // تاني من غير النوع، عشان يبان في شاشة التشخيص.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            AdhanScheduler.noteError(this, "startForeground: ${e.javaClass.simpleName}")
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+            } catch (e2: Exception) {
+                AdhanScheduler.noteError(this, "startForeground بدون نوع: ${e2.javaClass.simpleName}")
+            }
         }
     }
 
@@ -194,6 +206,7 @@ class AdhanService : Service() {
             isPlaying = true
         } catch (e: Exception) {
             isPlaying = false
+            AdhanScheduler.noteError(this, "playAdhan: ${e.javaClass.simpleName}")
             stopPlayback()
             stopSelf()
         }

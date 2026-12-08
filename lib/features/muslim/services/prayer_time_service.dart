@@ -7,6 +7,8 @@ import 'package:timezone/timezone.dart' as tz;
 import '../models/muslim_settings_model.dart';
 import '../../../core/services/alert_sound_service.dart';
 import 'adhan_service.dart';
+import '../../notifications/services/notification_ledger.dart';
+import '../../ai_router/services/smart_reminder_service.dart';
 
 class PrayerTimeService {
   static final FlutterLocalNotificationsPlugin _notifications = FlutterLocalNotificationsPlugin();
@@ -180,6 +182,7 @@ class PrayerTimeService {
 
     try {
       await initialize();
+      await SmartReminderService.checkCanNotify(where: 'مواقيت الصلاة');
       final now = DateTime.now();
       // أفق ١٤ يوم: لو المستخدم مقفل التطبيق أيام، الأذان لسه متظبط. قبل كده
       // كان يومين بس، وبعدهم مفيش حاجة بتتظبط غير لما يفتح التطبيق.
@@ -191,62 +194,106 @@ class PrayerTimeService {
       }
 
       int baseId = 50000;
+      var armedPrayers = 0;
       for (final p in combinedList) {
         baseId++;
         final scheduledTime = p.time.subtract(Duration(minutes: settings.reminderMinutesBefore));
 
-        if (scheduledTime.isAfter(now)) {
-          tz.Location loc;
-          try {
-            loc = tz.local;
-          } catch (_) {
-            loc = tz.UTC;
-          }
-          final tzTime = tz.TZDateTime.from(scheduledTime, loc);
-          final title = settings.reminderMinutesBefore > 0
-              ? '⏰ اقتراب موعد ${p.arabicName}'
-              : '🕌 حان الآن موعد ${p.arabicName}';
-          final body = settings.reminderMinutesBefore > 0
-              ? 'متبقي ${settings.reminderMinutesBefore} دقائق على وقت ${p.arabicName} بتوقيت ${settings.cityName}'
-              : 'الله أكبر الله أكبر.. حان الآن وقت ${p.arabicName} بتوقيت ${settings.cityName}';
+        if (!scheduledTime.isAfter(now)) continue;
+        tz.Location loc;
+        try {
+          loc = tz.local;
+        } catch (_) {
+          loc = tz.UTC;
+        }
+        final tzTime = tz.TZDateTime.from(scheduledTime, loc);
+        final title = settings.reminderMinutesBefore > 0
+            ? '⏰ اقتراب موعد ${p.arabicName}'
+            : '🕌 حان الآن موعد ${p.arabicName}';
+        final body = settings.reminderMinutesBefore > 0
+            ? 'متبقي ${settings.reminderMinutesBefore} دقائق على وقت ${p.arabicName} بتوقيت ${settings.cityName}'
+            : 'الله أكبر الله أكبر.. حان الآن وقت ${p.arabicName} بتوقيت ${settings.cityName}';
+        final details = NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.prayerChannelId,
+            AlertSoundService.prayerChannelName,
+            channelDescription: prayerChannelDesc,
+            importance: Importance.max,
+            priority: Priority.high,
+            enableVibration: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            playSound: true,
+          ),
+          iOS: DarwinNotificationDetails(
+            sound: 'default',
+          ),
+        );
 
+        // كل صلاة لوحدها: فشل واحدة مكانش لازم يمنع الـ٦٩ اللي بعدها، ولا
+        // يمنع منبهات الأذان اللي تحت خالص. ده كان السبب إن مفيش حاجة تتظبط.
+        try {
           await _notifications.zonedSchedule(
             id: baseId,
             title: title,
             body: body,
             scheduledDate: tzTime,
-            notificationDetails: NotificationDetails(
-              android: AndroidNotificationDetails(
-                AlertSoundService.prayerChannelId,
-                AlertSoundService.prayerChannelName,
-                channelDescription: prayerChannelDesc,
-                importance: Importance.max,
-                priority: Priority.high,
-                enableVibration: true,
-                sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
-                playSound: true,
-              ),
-              iOS: DarwinNotificationDetails(
-                sound: 'default',
-              ),
-            ),
+            notificationDetails: details,
             androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
             payload: 'prayer_time:${p.key}',
           );
+          armedPrayers++;
+          await NotificationLedger.record(id: baseId, title: title, at: tzTime);
+        } catch (e) {
+          try {
+            await _notifications.zonedSchedule(
+              id: baseId,
+              title: title,
+              body: body,
+              scheduledDate: tzTime,
+              notificationDetails: details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+              payload: 'prayer_time:${p.key}',
+            );
+            armedPrayers++;
+            await NotificationLedger.record(id: baseId, title: title, at: tzTime);
+            await NotificationLedger.recordError(
+              where: 'جدولة صلاة ${p.arabicName} (مش دقيقة)',
+              error: e,
+            );
+          } catch (e2) {
+            await NotificationLedger.forget(baseId);
+            await NotificationLedger.recordError(
+              where: 'جدولة صلاة ${p.arabicName}',
+              error: e2,
+            );
+          }
         }
       }
+      debugPrint('Prayer notifications armed: $armedPrayers of ${combinedList.length}');
       // الأذان الصوتي الكامل: نفس المواعيد، بس منبه بيفتح خدمة الصوت عشان
       // التسجيل يشتغل والتطبيق مقفول. لو المستخدم قافله، بنشيل أي منبه قديم.
-      if (settings.enableAdhanSound) {
-        await AdhanAudioService.setRespectSilent(settings.adhanRespectSilent);
-        final alarms = <AdhanAlarm>[
-          for (final p in combinedList)
-            if (p.time.isAfter(now)) AdhanAlarm(at: p.time, key: p.key, name: p.arabicName),
-        ];
-        final armed = await AdhanAudioService.schedule(alarms);
-        debugPrint('Scheduled $armed adhan alarms for ${settings.cityName}');
-      } else {
-        await AdhanAudioService.cancel();
+      // الأذان الصوتي بيحاول لوحده: أي فشل في الإشعارات فوق مينفعش يمنعه.
+      try {
+        if (settings.enableAdhanSound) {
+          await AdhanAudioService.setRespectSilent(settings.adhanRespectSilent);
+          final alarms = <AdhanAlarm>[
+            for (final p in combinedList)
+              if (p.time.isAfter(now)) AdhanAlarm(at: p.time, key: p.key, name: p.arabicName),
+          ];
+          final armed = await AdhanAudioService.schedule(alarms);
+          debugPrint('Scheduled $armed adhan alarms for ${settings.cityName}');
+          if (armed == 0 && alarms.isNotEmpty) {
+            await NotificationLedger.recordError(
+              where: 'منبهات الأذان',
+              error: 'مفيش منبه اتظبط من ${alarms.length} ميعاد',
+            );
+          }
+        } else {
+          await AdhanAudioService.cancel();
+        }
+      } catch (e) {
+        debugPrint('Adhan alarms failed: $e');
+        await NotificationLedger.recordError(where: 'منبهات الأذان', error: e);
       }
       debugPrint('Scheduled prayer notifications successfully for ${settings.cityName}');
     } catch (e) {
@@ -260,6 +307,7 @@ class PrayerTimeService {
       await initialize();
       for (int i = 50000; i <= 50120; i++) {
         await _notifications.cancel(id: i);
+        await NotificationLedger.forget(i);
       }
       await AdhanAudioService.cancel();
     } catch (e) {

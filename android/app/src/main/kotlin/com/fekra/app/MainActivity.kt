@@ -169,6 +169,7 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     "isPlaying" -> result.success(AdhanService.isPlaying)
                     "diagnose" -> result.success(AdhanScheduler.diagnose(this))
+                    "diagnoseNotifications" -> result.success(NotificationDiagnosticsSnapshot.snapshot(this))
                     "requestExactAlarm" -> {
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                             try {

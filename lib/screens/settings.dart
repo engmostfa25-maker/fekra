@@ -281,6 +281,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _SettingsGroup(
                 children: [
                   const NotificationHealthCard(),
+                  _SettingsTile(
+                    icon: CupertinoIcons.bell_fill,
+                    iconBg: const Color(0xFF8E8E93),
+                    title: 'تشخيص التنبيهات',
+                    subtitle: 'ليه التنبيهات مش بتوصل؟ كل حاجة على شاشة واحدة',
+                    onTap: () => context.push('/notif-diagnostics'),
+                  ),
                   _SwitchTile(
                     icon: CupertinoIcons.moon_zzz_fill,
                     iconBg: const Color(0xFF5856D6),

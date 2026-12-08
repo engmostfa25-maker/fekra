@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/utils/platform_settings.dart';
 import '../../ai_router/services/smart_reminder_service.dart';
+import '../screens/notification_diagnostics_screen.dart';
 
 /// Live state of the three things that decide whether a reminder can reach the
 /// phone while the app is closed, plus a real one-minute background test.
@@ -167,6 +168,23 @@ class _NotificationHealthCardState extends State<NotificationHealthCard>
                 ),
               ),
             ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: CupertinoButton(
+              padding: const EdgeInsets.only(top: 2),
+              minimumSize: Size.zero,
+              onPressed: () => Navigator.of(context).push(
+                CupertinoPageRoute(
+                  builder: (_) => const NotificationDiagnosticsScreen(),
+                ),
+              ),
+              child: const Text(
+                'شوف الحالة بالتفصيل',
+                style: TextStyle(
+                    fontFamily: 'Cairo', fontSize: 12, color: Color(0xFF4F46E5)),
+              ),
+            ),
+          ),
         ],
       ),
     );
