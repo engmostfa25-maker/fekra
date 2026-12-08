@@ -71,6 +71,26 @@ Deno.serve(async (req: Request) => {
     }
     if (!userId) return json({ success: false, error: "sign in required" }, 401);
 
+    // The AI roadmap is a Pro feature. Free users keep the on-device plan, which
+    // the app builds itself, so this only turns off the model call.
+    const proRes = await fetch(
+      `${supaUrl}/rest/v1/user_subscriptions?user_id=eq.${userId}&select=tier,expires_at&limit=1`,
+      { headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}` } },
+    ).catch(() => undefined);
+    if (proRes?.ok) {
+      const row = (await proRes.json())?.[0];
+      const tier = typeof row?.tier === "string" ? row.tier : "free";
+      const expMs = row?.expires_at ? new Date(row.expires_at).getTime() : null;
+      const pro = (tier === "pro" || tier === "founder_pro") && (expMs === null || expMs > Date.now());
+      if (!pro) {
+        return json({
+          success: false,
+          error: "pro_required",
+          message: "خارطة المهارات بالذكاء الاصطناعي في باقة فكرة Pro.",
+        }, 402);
+      }
+    }
+
     const body = await req.json().catch(() => ({}));
     const skill = String(body.skill_title ?? "").trim().slice(0, 80) || "Flutter";
     const level = ["beginner", "intermediate", "advanced"].includes(body.current_level)

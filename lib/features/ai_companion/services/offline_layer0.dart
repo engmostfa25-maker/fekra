@@ -117,6 +117,38 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
     if (owe.isNotEmpty) parts.add('عليك: ${fmt(owe)}');
     if (owed.isNotEmpty) parts.add('ليك: ${fmt(owed)}');
     return OfflineReply(parts.isEmpty ? 'مفيش ديون متسجلة.' : '${parts.join('. ')}.', '');
+  } else if (has(r'(فاضل كام يوم|باقي كام يوم|كام يوم للقبض|كام يوم على القبض)')) {
+    final days = num0(ctx['days_until_salary']);
+    if (days != null) return OfflineReply('فاضل ${days.round()} يوم على القبض.', '');
+  } else if (has(r'(راتبي|مرتبي|الراتب|المرتب)') && has(r'(كام|قد ايه|قد إيه)')) {
+    final salary = num0(ctx['monthly_salary']);
+    final free = num0(ctx['free_after_commitments']);
+    if (salary != null) {
+      return OfflineReply(
+          'راتبك ${egp(salary)}${free != null ? '، وفاضل منه بعد الالتزامات ${egp(free)}' : ''}.',
+          '');
+    }
+  } else if (has(r'(التزاماتي|الالتزامات|المصاريف الثابتة)') &&
+      has(r'(كام|قد ايه|قد إيه)')) {
+    final committed = num0(ctx['monthly_commitments_total']);
+    if (committed != null) {
+      return OfflineReply('التزاماتك الشهرية ${egp(committed)}.', '');
+    }
+  } else if (has(r'(اهدافي|أهدافي|هدفي|الاهداف|الأهداف)') && !advice) {
+    final goals = ctx['goals'];
+    if (goals is List && goals.isNotEmpty) {
+      final lines = <String>[];
+      for (final g in goals.take(3)) {
+        if (g is! Map) continue;
+        final title = g['title']?.toString() ?? '';
+        final pct = num0(g['progress_percent']);
+        if (title.isEmpty) continue;
+        lines.add('$title${pct != null ? ' (${pct.round()}%)' : ''}');
+      }
+      if (lines.isNotEmpty) {
+        return OfflineReply('أهدافك: ${lines.join('، ')}.', '');
+      }
+    }
   }
 
   // ---- Commands (handed to the confirm sheet, which parses locally) ----

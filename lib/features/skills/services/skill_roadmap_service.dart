@@ -37,6 +37,10 @@ class SkillRoadmapService {
     } catch (_) {}
 
     try {
+      // خارطة المهارات بالذكاء الاصطناعي في Pro؛ المجاني بياخد الخطة المحلية.
+      if (!await _proEntitled()) {
+        throw StateError('pro_required');
+      }
       final response = await supabase.functions.invoke(
         'generate-skill-roadmap',
         body: {
@@ -115,6 +119,17 @@ class SkillRoadmapService {
     'السبت': 6,
     'الأحد': 7, 'الاحد': 7,
   };
+
+  /// الاشتراك بيتقرأ من السيرفر (get_my_entitlement)، مش من حالة الجهاز.
+  Future<bool> _proEntitled() async {
+    try {
+      final res = await supabase.rpc('get_my_entitlement');
+      if (res is Map) return res['active'] == true;
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// 2. Atomic Save to Drift SQLite and Auto-Scheduling into EventsTable.
   /// On days that are not work days, sessions use [vacationMinutes] (the
