@@ -10,6 +10,7 @@ import '../../../providers/fekra_provider.dart';
 import '../../../services/auth_service.dart';
 import '../services/phone_activation.dart';
 import '../services/profile_restore.dart';
+import '../../profile/services/profile_media_service.dart';
 import '../services/post_auth_route.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -120,6 +121,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         });
         return;
       }
+      // الصورة: البروفايل بيتخزن فيه مسار، والرابط الموقّع بيتولد بدري هنا
+      // عشان أول فتح على جهاز جديد مايشوفش صورة مكسورة.
+      try {
+        final uid = Supabase.instance.client.auth.currentUser?.id;
+        if (uid != null) {
+          unawaited(ProfileMediaService.prefetchAvatar(
+            ref.read(fekraProvider).profile.avatarUrl,
+            userId: uid,
+          ));
+        }
+      } catch (_) {}
     }
 
     if (!mounted) return;

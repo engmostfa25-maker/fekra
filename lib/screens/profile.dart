@@ -43,6 +43,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   late TextEditingController _expCtrl;
   bool _isUploading = false;
 
+  /// رابط الصورة الجاهز للعرض. بيتولد من المسار المتخزن في البروفايل،
+  /// ومش بنكتبه في البروفايل عشان مايتحفظش رابط بينتهي.
+  String? _avatarDisplay;
+
   @override
   void initState() {
     super.initState();
@@ -77,7 +81,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             profession: _profCtrl.text.trim().isEmpty ? current.profession : _profCtrl.text.trim(),
             monthlySalary: double.tryParse(_salaryCtrl.text) ?? current.monthlySalary,
             targetSkill: _skillCtrl.text.trim().isEmpty ? current.targetSkill : _skillCtrl.text.trim(),
-            specialization: _specCtrl.text.trim(),
+            // فاضي معناها «سيب اللي عندك»: الشاشة ممكن تكون اتبنت قبل ما
+            // بيانات الحساب توصل، والحفظ وقتها كان بيمسح التخصص.
+            specialization: _specCtrl.text.trim().isEmpty
+                ? current.specialization
+                : _specCtrl.text.trim(),
             graduationYear: int.tryParse(_gradCtrl.text.trim()),
             yearsExperience: int.tryParse(_expCtrl.text.trim()),
           ),
@@ -90,20 +98,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  /// الرابط الموقّع للصورة صالح سنة، فبنجدده بهدوء كل ما الشاشة تفتح.
+  /// البروفايل المتخزن فيه مسار الصورة (أو رابط قديم)، والرابط الموقّع
+  /// بيتولد هنا للعرض بس — من غير ما نكتبه في البروفايل.
   Future<void> _refreshAvatarLink() async {
     final uid = _userId;
     if (uid == null) return;
-    try {
-      final url = await ProfileMediaService(supabase: Supabase.instance.client)
-          .avatarUrlFor(uid);
-      if (!mounted) return;
-      if (url != ref.read(fekraProvider).profile.avatarUrl) {
-        ref.read(fekraProvider.notifier).patchProfile(avatarUrl: url);
-      }
-    } catch (_) {
-      // مفيش صورة أو الرابط مش متاح: الشاشة بتعرض الحرف الأول عادي.
+    final stored = ref.read(fekraProvider).profile.avatarUrl;
+    final url = await ProfileMediaService.resolveAvatarUrl(stored, userId: uid);
+    if (!mounted) return;
+    if (url != _avatarDisplay) setState(() => _avatarDisplay = url);
+  }
+
+  /// الشاشة بتتبني مرة واحدة، فلو الحساب وصل بعد ما اتبنت (تسجيل دخول أو
+  /// سحب من السحابة) الخانات تفضل فاضية. بنملا الفاضي بس، عشان ما نمسحش
+  /// اللي المستخدم بيكتبه.
+  void _fillEmptyFieldsFromProfile(UserProfile p) {
+    void fill(TextEditingController c, String v) {
+      if (c.text.trim().isEmpty && v.trim().isNotEmpty) c.text = v;
     }
+
+    fill(_nameCtrl, p.fullName);
+    fill(_profCtrl, p.profession);
+    fill(_skillCtrl, p.targetSkill);
+    fill(_specCtrl, p.specialization);
+    fill(_gradCtrl, p.graduationYear?.toString() ?? '');
+    fill(_expCtrl, p.yearsExperience?.toString() ?? '');
   }
 
   /// رقم الموبايل المرتبط بالحساب، من غير ما توقع الشاشة لو
@@ -122,6 +141,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } catch (_) {
       return null;
     }
+  }
+
+  /// اللي بيتعرض دلوقتي: الرابط المولّد، أو رابط قديم متخزن في البروفايل.
+  String? _avatarSrc(UserProfile p) {
+    if (_avatarDisplay != null) return _avatarDisplay;
+    final stored = (p.avatarUrl ?? '').trim();
+    return stored.startsWith('http') ? stored : null;
   }
 
   void _toast(String message, {bool ok = false}) {
@@ -160,8 +186,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
 
       setState(() => _isUploading = true);
-      final url = await service.uploadAvatar(square, userId: uid);
-      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: url);
+      // بنحفظ المسار مش الرابط: الرابط بينتهي بعد سنة، والمسار لأ.
+      final path = await service.uploadAvatar(square, userId: uid);
+      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: path);
+      final url = await ProfileMediaService.resolveAvatarUrl(path, userId: uid);
+      if (mounted) setState(() => _avatarDisplay = url);
       _toast('اتحدّثت الصورة على حسابك.', ok: true);
     } on ProfileMediaException catch (e) {
       _toast(e.message);
@@ -236,6 +265,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final notifier = ref.read(fekraProvider.notifier);
     final p = state.profile;
     final s = state.settings;
+    // لو البروفايل اتغيّر والشاشة مفتوحة (سحب من السحابة بعد الدخول، أو
+    // تعديل من مكان تاني) بنملا الخانات اللي لسه فاضية.
+    ref.listen<UserProfile>(
+      fekraProvider.select((st) => st.profile),
+      (_, next) => _fillEmptyFieldsFromProfile(next),
+    );
+    if (_avatarDisplay == null && (p.avatarUrl ?? '').isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _refreshAvatarLink());
+    }
 
     final weeklyWorkHours = p.workDays.length * (p.workEndHour - p.workStartHour).clamp(0, 24);
     final budgetPct = s.monthlyBudgetLimit > 0
@@ -316,16 +354,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             CircleAvatar(
                               radius: 32,
                               backgroundColor: theme.brightness == Brightness.dark ? const Color(0xFF1E3A5F) : const Color(0xFFE5F1FF),
-                              backgroundImage: (p.avatarUrl ?? '').isNotEmpty
-                                  ? NetworkImage(p.avatarUrl!)
+                              backgroundImage: _avatarSrc(p) != null
+                                  ? NetworkImage(_avatarSrc(p)!)
                                   : null,
-                              onBackgroundImageError: (p.avatarUrl ?? '').isNotEmpty
+                              onBackgroundImageError: _avatarSrc(p) != null
                                   ? (_, __) {
-                                      // الرابط انتهى أو الصورة اتشالت: نرجع للحرف.
-                                      ref.read(fekraProvider.notifier).patchProfile(avatarUrl: '');
+                                      // الرابط انتهى أو الصورة اتشالت: نرجع للحرف
+                                      // من غير ما نمسح المسار المتخزن.
+                                      if (mounted) setState(() => _avatarDisplay = null);
                                     }
                                   : null,
-                              child: (p.avatarUrl ?? '').isNotEmpty
+                              child: _avatarSrc(p) != null
                                   ? null
                                   : Text(
                                 p.fullName.isNotEmpty ? p.fullName[0] : 'ف',

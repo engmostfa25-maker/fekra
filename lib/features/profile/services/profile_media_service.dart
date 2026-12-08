@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -39,12 +40,71 @@ class ProfileMediaService {
     return Uint8List.fromList(img.encodeJpg(resized, quality: quality));
   }
 
-  /// بيرفع الصورة ويرجع رابط موقّع طويل (سنة). المساحة خاصة، فمسار
-  /// /object/public بيرجع Bucket not found، والرابط الموقّع هو اللي بيفتح.
+  /// مسار صورة المستخدم في المساحة الخاصة.
+  static String avatarPathFor(String userId) => '$userId/avatar.jpg';
+
+  /// روابط الصورة المولّدة في الجلسة الحالية، عشان الشاشة ما توقّعش
+  /// الرابط كل ما تتبني من جديد.
+  static final Map<String, String> _avatarCache = {};
+
+  /// بيرفع الصورة وبيرجع **مسارها** مش رابط: الرابط الموقّع بينتهي بعد سنة،
+  /// والمسار بيفضل صح على أي جهاز وفي أي وقت.
   Future<String> uploadAvatar(Uint8List squareJpeg, {required String userId}) async {
-    final path = '$userId/avatar.jpg';
+    final path = avatarPathFor(userId);
     await _put(path, squareJpeg, 'image/jpeg');
-    return avatarUrlFor(userId);
+    _avatarCache.remove(path);
+    return path;
+  }
+
+  /// بيحوّل اللي متخزن في البروفايل لحاجة تتعرض: مسار (الطريقة الجديدة)
+  /// أو رابط موقّع قديم. الرابط القديم بيتساب زي ما هو طول ما هو صالح،
+  /// ولو انتهى بنوقّع مسار الصورة من جديد من غير ما نكتب في صف المستخدم.
+  static Future<String?> resolveAvatarUrl(String? stored, {required String userId}) async {
+    final v = (stored ?? '').trim();
+    if (v.isEmpty) return null;
+    final isUrl = v.startsWith('http');
+    if (isUrl && !_linkExpired(v)) return v;
+    final cached = _avatarCache[v];
+    if (cached != null) return cached;
+    final path = isUrl ? avatarPathFor(userId) : v;
+    try {
+      final client = Supabase.instance.client;
+      final url = await client.storage.from(bucket).createSignedUrl(path, 31536000);
+      _avatarCache[v] = url;
+      return url;
+    } on StorageException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// بعد قراءة حساب المستخدم عند تسجيل الدخول: نجهّز رابط الصورة بدري،
+  /// فأول جهاز جديد بيفتح مايشوفش صورة مكسورة.
+  static Future<void> prefetchAvatar(String? stored, {required String userId}) async {
+    if ((stored ?? '').trim().isEmpty) return;
+    await resolveAvatarUrl(stored, userId: userId);
+  }
+
+  /// هل الرابط الموقّع ده انتهى؟ بنقرا exp من غير ما نفكّه بمكتبة.
+  static bool _linkExpired(String url) {
+    try {
+      final token = Uri.parse(url).queryParameters['token'];
+      if (token == null) return false;
+      final parts = token.split('.');
+      if (parts.length < 2) return false;
+      final payload = parts[1];
+      final normalized = base64Url.normalize(payload);
+      final map = jsonDecode(utf8.decode(base64Url.decode(normalized)));
+      if (map is! Map) return false;
+      final exp = map['exp'];
+      if (exp is! num) return false;
+      final expiresAt = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000, isUtc: true);
+      // هامش يوم: لو قرّب ينتهي بنجدده بدل ما يبان مكسور.
+      return DateTime.now().toUtc().isAfter(expiresAt.subtract(const Duration(days: 1)));
+    } catch (_) {
+      return false;
+    }
   }
 
   /// رابط موقّع للصورة صالح سنة. بيتولّد من جديد عند تسجيل الدخول لو
