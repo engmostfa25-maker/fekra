@@ -4,17 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../providers/fekra_provider.dart';
+import '../subscription/entitlement_service.dart';
+
 /// إيقاف الحساب مؤقتاً — مش حذف.
 ///
 /// البان في المصادقة بيقفل الدخول لمدة يختارها المستخدم، و user_limits.blocked
 /// بيوقف المساعد. مفيش أي بيانات بتتمسح، لا على السيرفر ولا على الجهاز، فالحساب
 /// بيرجع بنفس الإيميل وبنفس كل حاجة لما المدة تخلص.
 Future<void> confirmAndPauseAccount(BuildContext context, WidgetRef ref) async {
+  // الباقة بتتسأل من السيرفر قبل ما نعرض الشيت، عشان سطر التجديد مايظهرش
+  // لحد مش مشترك. لو مفيش نت بنرجع لآخر حالة معروفة على الجهاز.
+  final hasSubscription = await _hasActiveSubscription(ref);
+  if (!context.mounted) return;
   final days = await showModalBottomSheet<int>(
     context: context,
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
-    builder: (_) => const PauseAccountSheet(),
+    builder: (_) => PauseAccountSheet(showBillingWarning: hasSubscription),
   );
   if (days == null || !context.mounted) return;
 
@@ -78,11 +85,28 @@ Future<void> confirmAndPauseAccount(BuildContext context, WidgetRef ref) async {
   }
 }
 
+/// هل الحساب مشترك فعلاً دلوقتي؟ الحقيقة من السيرفر، والجهاز بديل وقت
+/// ما الشبكة تكون واقعة.
+Future<bool> _hasActiveSubscription(WidgetRef ref) async {
+  // مهلة قصيرة: الشيت بيفتح بعد السؤال، فمش هنستنى الشبكة على الفاضي.
+  final remote = await EntitlementService.fetchActive()
+      .timeout(const Duration(seconds: 3), onTimeout: () => null);
+  if (remote != null) return remote;
+  try {
+    return ref.read(fekraProvider).settings.isPro;
+  } catch (_) {
+    return false;
+  }
+}
+
 String _arDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
 /// شيت اختيار المدة. منفصل في widget عشان يتعرض ويتصوّر لوحده.
 class PauseAccountSheet extends StatefulWidget {
-  const PauseAccountSheet({Key? key}) : super(key: key);
+  /// بيظهر سطر التجديد بس لما يكون فيه اشتراك شغال فعلاً.
+  final bool showBillingWarning;
+
+  const PauseAccountSheet({Key? key, this.showBillingWarning = false}) : super(key: key);
 
   @override
   State<PauseAccountSheet> createState() => _PauseAccountSheetState();
@@ -109,7 +133,8 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
       child: SafeArea(
         top: false,
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -142,6 +167,7 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
                     children: [
                       Text(
                         'إيقاف الحساب مؤقتاً',
+                        textAlign: TextAlign.right,
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 17,
@@ -152,6 +178,7 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
                       const SizedBox(height: 2),
                       Text(
                         'ده مش حذف — بياناتك بتفضل زي ما هي',
+                        textAlign: TextAlign.right,
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12,
@@ -178,6 +205,7 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
                   Expanded(
                     child: Text(
                       'مش هتقدر تدخل التطبيق طول المدة، وبعدها بترجع بنفس الإيميل وتلاقي كل حاجة مكانها: المصاريف، المواعيد، دفتر الناس، والباقة.',
+                      textAlign: TextAlign.right,
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 12,
@@ -189,6 +217,36 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
                 ],
               ),
             ),
+            if (widget.showBillingWarning) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF3B30).withValues(alpha: dark ? 0.14 : 0.07),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(CupertinoIcons.creditcard, color: Color(0xFFFF3B30), size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'باقتك Pro شغالة وهتتجدد كل شهر حتى وانت موقّف الحساب، لأن الاشتراك متسجل في Google Play. '
+                        'لو عايز الدفع يقف، الغي الاشتراك من Play Store ← الاشتراكات. إحنا مش بنقدر نلغيه عنك.',
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12,
+                          height: 1.5,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             for (final o in _options) ...[
               _OptionRow(
@@ -225,6 +283,7 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -277,6 +336,7 @@ class _OptionRow extends StatelessWidget {
                   children: [
                     Text(
                       title,
+                      textAlign: TextAlign.right,
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 14,
@@ -287,6 +347,7 @@ class _OptionRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
+                      textAlign: TextAlign.right,
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontSize: 11,
