@@ -1006,10 +1006,9 @@ class CommandExecutionRouter {
         return _ClauseTime(nearestFuture(rawH), true, guess: true);
       }
       if (rawH == 12 && !hasMeridiem) {
-        final noon = DateTime(baseDay.year, baseDay.month, baseDay.day, 12, minute);
-        final midnight = DateTime(baseDay.year, baseDay.month, baseDay.day, 0, minute);
-        final nextMidnight = midnight.isAfter(now) ? midnight : midnight.add(const Duration(days: 1));
-        return _ClauseTime(noon.isAfter(now) ? noon : nextMidnight, true, guess: true);
+        // «12:05» من غير ص/م معناها نص الليل أو نص النهار. نفس قاعدة أقرب
+        // فرصة جاية: 00:05 النهاردة، 12:05 النهاردة، ولا 00:05 بكرة.
+        return _ClauseTime(nearestFuture(0), true, guess: true);
       }
       if (rawH >= 1 && rawH <= 11) {
         if (!isMorning || isExplicitNight) {
