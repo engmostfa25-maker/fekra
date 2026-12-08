@@ -1830,6 +1830,15 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (ok) {
       if (!state.cloudSynced) state = state.copyWith(cloudSynced: true);
       if (!_firstSync.isCompleted) _firstSync.complete();
+      // الكاش بقى موجود للحساب ده على الجهاز: من هنا ورايح التطبيق بيفتح من
+      // الكاش فورًا والمزامنة بتشتغل ورا الشاشات.
+      try {
+        final uid = Supabase.instance.client.auth.currentUser?.id;
+        if (uid != null) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('fekra_cache_ready_$uid', true);
+        }
+      } catch (_) {}
     }
     return ok;
   }

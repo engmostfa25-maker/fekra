@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/ai_companion/screens/usage_access_screen.dart';
 import 'package:go_router/go_router.dart';
@@ -25,6 +26,7 @@ import 'core/utils/platform_settings.dart';
 import 'features/notifications/screens/notification_diagnostics_screen.dart';
 import 'features/notifications/screens/notification_permissions_screen.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
+import 'features/auth/presentation/startup_gate_view.dart';
 import 'models/fekra_models.dart';
 import 'features/wallet/services/bank_notification_service.dart';
 import 'features/wallet/widgets/bank_tx_confirm_sheet.dart';
@@ -103,15 +105,19 @@ void main() async {
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
-class AuthGate extends StatefulWidget {
+class AuthGate extends ConsumerStatefulWidget {
   const AuthGate({Key? key}) : super(key: key);
 
   @override
-  State<AuthGate> createState() => _AuthGateState();
+  ConsumerState<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _AuthGateState extends ConsumerState<AuthGate> {
   var _isDisposed = false;
+
+  /// البوابة: بنعرض تحميل لحد ما نسخة الحساب توصل، ولو فشلت بنعرض «جرب تاني».
+  StartupPhase _phase = StartupPhase.loading;
+  bool _retrying = false;
 
   @override
   void initState() {
@@ -135,6 +141,9 @@ class _AuthGateState extends State<AuthGate> {
 
   Future<void> _checkRouting() async {
     if (_isDisposed || !mounted) return;
+    if (_phase != StartupPhase.loading) {
+      setState(() => _phase = StartupPhase.loading);
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
       final hasCompletedOnboarding = prefs.getBool('hasCompletedOnboarding') ??
@@ -157,9 +166,47 @@ class _AuthGateState extends State<AuthGate> {
       if (_isDisposed || !mounted) return;
       if (!onboardedAlready) {
         context.go('/onboarding');
-      } else if (session == null && !hasLocalAuthSession) {
+        return;
+      }
+      if (session == null && !hasLocalAuthSession) {
         context.go('/auth');
-      } else if (PhoneActivation.needed(session)) {
+        return;
+      }
+
+      // بوابة الدخول: مفيش شاشة تطبيق قبل ما نسخة الحساب توصل. أي شاشة بتتفتح
+      // قبل كده بتعرض بيانات ناقصة، والعميل يفتكر إن حسابه ضاع.
+      if (session != null) {
+        // الكاش على الجهاز هو المسار الأساسي: لو الحساب ده نزل على الجهاز قبل
+        // كده، التطبيق بيفتح فورًا من الكاش والمزامنة بتشتغل ورا الشاشات.
+        // البوابة بتستنى بس أول مرة: حساب لسه ما نزلش على الجهاز ده خالص.
+        final cached = prefs.getBool('fekra_cache_ready_${session.user.id}') ?? false;
+        if (cached) {
+          unawaited(ref.read(fekraProvider.notifier).syncFromCloud());
+        } else {
+          var ok = false;
+          try {
+            // مهلة: السبينر ما يفضلش يلف للأبد.
+            ok = await ref
+                .read(fekraProvider.notifier)
+                .syncFromCloud()
+                .timeout(const Duration(seconds: 30));
+          } catch (e) {
+            debugPrint('AuthGate first sync warning: $e');
+            ok = false;
+          }
+          if (_isDisposed || !mounted) return;
+          if (!ok) {
+            setState(() {
+              _phase = StartupPhase.failed;
+              _retrying = false;
+            });
+            return;
+          }
+        }
+      }
+
+      if (_isDisposed || !mounted) return;
+      if (PhoneActivation.needed(session)) {
         context.go('/activate-phone');
       } else if (!setUpAlready) {
         context.go('/quick-setup');
@@ -172,60 +219,19 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    await _checkRouting();
+    if (!_isDisposed && mounted) setState(() => _retrying = false);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return Scaffold(
-      backgroundColor: theme.scaffoldBackgroundColor,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF007AFF), Color(0xFF5856D6)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF007AFF).withValues(alpha: isDark ? 0.35 : 0.2),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: const Icon(CupertinoIcons.sparkles, color: Colors.white, size: 40),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'فكرة • Fekra',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '«قولها في ريكورد، وفكرة هترتبلك حياتك»',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 36),
-            const CupertinoActivityIndicator(radius: 12),
-          ],
-        ),
-      ),
+    return StartupGateView(
+      phase: _phase,
+      retrying: _retrying,
+      onRetry: _retry,
     );
   }
 }
@@ -348,6 +354,8 @@ class FekraApp extends ConsumerStatefulWidget {
 }
 
 class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
+  /// متابعة النت: أول ما يرجع، بنرفع اللي اتسجل أوفلاين.
+  StreamSubscription<List<ConnectivityResult>>? _netSub;
   Timer? _overlayTimer;
   StreamSubscription<BankNotification>? _bankSub;
 
@@ -370,6 +378,12 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     _overlayTimer = Timer(const Duration(seconds: 2), () {
       FloatingAvatarService.restoreIfEnabled();
       _handleOverlayRequest();
+    });
+    _netSub = Connectivity().onConnectivityChanged.listen((results) {
+      final online = results.any((r) => r != ConnectivityResult.none);
+      if (!online) return;
+      // النت رجع: مفيش أي حاجة تتساب على الجهاز لوحدها.
+      unawaited(ref.read(fekraProvider.notifier).syncFromCloud());
     });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
     SmartReminderService.blockedNotice.addListener(_onNotificationsBlocked);
@@ -565,6 +579,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _netSub?.cancel();
     _overlayTimer?.cancel();
     _bankSub?.cancel();
     _widgetTapSub?.cancel();
