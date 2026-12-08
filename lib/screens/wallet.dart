@@ -6,6 +6,7 @@ import '../providers/fekra_provider.dart';
 import '../widgets/fekra_shell.dart';
 import 'commitments_screen.dart';
 import 'freelance_screen.dart';
+import '../core/format/signed_money.dart';
 
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({Key? key}) : super(key: key);
@@ -19,7 +20,7 @@ class WalletScreen extends ConsumerWidget {
     // نفس حكم الرئيسية: قبل ما نسخة الحساب توصل، مفيش صفر بنعرضه.
     String fmt(double v) => !state.dataReady
         ? '…'
-        : (state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur');
+        : (state.hideBalances ? '•••••' : '${formatAmount(v)} $cur');
     final spendLimit = state.settings.monthlyBudgetLimit > 0 ? state.settings.monthlyBudgetLimit : 15000.0;
     final limitProgress = (state.totalExpenses / spendLimit).clamp(0.05, 1.0);
 
