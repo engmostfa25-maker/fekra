@@ -7,6 +7,17 @@ import 'package:fekra/features/ai_router/services/command_execution_router.dart'
 /// الجملة اللي قالها بالظبط: «الدكتور محمود الساعه بالظبط 11:49».
 /// الحالة القديمة: الوقت ضاع، واتحسب now + ساعتين (11:48 بالليل -> 1:48 ص)،
 /// والاسم اترمي والعنوان بقى «موعد كشف طبي وعيادة».
+/// أقرب فرصة جاية للساعة دي (نفس قاعدة القارئ): الصبح النهاردة، بالليل
+/// النهاردة، ولا بكرة الصبح. عشان الاختبار ميعلقش على ساعة تشغيله.
+DateTime nearestFuture(int h, int m) {
+  final now = DateTime.now();
+  final am = DateTime(now.year, now.month, now.day, h, m);
+  if (am.isAfter(now)) return am;
+  final pm = am.add(const Duration(hours: 12));
+  if (pm.isAfter(now)) return pm;
+  return am.add(const Duration(days: 1));
+}
+
 void main() {
   late AppDatabase db;
   late CommandExecutionRouter router;
@@ -21,17 +32,20 @@ void main() {
     final r = await router.parseInput(
         text: 'الدكتور محمود الساعه بالظبط 11:49', localOnly: true);
     final e = r.events.single;
-    expect(e.startTime.hour, 23);
+    final expected = nearestFuture(11, 49);
+    expect(e.startTime.hour, expected.hour);
     expect(e.startTime.minute, 49);
     expect(e.title, contains('محمود'));
-    expect(e.timeNeedsConfirm, isFalse);
+    // مفيش «الصبح» ولا «بالليل» في جملته، فالوقت متعلّم كتخمين يتغيّر بلمسة.
+    expect(e.timeNeedsConfirm, isTrue);
   });
 
   test('كلمات حشو تانية بين الساعة والرقم', () async {
     for (final filler in ['بالظبط', 'كمان', 'حوالي', 'تقريباً', 'بالتحديد']) {
       final r = await router.parseInput(
           text: 'الدكتور محمود الساعه $filler 11:49', localOnly: true);
-      expect(r.events.single.startTime.hour, 23, reason: filler);
+      final expected = nearestFuture(11, 49);
+      expect(r.events.single.startTime.hour, expected.hour, reason: filler);
       expect(r.events.single.startTime.minute, 49, reason: filler);
     }
   });
@@ -50,11 +64,13 @@ void main() {
     expect(r.events.single.timeNeedsConfirm, isTrue);
   });
 
-  test('المواعيد القديمة زي ما هي', () async {
+  test('«بكرة الساعة 10» من غير ص/م: الساعة زي ما هي ومتعلّمة كتخمين', () async {
     final r = await router.parseInput(
         text: 'عندي موعد دكتور بكرة الساعة 10', localOnly: true);
     final e = r.events.single;
-    expect(e.startTime.hour, 22);
-    expect(e.timeNeedsConfirm, isFalse);
+    // «بكرة» بتحدد اليوم، والساعة من غير «الصبح» بتاخد أقرب فرصة جاية =
+    // بكرة 10 الصبح، ومتعلّمة عشان تظهر بالبرتقالي في شاشة المراجعة.
+    expect(e.startTime.hour, 10);
+    expect(e.timeNeedsConfirm, isTrue);
   });
 }

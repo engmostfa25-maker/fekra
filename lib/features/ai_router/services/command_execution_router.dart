@@ -987,20 +987,38 @@ class CommandExecutionRouter {
           clause.contains('بعد الظهر') ||
           clause.contains('بعد الضحى') ||
           clause.contains('بعد الضحي');
+      final hasMeridiem = isMorning || isExplicitNight || isAfterNoon;
+
+      // «الساعة 9» من غير «الصبح» ولا «بالليل»: بنختار أقرب فرصة جاية
+      // (النهاردة الصبح، النهاردة بالليل، ولا بكرة الصبح)، وبنعلّمها تخمين
+      // عشان تطلع في الشاشة بالبرتقالي وتتغيّر بلمسة واحدة.
+      DateTime nearestFuture(int amHour) {
+        final am = DateTime(baseDay.year, baseDay.month, baseDay.day, amHour, minute);
+        final pm = am.add(const Duration(hours: 12));
+        if (am.isAfter(now)) return am;
+        if (pm.isAfter(now)) return pm;
+        return am.add(const Duration(days: 1));
+      }
+
       var hour = rawH;
-      // تخمين: «الساعة 9» من غير «الصبح» مش معروف ص ولا م، و«12» لوحدها
-      // مش معروف نص الليل ولا نص النهار. بنقراها بس بنعلّم إنها تخمين.
       var guessed = false;
+      if (rawH >= 1 && rawH <= 11 && !hasMeridiem) {
+        return _ClauseTime(nearestFuture(rawH), true, guess: true);
+      }
+      if (rawH == 12 && !hasMeridiem) {
+        final noon = DateTime(baseDay.year, baseDay.month, baseDay.day, 12, minute);
+        final midnight = DateTime(baseDay.year, baseDay.month, baseDay.day, 0, minute);
+        final nextMidnight = midnight.isAfter(now) ? midnight : midnight.add(const Duration(days: 1));
+        return _ClauseTime(noon.isAfter(now) ? noon : nextMidnight, true, guess: true);
+      }
       if (rawH >= 1 && rawH <= 11) {
         if (!isMorning || isExplicitNight) {
-          hour = rawH + 12; // Default 1..11 in appointments/classes to PM (e.g. 8:00 -> 20:00)
+          hour = rawH + 12;
         }
       } else if (rawH == 12 && isMorning) {
         hour = 0;
       } else if (rawH == 12 && isExplicitNight) {
         hour = 0; // 12 بالليل = نص الليل
-      } else if (rawH == 12 && !isAfterNoon) {
-        guessed = true;
       }
 
       if (clause.contains('الا ربع') || clause.contains('إلا ربع')) {

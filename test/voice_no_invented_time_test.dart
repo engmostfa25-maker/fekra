@@ -44,11 +44,16 @@ void main() {
     expect(e.startTime.hour, 15);
   });
 
-  test('الساعة اللي قالها زي ما هي', () async {
+  test('الساعة اللي قالها زي ما هي، ومتعلّمة كتخمين لو مفيش ص/م', () async {
     final r = await router.parseInput(
         text: 'عندي موعد دكتور بكرة الساعة 10', localOnly: true);
     final e = r.events.single;
-    expect(e.timeNeedsConfirm, isFalse);
-    expect(e.startTime.hour, 22);
+    expect(e.startTime.hour, 10);
+    expect(e.timeNeedsConfirm, isTrue);
+    // ولو قال «الصبح» بتبقى مؤكدة من غير أي تخمين.
+    final r2 = await router.parseInput(
+        text: 'عندي موعد دكتور بكرة الساعة 10 الصبح', localOnly: true);
+    expect(r2.events.single.timeNeedsConfirm, isFalse);
+    expect(r2.events.single.startTime.hour, 10);
   });
 }
