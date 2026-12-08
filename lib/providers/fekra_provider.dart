@@ -1884,6 +1884,41 @@ class FekraNotifier extends StateNotifier<FekraState> {
     );
   }
 
+  Set<String> get transactionIdSnapshot => state.transactions.map((t) => t.id).toSet();
+  Set<String> get eventIdSnapshot => state.events.map((e) => e.id).toSet();
+
+  /// Removes rows that a confirmed voice save added to the state. The Undo
+  /// button used to delete only the database rows, so the transaction stayed in
+  /// the wallet, stayed in the totals and was pushed to the cloud while the
+  /// snackbar said it had been undone.
+  void removeRows({
+    Set<String> transactionIds = const {},
+    Set<String> eventIds = const {},
+  }) {
+    if (transactionIds.isEmpty && eventIds.isEmpty) return;
+    final keptTxs = [
+      for (final t in state.transactions)
+        if (!transactionIds.contains(t.id)) t,
+    ];
+    // A person's balance is rebuilt from their ledger without the opening
+    // balance backfill: an undo must be able to take a debt back to zero.
+    final people = [
+      for (final p in state.people)
+        p.copyWith(
+          netBalance:
+              buildPersonLedger(person: p, transactions: keptTxs).closingBalance,
+        ),
+    ];
+    _setStateAndPersist(state.copyWith(
+      transactions: keptTxs,
+      events: [
+        for (final e in state.events)
+          if (!eventIds.contains(e.id)) e,
+      ],
+      people: people,
+    ));
+  }
+
   void queueOfflineVoice(String rawText) {
     final log = OfflineVoiceLog(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
