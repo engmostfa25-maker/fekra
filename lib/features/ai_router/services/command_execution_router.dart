@@ -839,6 +839,40 @@ class CommandExecutionRouter {
     return null;
   }
 
+  /// المدة اللي المستخدم قالها بنفسه، أو null لو مقلش.
+  /// «نص ساعة» = 30، «ساعتين» = 120، «ساعة ونص» = 90، «45 دقيقة» = 45.
+  /// «الساعة 9» مش مدة (الـ«ال» قبلها).
+  static int? _durationFromClause(String clause) {
+    if (clause.contains('نص ساعة') ||
+        clause.contains('نصف ساعة') ||
+        clause.contains('نص ساعه') ||
+        clause.contains('نصف ساعه')) {
+      return 30;
+    }
+    if (clause.contains('ساعتين') || clause.contains('ساعتان')) return 120;
+    if (clause.contains('ساعة ونص') ||
+        clause.contains('ساعه ونص') ||
+        clause.contains('ساعة ونصف') ||
+        clause.contains('ساعه ونصف')) {
+      return 90;
+    }
+    final hours = RegExp(r'(\d{1,2})\s*(?:ساعات|ساعة|ساعه)').firstMatch(clause);
+    if (hours != null) {
+      final v = int.tryParse(hours.group(1) ?? '');
+      if (v != null && v > 0 && v <= 24) return v * 60;
+    }
+    final mins = RegExp(r'(\d{1,3})\s*(?:دقيقة|دقيقه|دقايق|دقائق)').firstMatch(clause);
+    if (mins != null) {
+      final v = int.tryParse(mins.group(1) ?? '');
+      if (v != null && v > 0 && v <= 600) return v;
+    }
+    if (RegExp(r'(?<!ال)ساع[ةه](?!\s*\d)').hasMatch(clause) &&
+        !RegExp(r'الساع[ةه]').hasMatch(clause)) {
+      return 60;
+    }
+    return null;
+  }
+
   /// كلمات مش أسماء ناس لو جت بعد «دكتور».
   static const List<String> _nameStopWords = <String>[
     'عيادة', 'عياده', 'كشف', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'يوم',
@@ -1088,6 +1122,8 @@ class CommandExecutionRouter {
     if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
       final resolvedTime = _resolveClauseDateTime(clause, now, prayerTimes);
       final startTime = resolvedTime.at;
+      // المدة اللي قالها بنفسه. لو مقلش: مفيش 45 ولا 60 — الشاشة تسأله.
+      final statedDuration = _durationFromClause(clause);
       final eventsBefore = events.length;
 
       if (isClass) {
@@ -1112,7 +1148,8 @@ class CommandExecutionRouter {
           category: 'class_lesson',
           subjectName: subject,
           startTime: startTime,
-          durationMinutes: 90,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       } else if (isDoctor) {
@@ -1137,7 +1174,8 @@ class CommandExecutionRouter {
               ? 'الدكتور $doctorName'
               : (specialty.isNotEmpty ? 'دكتور $specialty' : 'العيادة'),
           startTime: startTime,
-          durationMinutes: 45,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       } else if (isWork) {
@@ -1145,7 +1183,8 @@ class CommandExecutionRouter {
           title: clause.contains('اجتماع') ? 'اجتماع عمل' : 'موعد عمل وشفت',
           category: 'appointment',
           startTime: startTime,
-          durationMinutes: 120,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       } else if (isStudy) {
@@ -1154,7 +1193,8 @@ class CommandExecutionRouter {
           title: 'جلسة مذاكرة وتركيز',
           category: 'study_session',
           startTime: startTime,
-          durationMinutes: 60,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: isCall ? 'voice_call' : 'notification',
         ));
       } else {
@@ -1162,7 +1202,8 @@ class CommandExecutionRouter {
           title: clause.contains('تمرين') ? 'موعد تمرين ورياضة' : (clause.contains('مقابلة') || clause.contains('مقابله') ? 'مقابلة هامة' : 'مشوار وميعاد شخصي'),
           category: 'appointment',
           startTime: startTime,
-          durationMinutes: 60,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       }
