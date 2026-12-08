@@ -36,6 +36,7 @@ const List<String> kSyncedLists = [
   'skills',
   'skillSteps',
   'templates',
+  'goalPlans',
 ];
 
 /// Map sections merged field by field.

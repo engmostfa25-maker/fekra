@@ -21,6 +21,7 @@ import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/templates/template_models.dart';
+import '../features/goal_plan/goal_plan_models.dart';
 import '../features/suggestions/gap_finder.dart';
 import '../features/suggestions/gap_suggestion_service.dart';
 
@@ -55,6 +56,8 @@ class FekraState {
   final Map<String, dynamic> muslim;
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
+  /// خطط التكاليف المرتبطة بالأهداف الكبيرة (مراحل وبنود).
+  final List<GoalPlan> goalPlans;
 
   const FekraState({
     required this.profile,
@@ -72,6 +75,7 @@ class FekraState {
     this.authProviderName = 'Google',
     this.muslim = const {},
     this.templates = const [],
+    this.goalPlans = const [],
   });
 
   // Computed getters
@@ -152,6 +156,7 @@ class FekraState {
     String? authProviderName,
     Map<String, dynamic>? muslim,
     List<ItemTemplate>? templates,
+    List<GoalPlan>? goalPlans,
   }) {
     return FekraState(
       profile: profile ?? this.profile,
@@ -169,6 +174,7 @@ class FekraState {
       authProviderName: authProviderName ?? this.authProviderName,
       muslim: muslim ?? this.muslim,
       templates: templates ?? this.templates,
+      goalPlans: goalPlans ?? this.goalPlans,
     );
   }
 }
@@ -576,6 +582,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'authProviderName': s.authProviderName,
         'muslim': s.muslim,
         'templates': s.templates.map((t) => t.toJson()).toList(),
+        'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'profile': {
           'fullName': s.profile.fullName,
           'profession': s.profile.profession,
@@ -736,6 +743,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       authProviderName: map['authProviderName'] as String? ?? 'Google',
       muslim: map['muslim'] is Map ? Map<String, dynamic>.from(map['muslim'] as Map) : const {},
       templates: ItemTemplate.listFromJson(map['templates']),
+      goalPlans: GoalPlan.listFromJson(map['goalPlans']),
       profile: UserProfile(
         fullName: prof['fullName'] as String? ?? '',
         profession: prof['profession'] as String? ?? '',
@@ -1361,7 +1369,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
     );
   }
 
-  void updateGoal(String id, {String? title, double? targetAmount}) {
+  void updateGoal(
+    String id, {
+    String? title,
+    double? targetAmount,
+    double? monthlyAmount,
+  }) {
     final t = title?.trim();
     _setStateAndPersist(state.copyWith(goals: [
       for (final g in state.goals)
@@ -1369,9 +1382,21 @@ class FekraNotifier extends StateNotifier<FekraState> {
             ? g.copyWith(
                 title: (t == null || t.isEmpty) ? null : t,
                 targetAmount: (targetAmount != null && targetAmount > 0) ? targetAmount : null,
+                monthlyAllocation:
+                    (monthlyAmount != null && monthlyAmount > 0) ? monthlyAmount : null,
               )
             : g,
     ]));
+  }
+
+  /// بتحفظ خطة التكاليف على الهدف. مفيش أي حركة فلوس هنا:
+  /// الخطة بتكتب إجماليها والقسط الشهري على الهدف، وخلاص.
+  void saveGoalPlan(GoalPlan plan) {
+    final others = [
+      for (final p in state.goalPlans)
+        if (p.goalId != plan.goalId) p,
+    ];
+    _setStateAndPersist(state.copyWith(goalPlans: [...others, plan]));
   }
 
   /// Cancels a goal. Its payment-log entries stay. The saved money either goes

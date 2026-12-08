@@ -1,0 +1,156 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-08",
+  "note": "كل الأرقام تقديرية بالجنيه المصري، والمستخدم بيقدر يغيّر أي رقم منها.",
+  "presets": [
+    {
+      "id": "wedding",
+      "kind": "personal",
+      "title": "جواز",
+      "subtitle": "شقة وفرش وتشطيبات وفرح",
+      "stages": [
+        {
+          "id": "apartment",
+          "title": "الشقة",
+          "items": [
+            { "id": "apartment_deposit", "title": "مقدم الشقة", "amount": 300000 },
+            { "id": "apartment_contract", "title": "عقد وتوثيق", "amount": 30000 },
+            { "id": "apartment_rent_advance", "title": "إيجار مقدم", "amount": 120000 }
+          ]
+        },
+        {
+          "id": "furniture",
+          "title": "الفرش",
+          "items": [
+            { "id": "room_master", "title": "أوضة النوم", "amount": 45000 },
+            { "id": "room_kids", "title": "أوضة الأطفال", "amount": 25000 },
+            { "id": "room_reception", "title": "الصالة", "amount": 22000 },
+            { "id": "room_kitchen", "title": "المطبخ", "amount": 60000 },
+            { "id": "room_bath", "title": "الحمام", "amount": 35000 },
+            { "id": "appliances", "title": "أجهزة (تلاجة/غسالة)", "amount": 25000 }
+          ]
+        },
+        {
+          "id": "finishing",
+          "title": "التشطيبات",
+          "items": [
+            { "id": "finishing_works", "title": "محارة وسباكة وكهربا", "amount": 120000 },
+            { "id": "finishing_floor", "title": "سيراميك وأرضيات", "amount": 60000 }
+          ]
+        },
+        {
+          "id": "wedding_party",
+          "title": "الفرح",
+          "items": [
+            { "id": "party_hall", "title": "القاعة", "amount": 80000 },
+            { "id": "party_clothes", "title": "الفستان والبدلة", "amount": 40000 }
+          ]
+        },
+        {
+          "id": "gifts",
+          "title": "الشبكة والمهر",
+          "items": [
+            { "id": "gifts_network", "title": "الشبكة", "amount": 60000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cafe",
+      "kind": "business",
+      "title": "كافيه بلدي",
+      "subtitle": "قهوة بلدي ومشاريب",
+      "stages": [
+        {
+          "id": "cafe_equipment",
+          "title": "المعدات",
+          "items": [
+            { "id": "cafe_machine", "title": "ماكينة إسبريسو", "amount": 180000 },
+            { "id": "cafe_grinder", "title": "مطحنة وثلاجة", "amount": 36000 }
+          ]
+        },
+        {
+          "id": "cafe_place",
+          "title": "المكان",
+          "items": [
+            { "id": "cafe_rent_first", "title": "الشهر الأول من الإيجار", "amount": 12000 },
+            { "id": "cafe_finishing", "title": "ديكور وتشطيب", "amount": 250000 }
+          ]
+        },
+        {
+          "id": "cafe_open",
+          "title": "الافتتاح",
+          "items": [
+            { "id": "cafe_stock", "title": "بضاعة أول شهر", "amount": 60000 },
+            { "id": "cafe_license", "title": "لافتة وتراخيص", "amount": 25000 },
+            { "id": "cafe_buffer", "title": "احتياطي", "amount": 90000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "supermarket",
+      "kind": "business",
+      "title": "سوبر ماركت",
+      "subtitle": "بقالة وأساسيات",
+      "stages": [
+        {
+          "id": "market_place",
+          "title": "المكان",
+          "items": [
+            { "id": "market_rent_first", "title": "الشهر الأول من الإيجار", "amount": 15000 },
+            { "id": "market_shelves", "title": "أرفف وتجهيز", "amount": 90000 }
+          ]
+        },
+        {
+          "id": "market_stock",
+          "title": "البضاعة",
+          "items": [
+            { "id": "market_goods", "title": "بضاعة أول شهر", "amount": 150000 },
+            { "id": "market_fridge", "title": "تلاجات عرض", "amount": 70000 }
+          ]
+        },
+        {
+          "id": "market_open",
+          "title": "الافتتاح",
+          "items": [
+            { "id": "market_license", "title": "تراخيص", "amount": 20000 },
+            { "id": "market_buffer", "title": "احتياطي", "amount": 50000 }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clothes",
+      "kind": "business",
+      "title": "محل هدوم",
+      "subtitle": "ملابس وأحذية",
+      "stages": [
+        {
+          "id": "shop_place",
+          "title": "المحل",
+          "items": [
+            { "id": "shop_rent_first", "title": "الشهر الأول من الإيجار", "amount": 14000 },
+            { "id": "shop_finishing", "title": "ديكور وتجهيز", "amount": 80000 }
+          ]
+        },
+        {
+          "id": "shop_stock",
+          "title": "البضاعة",
+          "items": [
+            { "id": "shop_goods", "title": "بضاعة أول شهر", "amount": 120000 },
+            { "id": "shop_mannequin", "title": "مانيكانات ومرايات", "amount": 20000 }
+          ]
+        },
+        {
+          "id": "shop_open",
+          "title": "الافتتاح",
+          "items": [
+            { "id": "shop_license", "title": "تراخيص ولافتة", "amount": 25000 },
+            { "id": "shop_buffer", "title": "احتياطي", "amount": 40000 }
+          ]
+        }
+      ]
+    }
+  ]
+}
