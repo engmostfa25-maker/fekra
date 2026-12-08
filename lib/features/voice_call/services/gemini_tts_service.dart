@@ -182,6 +182,10 @@ class GeminiTtsService {
     return t;
   }
 
+  /// آخر محاولة صوت اترفضت لأن الحساب مش Pro (402 من السيرفر). الواجهة
+  /// بتقراها وتعرض الترقية بدل ما تفضل ساكتة.
+  static bool blockedByPlan = false;
+
   /// Plays [text]. [onStart]/[onEnd] drive the speaking indicator.
   /// Returns true if Gemini audio started playing.
   static Future<bool> speak(String text,
@@ -194,6 +198,7 @@ class GeminiTtsService {
       return false;
     }
     final token = ++_token;
+    blockedByPlan = false;
     var announced = false;
     try {
       var bytes = _cache[spoken];
@@ -208,6 +213,7 @@ class GeminiTtsService {
             res.status >= 300 ||
             data is! Map ||
             data['audio'] is! String) {
+          if (res.status == 402) blockedByPlan = true;
           return false;
         }
         final raw = base64Decode(data['audio'] as String);

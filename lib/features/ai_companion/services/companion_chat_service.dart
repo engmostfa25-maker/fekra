@@ -1,4 +1,5 @@
 import '../../../core/services/device_timezone.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/companion_message.dart';
 import '../../../core/services/latency_probe.dart';
+import 'local_usage_counter.dart';
+import 'offline_layer0.dart';
 
 /// Monthly message allowance reported by the companion-chat function.
 /// Null on [CompanionReply.quota] means the server did not report one
@@ -86,6 +89,14 @@ class CompanionChatService {
     required Map<String, dynamic> appContext,
     String dialect = 'تلقائي',
   }) async {
+    // المسار المحلي الأول، قبل أي شبكة: نفس قواعد layer0 اللي في الصوت
+    // وبنفس بيانات المستخدم. الاستعلامات والأوامر اللي بتتطابق بتتجاوب من
+    // غير توكن ومن غير إنترنت، وبتتسجل local_device بتكلفة صفر.
+    final local = _localTurn(recentMessages, appContext, memorySummary);
+    if (local != null) {
+      LatencyProbe.mark('reply_received');
+      return local;
+    }
     LatencyProbe.mark('request_sent');
     var reply = await _sendOnce(
       recentMessages: recentMessages,
@@ -123,6 +134,29 @@ class CompanionChatService {
     }
     LatencyProbe.mark('reply_received');
     return reply;
+  }
+
+  /// بيرد محلياً لو الرسالة الأخيرة اتطابقت مع قواعد layer0. أي حاجة مش
+  /// متطابقة بترجع null وبتروح للموديل زي ما كانت.
+  CompanionReply? _localTurn(
+    List<CompanionMessage> recentMessages,
+    Map<String, dynamic> appContext,
+    String memorySummary,
+  ) {
+    if (recentMessages.isEmpty) return null;
+    final last = recentMessages.last;
+    if (last.role != 'user') return null;
+    final text = last.text.trim();
+    if (text.isEmpty) return null;
+    final hit = offlineLayer0(text, appContext);
+    if (hit == null) return null;
+    unawaited(LocalUsageCounter.increment());
+    return CompanionReply(
+      reply: hit.reply,
+      memorySummary: memorySummary,
+      actionText: hit.actionText.isEmpty ? null : hit.actionText,
+      layer: 'local_device',
+    );
   }
 
   Future<CompanionReply> _sendOnce({

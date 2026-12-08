@@ -100,7 +100,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             title: const Text('🎉 مبروك! فكرة Pro اتفعّلت'),
             content: Text(
               'اشتراكك اتفعّل لمدة $durationDays يوم'
-              '${expiresAtStr.isNotEmpty ? " (حتى $expiresAtStr)" : ""}.\n\nاستمتع الآن بكافة مزايا الذكاء الاصطناعي والمكالمات الصوتية والمزامنة السحابية غير المحدودة!',
+              '${expiresAtStr.isNotEmpty ? " (حتى $expiresAtStr)" : ""}.\n\nاستمتع بـ500 رسالة مساعد في الشهر، والردود الصوتية، ومكالمات التذكير، وخارطة المهارات.',
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
             actions: [
@@ -191,7 +191,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            'ذكاء اصطناعي من غير حدود • إنتاجية كاملة',
+                            'مساعد أذكى • صوت ومكالمات',
                             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -246,29 +246,36 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                       _FeatureRow(
                         icon: CupertinoIcons.waveform,
                         color: Color(0xFF007AFF),
-                        title: 'ذكاء اصطناعي غير محدود (Gemini 2.5 Flash)',
-                        subtitle: 'تسجيل صوتي وتحليل لمصاريفك ومواعيدك من غير حد يومي',
+                        title: 'المساعد الذكي: 500 رسالة في الشهر',
+                        subtitle: 'الباقة المجانية فيها 60 رسالة في الشهر، وPro بتوصلها لـ500',
+                      ),
+                      Divider(height: 20, thickness: 0.7),
+                      _FeatureRow(
+                        icon: CupertinoIcons.speaker_2_fill,
+                        color: Color(0xFF5856D6),
+                        title: 'ردود صوتية',
+                        subtitle: 'المساعد بيرد عليك بصوته، مش بنص على الشاشة بس',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.phone_fill,
                         color: Color(0xFF34C759),
-                        title: 'مكالمات تذكير حقيقية (CallKit + Arabic TTS)',
+                        title: 'مكالمات تذكير',
                         subtitle: 'شاشة رنين كاملة بتنطق اسم الميعاد والجلسة حتى لو الموبايل مقفول',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
-                        icon: CupertinoIcons.moon_stars_fill,
-                        color: Color(0xFF00897B),
-                        title: 'وضع المسلم الفلكي المتقدم Offline',
-                        subtitle: 'مواقيت صلاة مصرية دقيقة، وتنبيهات المواعيد بتحسب الصلاة',
+                        icon: CupertinoIcons.map_fill,
+                        color: Color(0xFF8B5CF6),
+                        title: 'خارطة المهارات بالذكاء الاصطناعي',
+                        subtitle: 'خطة مذاكرة مفصّلة لكل مهارة، بدل الخطة الجاهزة',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
-                        icon: CupertinoIcons.person_2_fill,
-                        color: Color(0xFF8B5CF6),
-                        title: 'دفتر حسابات الناس وتقارير PDF',
-                        subtitle: 'إدارة السلف والديون، ومشاركة كشف الحساب على واتساب',
+                        icon: CupertinoIcons.sparkles,
+                        color: Color(0xFF007AFF),
+                        title: 'كل حاجة تانية مفتوحة للكل',
+                        subtitle: 'المصاريف والمواعيد والصلاة ودفتر الناس والنسخ الاحتياطي',
                       ),
                     ],
                   ),

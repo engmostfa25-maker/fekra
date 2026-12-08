@@ -14,6 +14,11 @@ const corsHeaders = {
 // set it to 0 for no cap) and update PROJECT_DAILY_REQUEST_CEILING to match the
 // new quota so the admin screen keeps telling the truth.
 const DAILY_MODEL_MESSAGE_CAP = 20;
+
+// Per-plan daily cap on model turns. The plan row in public.plan_quotas holds
+// the monthly allowance; the daily cap lives here so it moves with the code
+// that enforces it. Voice counts double against both.
+const DAILY_CAP_BY_PLAN: Record<string, number> = { free: 5, monthly: 40, yearly: 40 };
 const PROJECT_DAILY_REQUEST_CEILING = 500;
 
 /// Minutes that Africa/Cairo is ahead of UTC at instant [d] (handles Egypt's DST).
@@ -400,15 +405,20 @@ ${dialectOverride}`;
       } catch (e) { console.warn("limit check failed, allowing", e); }
     }
 
-    // ---- Monthly quota (model-handled turns only; layer0 is always free) ----
+    // ---- Plan, monthly allowance, and per-plan daily cap ----
+    // Everything here is decided on the server from public.user_subscriptions
+    // and public.plan_quotas. The client never supplies the plan or the numbers.
+    // layer0 and local_device turns are free and never counted.
     let quotaInfo: Record<string, unknown> = { unlimited: true };
     const weight = isVoice ? 2 : 1;
     if (userId && supaUrl && serviceKey) {
+      const sb = { apikey: serviceKey, authorization: `Bearer ${serviceKey}` };
+      // Plan comes from the server-side entitlement table only.
+      // user_state is the user's own writable JSON and is never trusted for billing.
+      let plan = "free";
+      let monthlyAllowance: number | null = null;
+      let dailyAllowance: number | null = null;
       try {
-        const sb = { apikey: serviceKey, authorization: `Bearer ${serviceKey}` };
-        // Plan comes from the server-side entitlement table only.
-        // user_state is the user's own writable JSON and is never trusted for billing.
-        let plan = "free";
         const entRes = await fetch(`${supaUrl}/rest/v1/user_subscriptions?user_id=eq.${userId}&select=tier,expires_at,plan_interval&limit=1`, { headers: sb });
         if (entRes.ok) {
           const entRows = await entRes.json();
@@ -419,23 +429,43 @@ ${dialectOverride}`;
           if (entitled) plan = ent?.plan_interval === "yearly" ? "yearly" : "monthly";
         }
         const pqRes = await fetch(`${supaUrl}/rest/v1/plan_quotas?plan=eq.${plan}&select=monthly_messages&limit=1`, { headers: sb });
-        const allowance = pqRes.ok ? (await pqRes.json())?.[0]?.monthly_messages : null;
-        if (typeof allowance === "number" && allowance >= 0) {
+        if (pqRes.ok) {
+          const monthly = (await pqRes.json())?.[0]?.monthly_messages;
+          if (typeof monthly === "number" && monthly >= 0) monthlyAllowance = monthly;
+        }
+        // Daily cap is a code constant on purpose: it moves with the code that
+        // enforces it, and a missing plan row cannot silently disable it.
+        dailyAllowance = DAILY_CAP_BY_PLAN[plan] ?? null;
+      } catch (e) { console.warn("plan lookup failed", e); }
+
+      // ---- Monthly allowance (model-handled turns only; voice counts double) ----
+      if (monthlyAllowance !== null) {
+        try {
           const monthStart = new Date();
           monthStart.setUTCDate(1);
           monthStart.setUTCHours(0, 0, 0, 0);
-          const uRes = await fetch(`${supaUrl}/rest/v1/companion_usage?user_id=eq.${userId}&created_at=gte.${monthStart.toISOString()}&route=neq.layer0&select=is_voice&limit=10000`, { headers: sb });
+          const uRes = await fetch(`${supaUrl}/rest/v1/companion_usage?user_id=eq.${userId}&created_at=gte.${monthStart.toISOString()}&route=not.in.(layer0,local_device,tts)&select=is_voice&limit=10000`, { headers: sb });
           const usedRows = uRes.ok ? await uRes.json() : [];
-          const used = usedRows.reduce((a: number, r: { is_voice?: boolean }) => a + (r.is_voice ? 2 : 1), 0);
+          const used = (Array.isArray(usedRows) ? usedRows : [])
+            .reduce((a: number, r: { is_voice?: boolean }) => a + (r.is_voice ? 2 : 1), 0);
           const tRes = await fetch(`${supaUrl}/rest/v1/message_topups?user_id=eq.${userId}&created_at=gte.${monthStart.toISOString()}&select=messages&limit=1000`, { headers: sb });
           const topRows = tRes.ok ? await tRes.json() : [];
-          const topped = topRows.reduce((a: number, r: { messages?: number }) => a + (Number(r.messages) || 0), 0);
-          const total = allowance + topped;
+          const topped = (Array.isArray(topRows) ? topRows : [])
+            .reduce((a: number, r: { messages?: number }) => a + (Number(r.messages) || 0), 0);
+          const total = monthlyAllowance + topped;
           const remaining = total - used;
-          quotaInfo = { plan, allowance: total, used, remaining: Math.max(0, remaining - weight), warning: remaining - weight <= Math.ceil(total * 0.2) };
+          quotaInfo = {
+            plan,
+            allowance: total,
+            used,
+            remaining: Math.max(0, remaining - weight),
+            warning: remaining - weight <= Math.ceil(total * 0.2),
+          };
           if (remaining < weight) {
             return new Response(JSON.stringify({
-              reply: "وصلت للحد الشهري من رسايل فكرة في باقتك. تقدر تجدد الباقة أو تضيف رسائل إضافية من صفحة الاشتراك. والتسجيل العادي (مصاريف ومواعيد) شغال دايماً من غير ما يخصم من الباقة.",
+              reply: plan === "free"
+                ? "خلّصت رسايل المساعد في باقتك المجانية الشهر ده. التسجيل العادي (مصاريف ومواعيد) شغال زي ما هو، وأوامرك المحلية مفتوحة. لو عايز تكمل بالذكاء الاصطناعي، باقة فكرة Pro فيها 500 رسالة في الشهر."
+                : "وصلت لحد رسايل المساعد في باقتك الشهر ده. تقدر تضيف رسائل من صفحة الاشتراك. والتسجيل العادي (مصاريف ومواعيد) شغال دايماً من غير ما يخصم من الباقة.",
               memory_summary: mem0,
               journal_entry: "",
               progress_note: "",
@@ -445,29 +475,35 @@ ${dialectOverride}`;
               quota: { ...quotaInfo, exceeded: true },
             }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
           }
-        }
-      } catch (e) { console.warn("quota check failed, allowing", e); }
+        } catch (e) { console.warn("quota check failed, allowing", e); }
+      }
 
-      // ---- Per-user daily cap on model turns (free-tier protection) ----
-      if (DAILY_MODEL_MESSAGE_CAP > 0) {
+      // ---- Per-plan daily cap on model turns ----
+      // The plan row wins; DAILY_MODEL_MESSAGE_CAP is only the fallback when a
+      // plan has no daily_messages value.
+      const dailyCap = dailyAllowance !== null ? dailyAllowance : DAILY_MODEL_MESSAGE_CAP;
+      if (dailyCap > 0) {
         try {
           const dayStart = cairoDayStart().toISOString();
           const dRes = await fetch(
-            `${supaUrl}/rest/v1/companion_usage?user_id=eq.${userId}&created_at=gte.${dayStart}&route=not.in.(layer0,local_device)&select=route`,
-            { headers: { apikey: serviceKey, authorization: `Bearer ${serviceKey}` } },
+            `${supaUrl}/rest/v1/companion_usage?user_id=eq.${userId}&created_at=gte.${dayStart}&route=not.in.(layer0,local_device,tts)&select=is_voice&limit=10000`,
+            { headers: sb },
           );
           const todayRows = dRes.ok ? await dRes.json() : [];
-          const todayCount = Array.isArray(todayRows) ? todayRows.length : 0;
-          if (todayCount >= DAILY_MODEL_MESSAGE_CAP) {
+          const todayCount = (Array.isArray(todayRows) ? todayRows : [])
+            .reduce((a: number, r: { is_voice?: boolean }) => a + (r.is_voice ? 2 : 1), 0);
+          if (todayCount + weight > dailyCap) {
             return new Response(JSON.stringify({
-              reply: DAILY_CAP_REPLY,
+              reply: plan === "free"
+                ? `خلصت ${dailyCap} رسايل مساعد النهارده في الباقة المجانية. التسجيل العادي (مصاريف ومواعيد) شغال زي ما هو، وباقة Pro بتديك 40 رسالة في اليوم.`
+                : `خلصت ${dailyCap} رسالة مساعد النهارده في باقة Pro. ترجع تاني بكره، والتسجيل العادي شغال دايماً.`,
               memory_summary: mem0,
               journal_entry: "",
               progress_note: "",
               next_step: "",
               action_text: "",
               layer: "daily_cap",
-              daily: { cap: DAILY_MODEL_MESSAGE_CAP, used: todayCount, exceeded: true },
+              daily: { plan, cap: dailyCap, used: todayCount, exceeded: true },
             }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
           }
         } catch (e) { console.warn("daily cap check failed, allowing", e); }

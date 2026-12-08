@@ -5,6 +5,7 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'gemini_tts_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -154,6 +155,12 @@ class VoiceCallReminderService {
     String? instructorOrPlace,
   }) async {
     if (!_isVoiceCallEnabled) return;
+    // مكالمات التذكير ميزة Pro. السيرفر بيرفض الصوت لأي حساب تاني، فبنوقف
+    // المكالمة من الأول بدل ما ترن وتسكت.
+    if (!await _proEntitled()) {
+      debugPrint('Reminder call skipped: Pro required');
+      return;
+    }
 
     final placeText = (instructorOrPlace != null && instructorOrPlace.isNotEmpty)
         ? ' ($instructorOrPlace)'
@@ -361,6 +368,17 @@ class VoiceCallReminderService {
     final rest = text.substring(match.end).trim();
     if (first.length < 12 || rest.isEmpty) return (text, '');
     return (first, rest);
+  }
+
+  /// الاشتراك من السيرفر، مش من إعدادات الجهاز.
+  static Future<bool> _proEntitled() async {
+    try {
+      final res = await Supabase.instance.client.rpc('get_my_entitlement');
+      if (res is Map) return res['active'] == true;
+      return false;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<bool> _speakChunk(String text) {
