@@ -118,10 +118,11 @@ class FekraState {
   /// Total money before goals take their share.
   double get totalMoney => profile.monthlySalary + totalIncome - totalExpenses;
 
-  double get availableBalance {
-    final total = totalMoney - totalLockedInGoals;
-    return total >= 0 ? total : 0.0;
-  }
+  /// What is really free to spend. It can be negative: when the money set
+  /// aside in goals is more than the account holds, the customer needs to see
+  /// the shortfall, not a zero that hides it. Clamping here used to print
+  /// «إجمالي فلوسك 36,357 | منها 57,000 محجوزة | المتاح 0» — a contradiction.
+  double get availableBalance => totalMoney - totalLockedInGoals;
 
   double get totalCommitments =>
       commitments.where((c) => c.isActive).fold(0.0, (sum, c) => sum + c.monthlyAmount);
