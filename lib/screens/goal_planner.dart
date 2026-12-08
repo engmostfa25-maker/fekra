@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../models/fekra_models.dart';
 import '../providers/fekra_provider.dart';
+import '../features/goal_plan/goal_plan_screen.dart';
 import '../widgets/fekra_shell.dart';
 
 /// Product decision pending: when cancelling a goal that holds money, either
@@ -195,6 +196,33 @@ class GoalPlannerScreen extends ConsumerWidget {
                             Text(
                               'حجز 1000 $cur في الحصالة',
                               style: const TextStyle(color: Color(0xFF007AFF), fontFamily: 'Cairo', fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      CupertinoButton(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        borderRadius: BorderRadius.circular(12),
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => GoalPlanScreen(goal: g),
+                            ),
+                          );
+                        },
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(CupertinoIcons.list_bullet, color: Color(0xFF007AFF), size: 18),
+                            SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'خطة التكاليف بأسعار تقديرية',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Color(0xFF007AFF), fontFamily: 'Cairo', fontWeight: FontWeight.w600),
+                              ),
                             ),
                           ],
                         ),
