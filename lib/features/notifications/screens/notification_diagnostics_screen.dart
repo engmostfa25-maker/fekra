@@ -247,14 +247,23 @@ class _NotificationDiagnosticsScreenState
     required String value,
     String? actionLabel,
     VoidCallback? onAction,
+    /// «لسه مش موجودة» مش عطل، فالسطر بيتعرض رمادي هادي مش أحمر.
+    bool neutral = false,
   }) {
-    final color = ok ? const Color(0xFF1F9D55) : const Color(0xFFD9534F);
+    final Color color = neutral
+        ? theme.colorScheme.onSurfaceVariant
+        : (ok ? const Color(0xFF1F9D55) : const Color(0xFFD9534F));
+    final IconData icon = neutral
+        ? CupertinoIcons.clock
+        : (ok
+            ? CupertinoIcons.checkmark_circle_fill
+            : CupertinoIcons.exclamationmark_circle_fill);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           Icon(
-            ok ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.exclamationmark_circle_fill,
+            icon,
             color: color,
             size: 18,
           ),
@@ -393,9 +402,10 @@ class _NotificationDiagnosticsScreenState
         _row(
           theme,
           ok: channel.ok,
+          neutral: !channel.exists,
           label: channel.label,
           value: !channel.exists
-              ? 'القناة لسه مش موجودة (بتتعمل أول تنبيه)'
+              ? 'بتتعمل لوحدها أول تنبيه، مفيش حاجة تعملها'
               : '${channel.importanceLabel}${channel.hasSound ? ' • فيها صوت' : ' • من غير صوت'}',
           actionLabel: channel.blocked ? 'افتح' : null,
           onAction: () => PlatformSettings.openNotificationSettings(_packageId),
