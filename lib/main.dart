@@ -177,7 +177,12 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       if (session != null) {
         var ok = false;
         try {
-          ok = await ref.read(fekraProvider.notifier).syncFromCloud();
+          // مهلة: السبينر ما يفضلش يلف للأبد. لو السيرفر ما ردّش في النص دقيقة
+          // بنعرض شاشة الفشل وزرار «جرب تاني» بدل ما العميل يستنى بلا نهاية.
+          ok = await ref
+              .read(fekraProvider.notifier)
+              .syncFromCloud()
+              .timeout(const Duration(seconds: 30));
         } catch (e) {
           debugPrint('AuthGate first sync warning: $e');
           ok = false;
