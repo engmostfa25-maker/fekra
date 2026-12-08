@@ -59,6 +59,23 @@ class FekraState {
   /// خطط التكاليف المرتبطة بالأهداف الكبيرة (مراحل وبنود).
   final List<GoalPlan> goalPlans;
 
+  /// فيه داتا حقيقية على الجهاز من تشغيل سابق؟ الاسم لوحده مش كفاية لأن جوجل
+  /// بتملاه في أي تثبيت جديد.
+  bool get hasLocalProfile =>
+      profile.specialization.trim().isNotEmpty ||
+      profile.profession.trim().isNotEmpty ||
+      (profile.avatarUrl ?? '').trim().isNotEmpty ||
+      profile.targetSkill.trim().isNotEmpty;
+
+  /// هل نعرض أرقام البروفايل والفلوس؟ لأ قبل ما نسخة الحساب توصل، إلا لو فيه
+  /// داتا محلية حقيقية من تشغيل سابق (مستخدم أوفلاين). قبل كده الأرقام بتطلع
+  /// صفر غلط.
+  bool get dataReady =>
+      cloudSynced ||
+      hasLocalProfile ||
+      transactions.isNotEmpty ||
+      profile.monthlySalary != 0;
+
   /// هل نسخة الحساب نزلت على الجهاز في التشغيل ده؟ علامة على الجهاز بس:
   /// مش بتتخزن ولا بتترفع، وبتستخدم عشان الرئيسية ما تعرضش «0%» في الفريم
   /// الأول قبل ما البروفايل يوصل من السيرفر.
@@ -1784,15 +1801,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     return _isAdmin;
   }
 
-  /// فيه بروفايل حقيقي على الجهاز من تشغيل سابق؟ الاسم لوحده مش كفاية لأن
-  /// جوجل بتملاه في أي تثبيت جديد.
-  bool get hasLocalProfile {
-    final p = state.profile;
-    return p.specialization.trim().isNotEmpty ||
-        p.profession.trim().isNotEmpty ||
-        (p.avatarUrl ?? '').trim().isNotEmpty ||
-        p.targetSkill.trim().isNotEmpty;
-  }
+  /// نفس حكم [FekraState.dataReady] بس من غير ما الشاشة تاخد الكنترولر.
+  bool get hasLocalProfile => state.hasLocalProfile;
 
   final Completer<void> _firstSync = Completer<void>();
 
