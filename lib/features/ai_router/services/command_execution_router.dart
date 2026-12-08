@@ -831,6 +831,11 @@ class CommandExecutionRouter {
       if (_clockFillBreakers.contains(words.last)) continue;
       return m;
     }
+    // من غير «الساعة» خالص: «موعد دكتور أسنان 12:05». النقطتين بتخلّيه ساعة
+    // أكيد، فمش منطقي نرميه ونقول مفيش وقت.
+    // مجموعة أولى فاضية عشان نفس ترقيم المجموعات اللي فوق (1 حشو، 2 ساعة، 3 دقايق).
+    final bare = RegExp(r'(?<![\d:])((?:))(\d{1,2}):(\d{2})(?![\d:])').firstMatch(clause);
+    if (bare != null) return bare;
     return null;
   }
 
@@ -973,15 +978,29 @@ class CommandExecutionRouter {
       final isExplicitNight = clause.contains('مساء') ||
           clause.contains('مساءً') ||
           clause.contains('بليل') ||
+          clause.contains('بالليل') ||
+          clause.contains('باليل') ||
+          clause.contains('الليل') ||
           RegExp(r'\bpm\b', caseSensitive: false).hasMatch(clause);
 
+      final isAfterNoon = clause.contains('بعد الضهر') ||
+          clause.contains('بعد الظهر') ||
+          clause.contains('بعد الضحى') ||
+          clause.contains('بعد الضحي');
       var hour = rawH;
+      // تخمين: «الساعة 9» من غير «الصبح» مش معروف ص ولا م، و«12» لوحدها
+      // مش معروف نص الليل ولا نص النهار. بنقراها بس بنعلّم إنها تخمين.
+      var guessed = false;
       if (rawH >= 1 && rawH <= 11) {
         if (!isMorning || isExplicitNight) {
           hour = rawH + 12; // Default 1..11 in appointments/classes to PM (e.g. 8:00 -> 20:00)
         }
       } else if (rawH == 12 && isMorning) {
         hour = 0;
+      } else if (rawH == 12 && isExplicitNight) {
+        hour = 0; // 12 بالليل = نص الليل
+      } else if (rawH == 12 && !isAfterNoon) {
+        guessed = true;
       }
 
       if (clause.contains('الا ربع') || clause.contains('إلا ربع')) {
@@ -989,11 +1008,13 @@ class CommandExecutionRouter {
           DateTime(baseDay.year, baseDay.month, baseDay.day, hour, 0)
               .subtract(const Duration(minutes: 15)),
           true,
+          guess: guessed,
         );
       }
 
       return _ClauseTime(
-          DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute), true);
+          DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute), true,
+          guess: guessed);
     }
 
     // 4. مفيش وقت في كلام المستخدم: بنرجّع مكان فاضي (بداية اليوم المستهدف)
@@ -1131,7 +1152,8 @@ class CommandExecutionRouter {
       // الوقت مش من كلامه (مفيش ساعة، أو «بكرة» من غير ساعة، أو ساعة مش
       // مقروءة): يتساب للمستخدم يختاره في شاشة المراجعة، بدل ما نخترع وقت
       // ونبعته كأنه صح.
-      if (!resolvedTime.fromUser && events.length > eventsBefore) {
+      if ((!resolvedTime.fromUser || resolvedTime.guess) &&
+          events.length > eventsBefore) {
         events[events.length - 1] =
             events.last.copyWith(timeNeedsConfirm: true);
       }
@@ -1395,5 +1417,9 @@ class _ClauseTime {
   /// كلامه وده مجرد مكان فاضي لحد ما يختار.
   final bool fromUser;
 
-  const _ClauseTime(this.at, this.fromUser);
+  /// true = الوقت مقروء بس فيه تخمين: «12» من غير ص/م، أو ساعة من 1 لـ 11
+  /// من غير «الصبح». الشاشة بتعرضه وتتأكد منه بدل ما تمشي عليه كأنه مؤكد.
+  final bool guess;
+
+  const _ClauseTime(this.at, this.fromUser, {this.guess = false});
 }
