@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'features/ai_companion/screens/usage_access_screen.dart';
 import 'package:go_router/go_router.dart';
@@ -175,25 +176,32 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       // بوابة الدخول: مفيش شاشة تطبيق قبل ما نسخة الحساب توصل. أي شاشة بتتفتح
       // قبل كده بتعرض بيانات ناقصة، والعميل يفتكر إن حسابه ضاع.
       if (session != null) {
-        var ok = false;
-        try {
-          // مهلة: السبينر ما يفضلش يلف للأبد. لو السيرفر ما ردّش في النص دقيقة
-          // بنعرض شاشة الفشل وزرار «جرب تاني» بدل ما العميل يستنى بلا نهاية.
-          ok = await ref
-              .read(fekraProvider.notifier)
-              .syncFromCloud()
-              .timeout(const Duration(seconds: 30));
-        } catch (e) {
-          debugPrint('AuthGate first sync warning: $e');
-          ok = false;
-        }
-        if (_isDisposed || !mounted) return;
-        if (!ok) {
-          setState(() {
-            _phase = StartupPhase.failed;
-            _retrying = false;
-          });
-          return;
+        // الكاش على الجهاز هو المسار الأساسي: لو الحساب ده نزل على الجهاز قبل
+        // كده، التطبيق بيفتح فورًا من الكاش والمزامنة بتشتغل ورا الشاشات.
+        // البوابة بتستنى بس أول مرة: حساب لسه ما نزلش على الجهاز ده خالص.
+        final cached = prefs.getBool('fekra_cache_ready_${session.user.id}') ?? false;
+        if (cached) {
+          unawaited(ref.read(fekraProvider.notifier).syncFromCloud());
+        } else {
+          var ok = false;
+          try {
+            // مهلة: السبينر ما يفضلش يلف للأبد.
+            ok = await ref
+                .read(fekraProvider.notifier)
+                .syncFromCloud()
+                .timeout(const Duration(seconds: 30));
+          } catch (e) {
+            debugPrint('AuthGate first sync warning: $e');
+            ok = false;
+          }
+          if (_isDisposed || !mounted) return;
+          if (!ok) {
+            setState(() {
+              _phase = StartupPhase.failed;
+              _retrying = false;
+            });
+            return;
+          }
         }
       }
 
@@ -346,6 +354,8 @@ class FekraApp extends ConsumerStatefulWidget {
 }
 
 class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
+  /// متابعة النت: أول ما يرجع، بنرفع اللي اتسجل أوفلاين.
+  StreamSubscription<List<ConnectivityResult>>? _netSub;
   Timer? _overlayTimer;
   StreamSubscription<BankNotification>? _bankSub;
 
@@ -368,6 +378,12 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     _overlayTimer = Timer(const Duration(seconds: 2), () {
       FloatingAvatarService.restoreIfEnabled();
       _handleOverlayRequest();
+    });
+    _netSub = Connectivity().onConnectivityChanged.listen((results) {
+      final online = results.any((r) => r != ConnectivityResult.none);
+      if (!online) return;
+      // النت رجع: مفيش أي حاجة تتساب على الجهاز لوحدها.
+      unawaited(ref.read(fekraProvider.notifier).syncFromCloud());
     });
     SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
     SmartReminderService.blockedNotice.addListener(_onNotificationsBlocked);
@@ -563,6 +579,7 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   @override
   void dispose() {
+    _netSub?.cancel();
     _overlayTimer?.cancel();
     _bankSub?.cancel();
     _widgetTapSub?.cancel();

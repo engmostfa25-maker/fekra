@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+
 /// حالة بوابة البداية.
 enum StartupPhase {
   /// بنقرا نسخة الحساب من السيرفر. مفيش أي شاشة تانية وراها.
@@ -19,6 +20,7 @@ class StartupGateView extends StatelessWidget {
   final StartupPhase phase;
   final VoidCallback? onRetry;
   final bool retrying;
+
 
   const StartupGateView({
     super.key,
