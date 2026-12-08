@@ -1699,19 +1699,43 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final myShare = (totalAmount - share * personIds.length)
         .clamp(0, double.infinity)
         .toDouble();
-    for (final pid in personIds) {
-      updatePersonBalance(pid, share, description ?? 'تقسيم فاتورة');
+    final label = (description ?? '').trim().isEmpty ? 'مشتركة' : description!.trim();
+    final now = DateTime.now();
+    final stamp = now.microsecondsSinceEpoch;
+
+    // كل نصيب بيتكتب سطر حقيقي في دفتر الشخص، مش رقم على الرصيد بس. الرصيد
+    // بيتحسب من الدفتر (refreshPeopleBalances)، فأي رقم مكتوب على الرصيد لوحده
+    // كان بيتمسح أول ما الدفتر يتقرأ تاني.
+    final rows = <FekraTransaction>[];
+    for (var i = 0; i < personIds.length; i++) {
+      final pid = personIds[i];
+      var name = '';
+      for (final p in state.people) {
+        if (p.id == pid) name = p.name;
+      }
+      rows.add(FekraTransaction(
+        id: '$stamp-s$i',
+        type: TransactionType.personLent,
+        amount: share,
+        category: 'الناس',
+        description: 'نصيبه من فاتورة: $label',
+        date: now,
+        personId: pid,
+        personName: name.isEmpty ? null : name,
+        debtDirection: 'lent_to_them',
+        createdAt: now,
+      ));
     }
-    addTransaction(
-      tx: FekraTransaction(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        type: TransactionType.expense,
-        amount: myShare,
-        category: 'طعام',
-        description: 'نصيبي من فاتورة: ${description ?? "مشتركة"}',
-        date: DateTime.now(),
-      ),
-    );
+    rows.add(FekraTransaction(
+      id: '$stamp-me',
+      type: TransactionType.expense,
+      amount: myShare,
+      category: 'طعام',
+      description: 'نصيبي من فاتورة: $label',
+      date: now,
+    ));
+    _setStateAndPersist(state.copyWith(transactions: [...rows, ...state.transactions]));
+    refreshPeopleBalances();
   }
 
   void addCategory(String cat) {
