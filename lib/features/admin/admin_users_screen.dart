@@ -24,6 +24,10 @@ class AdminUserProfileRow {
   final bool hasCv;
   final String? cvPath;
 
+  /// المدينة/المحافظة من الموقع اللي المستخدم سمح بيه لمواقيت الصلاة.
+  /// فاضية يعني مفيش موقع خالص، والتطبيق بيعرض «غير معروف».
+  final String region;
+
   const AdminUserProfileRow({
     required this.id,
     required this.email,
@@ -41,9 +45,22 @@ class AdminUserProfileRow {
     this.yearsExperience,
     this.hasCv = false,
     this.cvPath,
+    this.region = '',
   });
 
   String get displayName => fullName.trim().isNotEmpty ? fullName.trim() : email;
+
+  /// اللي مالوش موقع بيظهر «غير معروف» بدل أي تخمين من الـIP.
+  String get regionLabel => region.trim().isEmpty ? 'غير معروف' : region.trim();
+
+  /// «موقعي الحالي (قرب القاهرة)» -> «القاهرة»، وأي اسم تاني زي ما هو.
+  static String _normalizeRegion(Object? raw) {
+    var v = (raw ?? '').toString().trim();
+    if (v.isEmpty) return '';
+    final m = RegExp(r'\(قرب\s*(.+?)\)').firstMatch(v);
+    if (m != null) v = m.group(1)!.trim();
+    return v;
+  }
 
   bool get profileIncomplete =>
       fullName.trim().isEmpty && specialization.trim().isEmpty;
@@ -68,6 +85,7 @@ class AdminUserProfileRow {
       yearsExperience: asInt(j['years_experience']),
       hasCv: j['has_cv'] == true,
       cvPath: (j['cv_path'] as String?)?.trim().isEmpty == true ? null : j['cv_path'] as String?,
+      region: _normalizeRegion(j['region']),
     );
   }
 }
@@ -231,15 +249,79 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         ),
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-      itemCount: _rows.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, i) => _UserTile(
-        row: _rows[i],
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => AdminUserDetailScreen(user: _rows[i])),
+    final counts = <String, int>{};
+    for (final r in _rows) {
+      counts[r.regionLabel] = (counts[r.regionLabel] ?? 0) + 1;
+    }
+    final regions = counts.entries.toList()
+      ..sort((a, b) {
+        if (a.key == 'غير معروف') return 1;
+        if (b.key == 'غير معروف') return -1;
+        return b.value.compareTo(a.value);
+      });
+    return Column(
+      children: [
+        _RegionSummary(regions: regions, total: _rows.length),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+            itemCount: _rows.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, i) => _UserTile(
+              row: _rows[i],
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => AdminUserDetailScreen(user: _rows[i])),
+              ),
+            ),
+          ),
         ),
+      ],
+    );
+  }
+}
+
+/// توزيع المستخدمين على المناطق: عدّاد بسيط من نفس الصفوف اللي فوق، من غير
+/// أي طلب زيادة للسيرفر.
+class _RegionSummary extends StatelessWidget {
+  final List<MapEntry<String, int>> regions;
+  final int total;
+  const _RegionSummary({required this.regions, required this.total});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'المستخدمين حسب المنطقة ($total)',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final e in regions)
+                _Chip(
+                  text: '${e.key} ${e.value}',
+                  color: e.key == 'غير معروف' ? const Color(0xFF8E8E93) : const Color(0xFF007AFF),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -285,6 +367,10 @@ class _UserTile extends StatelessWidget {
                         if (row.blocked) ...[
                           const SizedBox(width: 6),
                           const _Chip(text: 'موقوف', color: Color(0xFFFF3B30)),
+                        ],
+                        if (row.region.trim().isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          _Chip(text: row.regionLabel, color: const Color(0xFF007AFF)),
                         ],
                       ],
                     ),
@@ -385,6 +471,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
           _Card(
             title: 'البروفايل',
             rows: [
+              ('المنطقة', u.regionLabel),
               ('التخصص', u.specialization.trim().isEmpty ? 'لسه مكمّلش' : u.specialization),
               ('المسمى الوظيفي', u.profession.trim().isEmpty ? 'لسه مكمّلش' : u.profession),
               ('سنة التخرج', u.graduationYear?.toString() ?? 'لسه مكمّلش'),
