@@ -1,3 +1,4 @@
+import '../../../core/utils/iso_time.dart';
 class CompanionMessage {
   final String role;
   final String text;
@@ -19,7 +20,7 @@ class CompanionMessage {
     return CompanionMessage(
       role: json['role']?.toString() == 'assistant' ? 'assistant' : 'user',
       text: json['text']?.toString() ?? '',
-      createdAt: DateTime.tryParse(json['created_at']?.toString() ?? '') ?? DateTime.now(),
+      createdAt: parseIsoLocal(json['created_at']) ?? DateTime.now(),
       journalEntry: json['journal_entry']?.toString(),
       progressNote: json['progress_note']?.toString(),
       nextStep: json['next_step']?.toString(),
