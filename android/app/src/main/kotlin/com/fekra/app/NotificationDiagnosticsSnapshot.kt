@@ -34,6 +34,9 @@ object NotificationDiagnosticsSnapshot {
         NotificationManager.IMPORTANCE_LOW -> "من غير صوت"
         NotificationManager.IMPORTANCE_DEFAULT -> "عادية"
         NotificationManager.IMPORTANCE_HIGH -> "عالية"
+        // Importance.max في flutter_local_notifications بيتبعت 5، فقناة
+        // موجودة بصوت كانت بتتقري «لسه مش موجودة» وتلخبط التشخيص.
+        NotificationManager.IMPORTANCE_MAX -> "عالية (أقصى)"
         else -> "لسه مش موجودة"
     }
 
