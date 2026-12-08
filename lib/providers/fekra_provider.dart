@@ -1752,11 +1752,16 @@ class FekraNotifier extends StateNotifier<FekraState> {
     // In memory only. Writing the state (or stamping it as newer) before the
     // account copy is read is what let an empty install overwrite a full
     // account; the pull below is what decides.
+    // اسم جوجل مش اسمه: كتير من الحسابات اسمها «Mr Mostafa» أو اسم حساب قديم،
+    // وكان بيكتب فوق الاسم الحقيقي في البروفايل مع كل دخول. بنملا الاسم بس لو
+    // البروفايل مفيهوش اسم أصلاً.
+    final providerName = (result.displayName ?? '').trim();
+    final keepName = state.profile.fullName.trim().isNotEmpty;
     state = state.copyWith(
       isGuest: result.provider == 'guest',
       authProviderName: result.provider,
-      profile: result.displayName != null && result.displayName!.isNotEmpty
-          ? state.profile.copyWith(fullName: result.displayName)
+      profile: providerName.isNotEmpty && !keepName
+          ? state.profile.copyWith(fullName: providerName)
           : state.profile,
     );
     _saveAuthFlag(true);

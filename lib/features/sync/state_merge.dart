@@ -130,8 +130,9 @@ Map<String, dynamic> _copy(Map<String, dynamic> m) =>
 bool isBlankProfile(Map<String, dynamic>? snapshot) {
   final p = snapshot?['profile'];
   if (p is! Map) return true;
+  // الاسم لوحده مش بروفايل: جوجل بتحط اسم العرض في أي تثبيت جديد، وبروفايل
+  // فيه «Mr Mostafa» بس مش دليل إن الجهاز عنده حاجة تستاهل تكتب فوق الحساب.
   for (final k in [
-    'fullName',
     'profession',
     'specialization',
     'targetSkill',
@@ -369,7 +370,11 @@ List<dynamic> _mergeList(
     if (li != null && ri == null) {
       // Gone from the account: either this device never had the newer copy,
       // or the other side deleted it.
-      if (base != null && bi != null) {
+      // لو قايمة الحساب فاضية خالص، ده مش مسح مقصود بند واحد — دي نسخة ناقصة
+      // وصلتنا (سحب فاضي بعد مسح أو كتابة ناقصة). بنسيب البيانات المحلية بدل
+      // ما نحط tombstone على كل عنصر ونمسح الحساب.
+      final remoteListEmpty = remoteById.isEmpty;
+      if (base != null && bi != null && !remoteListEmpty) {
         // The account deleted it after the baseline: respect the deletion.
         tombstones[id] = DateTime.now().toUtc().toIso8601String();
         continue;
@@ -380,7 +385,9 @@ List<dynamic> _mergeList(
     }
     if (ri != null && li == null) {
       // Gone from this device: a local deletion when the baseline had it.
-      if (base != null && bi != null) {
+      // ونفس الحكاية في الاتجاه التاني: جهاز فاضي مش معناه إنه مسح كل حاجة.
+      final localListEmpty = localById.isEmpty;
+      if (base != null && bi != null && !localListEmpty) {
         tombstones[id] = DateTime.now().toUtc().toIso8601String();
         continue;
       }
