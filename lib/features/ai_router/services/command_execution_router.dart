@@ -808,6 +808,69 @@ class CommandExecutionRouter {
     return s.split('|').map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
   }
 
+  /// كلمة «الساعة» لوحدها. بتفرق بين جملة مفيهاش ساعة خالص، وجملة قالت
+  /// «الساعة» والرقم اللي بعدها مش مقروء (زي «الساعة بالظبط»).
+  static final RegExp _clockKeyword = RegExp(
+    r'الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a',
+    caseSensitive: false,
+  );
+
+  /// كلمات تاريخ لو جت ملزوقة في الرقم تبقى الرقم بتاعها مش بتاع الساعة
+  /// («يوم 9» مش الساعة 9). الحشو العادي زي «بالظبط» و«حوالي» مش هنا.
+  static const List<String> _clockFillBreakers = <String>[
+    'يوم', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'بعد', 'شهر', 'شهور',
+    'اسبوع', 'أسبوع', 'الاسبوع', 'الأسبوع', 'الجاي', 'الجاية', 'السنة', 'السنه',
+  ];
+
+  /// بيقرا الساعة وبيسمح بكلمات حشو بين «الساعة» والرقم، عشان «الساعه
+  /// بالظبط 11:49» متبقاش «مفيش وقت» وتسقط على وقت افتراضي.
+  static RegExpMatch? _matchClock(String clause) {
+    final re = RegExp(
+      r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)((?:\s+[^\d\s]+){0,3}?)\s*(\d{1,2})(?:[:.](\d{2}))?',
+      caseSensitive: false,
+    );
+    for (final m in re.allMatches(clause)) {
+      // فيه دقايق (:49) يبقى ساعة مهما كان الحشو.
+      if (m.group(3) != null) return m;
+      final filler = (m.group(1) ?? '').trim();
+      if (filler.isEmpty) return m;
+      final words = filler.split(RegExp(r'\s+'));
+      if (_clockFillBreakers.contains(words.last)) continue;
+      return m;
+    }
+    return null;
+  }
+
+  /// الجملة قالت «الساعة» بس مفيش ساعة اتقريت منها.
+  static bool _clockNamedButUnreadable(String clause) =>
+      _clockKeyword.hasMatch(clause) && _matchClock(clause) == null;
+
+  /// كلمات مش أسماء ناس لو جت بعد «دكتور».
+  static const List<String> _nameStopWords = <String>[
+    'عيادة', 'عياده', 'كشف', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'يوم',
+    'بعد', 'الساعة', 'الساعه', 'الصبح', 'بليل', 'بالظبط', 'بالضبط', 'كمان',
+    'حوالي', 'تقريبا', 'تقريباً', 'تقريبًا', 'في', 'عند', 'مع', 'على', 'علي',
+    'اللي', 'الجاي', 'الجاية', 'اسنان', 'أسنان', 'عيون', 'باطنة', 'باطنه',
+    'عظام', 'جلدية', 'جلديه', 'أطفال', 'اطفال', 'اسه', 'الاسنان',
+  ];
+
+  /// اسم الدكتور من الجملة نفسها: «الدكتور محمود» -> محمود. التخصصات
+  /// والكلمات الزمنية مش أسماء، ومحدش بيقول «الدكتور العيادة».
+  static String _doctorName(String clause) {
+    final m = RegExp(
+      r'(?:الدكتور[ةه]?|دكتور[ةه]?|د\.)\s+((?:[\u0600-\u06FF]{2,}[ \t]*){1,2})',
+      caseSensitive: false,
+    ).firstMatch(clause);
+    if (m == null) return '';
+    final out = <String>[];
+    for (final word in (m.group(1) ?? '').trim().split(RegExp(r'\s+'))) {
+      if (word.isEmpty || _nameStopWords.contains(word)) break;
+      out.add(word);
+      if (out.length == 2) break;
+    }
+    return out.join(' ');
+  }
+
   DateTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
     // 1. Determine day offset
     var dayOffset = 0;
@@ -899,14 +962,11 @@ class CommandExecutionRouter {
     }
 
     // 3. Check Explicit Clock Time ("الساعة 8:00", "الساعه 5 ونص", "sa3a 5")
-    final clockMatch = RegExp(
-      r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*(\d{1,2})(?:[:.](\d{2}))?',
-      caseSensitive: false,
-    ).firstMatch(clause);
+    final clockMatch = _matchClock(clause);
 
     if (clockMatch != null) {
-      final rawH = int.tryParse(clockMatch.group(1) ?? '17') ?? 17;
-      var minute = int.tryParse(clockMatch.group(2) ?? '0') ?? 0;
+      final rawH = int.tryParse(clockMatch.group(2) ?? '17') ?? 17;
+      var minute = int.tryParse(clockMatch.group(3) ?? '0') ?? 0;
 
       if (clause.contains('ونص') || clause.contains('ونصف')) minute = 30;
       if (clause.contains('وربع')) minute = 15;
@@ -990,6 +1050,7 @@ class CommandExecutionRouter {
 
     if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
       final startTime = _resolveClauseDateTime(clause, now, prayerTimes);
+      final eventsBefore = events.length;
 
       if (isClass) {
         var subject = 'مادة دراسية';
@@ -1025,11 +1086,18 @@ class CommandExecutionRouter {
         else if (clause.contains('جلدية') || clause.contains('جلديه')) specialty = 'جلدية';
         else if (clause.contains('أطفال') || clause.contains('اطفال')) specialty = 'أطفال';
 
-        final title = specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد كشف طبي وعيادة';
+        // اسم الدكتور جزء من الميعاد: «الدكتور محمود» مش «موعد كشف طبي».
+        // التخصص بيفضل تلميح جنبه، مش بديل عن الاسم.
+        final doctorName = _doctorName(clause);
+        final title = doctorName.isNotEmpty
+            ? 'موعد مع الدكتور $doctorName${specialty.isNotEmpty ? ' - $specialty' : ''}'
+            : (specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد كشف طبي وعيادة');
         events.add(ParsedEventItem(
           title: title,
           category: 'appointment',
-          instructorOrPlace: specialty.isNotEmpty ? 'دكتور $specialty' : 'العيادة',
+          instructorOrPlace: doctorName.isNotEmpty
+              ? 'الدكتور $doctorName'
+              : (specialty.isNotEmpty ? 'دكتور $specialty' : 'العيادة'),
           startTime: startTime,
           durationMinutes: 45,
           reminderType: 'voice_call',
@@ -1059,6 +1127,13 @@ class CommandExecutionRouter {
           durationMinutes: 60,
           reminderType: 'voice_call',
         ));
+      }
+
+      // «الساعة» اتقالت والرقم مش مقروء: الوقت يتساب للمستخدم يختاره في
+      // شاشة المراجعة، بدل ما نخترع وقت ونبعته كأنه صح.
+      if (_clockNamedButUnreadable(clause) && events.length > eventsBefore) {
+        events[events.length - 1] =
+            events.last.copyWith(timeNeedsConfirm: true);
       }
 
       // Only continue to check money inside this same clause if it explicitly mentions currency ("جنيه" / "egp")

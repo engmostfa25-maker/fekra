@@ -14,6 +14,11 @@ class ParsedEventItem {
   final int durationMinutes;
   final String reminderType; // 'notification', 'voice_call'
 
+  /// الجملة قالت «الساعة» بس الرقم اللي بعدها مش مقروء. الوقت اللي في
+  /// [startTime] مجرد مكان فاضي، ولازم المستخدم يختار الوقت في شاشة
+  /// المراجعة قبل الحفظ. وقت غلط أوحش من وقت ناقص.
+  final bool timeNeedsConfirm;
+
   ParsedEventItem({
     String? id,
     required this.title,
@@ -23,6 +28,7 @@ class ParsedEventItem {
     required this.startTime,
     this.durationMinutes = 60,
     this.reminderType = 'voice_call',
+    this.timeNeedsConfirm = false,
   }) : id = id ?? _uuid.v4();
 
   DateTime get endTime => startTime.add(Duration(minutes: durationMinutes > 0 ? durationMinutes : 60));
@@ -48,6 +54,7 @@ class ParsedEventItem {
       instructorOrPlace: json['instructor_or_place']?.toString(),
       startTime: parsedStart,
       durationMinutes: json['duration_minutes'] is num ? (json['duration_minutes'] as num).toInt() : 60,
+      timeNeedsConfirm: json['time_needs_confirm'] == true,
       reminderType: reminderType,
     );
   }
@@ -61,6 +68,7 @@ class ParsedEventItem {
         'start_time': startTime.toIso8601String(),
         'duration_minutes': durationMinutes,
         'reminder_type': reminderType,
+        'time_needs_confirm': timeNeedsConfirm,
       };
 
   EventsTableCompanion toCompanion({String? userId}) {
@@ -89,6 +97,7 @@ class ParsedEventItem {
     DateTime? startTime,
     int? durationMinutes,
     String? reminderType,
+    bool? timeNeedsConfirm,
   }) {
     return ParsedEventItem(
       id: id,
@@ -99,6 +108,7 @@ class ParsedEventItem {
       startTime: startTime ?? this.startTime,
       durationMinutes: durationMinutes ?? this.durationMinutes,
       reminderType: reminderType ?? this.reminderType,
+      timeNeedsConfirm: timeNeedsConfirm ?? this.timeNeedsConfirm,
     );
   }
 }
