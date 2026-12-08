@@ -21,8 +21,10 @@ class PersonLedger {
     required this.unclassified,
   });
 
+  /// الرصيد الحالي = رصيد أحدث عملية. القايمة نفسها مرتبة من الأحدث للأقدم
+  /// (entries.first هي أحدث سطر)، فآخر سطر هو أقدم سطر ومش هو الرصيد.
   double get closingBalance =>
-      entries.isEmpty ? person.openingBalance : entries.last.runningBalance;
+      entries.isEmpty ? person.openingBalance : entries.first.runningBalance;
 
   bool get owesYou => closingBalance > 0.005;
   bool get youOwe => closingBalance < -0.005;

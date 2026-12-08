@@ -675,6 +675,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'personName': t.personName,
                   'personId': t.personId,
                   'debtDirection': t.debtDirection,
+                  'situationMark': t.situationMark,
+                  'createdAt': t.createdAt?.toIso8601String(),
                 })
             .toList(),
         'people': s.people
@@ -843,6 +845,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
           personName: t['personName'] as String?,
           personId: t['personId'] as String?,
           debtDirection: t['debtDirection'] as String?,
+          situationMark: t['situationMark'] as String?,
+          createdAt: DateTime.tryParse(t['createdAt'] as String? ?? ''),
         );
       }).toList(),
       people: (map['people'] as List? ?? []).map((raw) {
@@ -1209,6 +1213,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         personName: t.personName,
         personId: t.personId,
         debtDirection: t.debtDirection,
+        situationMark: t.situationMark,
+        createdAt: t.createdAt,
       );
     }).toList();
     _setStateAndPersist(state.copyWith(transactions: updated));
@@ -1511,6 +1517,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     required String? direction,
     DateTime? date,
     String? note,
+    String? situationMark,
   }) {
     final clean = name.trim();
     if (clean.isEmpty || amount <= 0) return;
@@ -1537,6 +1544,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
       personName: person.name,
       personId: person.id,
       debtDirection: direction ?? 'unknown',
+      situationMark: (situationMark == null || situationMark.trim().isEmpty)
+          ? null
+          : situationMark.trim(),
+      createdAt: DateTime.now(),
     );
     _setStateAndPersist(state.copyWith(transactions: [tx, ...state.transactions]));
     refreshPeopleBalances();
