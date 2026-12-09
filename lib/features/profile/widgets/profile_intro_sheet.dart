@@ -150,10 +150,13 @@ class _ProfileIntroSheetState extends ConsumerState<ProfileIntroSheet> {
         ),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+          // الشيت بيتفتح لوحده أول مرة، والكيبورد بياخد نص الشاشة، فالمحتوى
+          // لازم يتزحلق بدل ما يفيض ١٨١ بكسل على شاشة ٣٩٠×٨٤٤.
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Center(
                 child: Container(
                   width: 38,
@@ -288,7 +291,8 @@ class _ProfileIntroSheetState extends ConsumerState<ProfileIntroSheet> {
                       style: TextStyle(fontSize: 13, fontFamily: 'Cairo', color: muted)),
                 ),
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -114,14 +114,20 @@ class PeopleLedgerScreen extends ConsumerWidget {
                           ),
                         );
                       },
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(CupertinoIcons.bell_circle_fill, color: Colors.white, size: 17),
-                          SizedBox(width: 6),
-                          Text(
-                            'تذكير مجمع بالمستحقات',
-                            style: TextStyle(color: Colors.white, fontSize: 12.5, fontFamily: 'Cairo', fontWeight: FontWeight.w600),
+                          const Icon(CupertinoIcons.bell_circle_fill, color: Colors.white, size: 17),
+                          const SizedBox(width: 6),
+                          // على ٣٢٠ بكسل النص والزر كانوا بيفيضوا ٢٦ بكسل،
+                          // فالنص بيقصر بدل ما يخرج بره الزر.
+                          Flexible(
+                            child: Text(
+                              'تذكير مجمع بالمستحقات',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontSize: 12.5, fontFamily: 'Cairo', fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ],
                       ),
@@ -209,19 +215,31 @@ class PeopleLedgerScreen extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '${p.netBalance.abs().toStringAsFixed(0)} $cur',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 16,
-                                  color: statusColor,
+                          // المبلغ والحالة في عمود بياخد عرضه الطبيعي، فلو الرقم
+                          // طويل على شاشة ضيقة بيخرج بره الكارت. Flexible +
+                          // ellipsis بيخلّيه يقصر بدل ما يتقطع.
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '${p.netBalance.abs().toStringAsFixed(0)} $cur',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                    color: statusColor,
+                                  ),
                                 ),
-                              ),
-                              Text(statusLabel, style: TextStyle(fontSize: 11, color: statusColor)),
-                            ],
+                                Text(
+                                  statusLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 11, color: statusColor),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),

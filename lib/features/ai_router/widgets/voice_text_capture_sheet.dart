@@ -605,9 +605,13 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
       if (!parsedResponse.hasAnyItems &&
           parsedResponse.skillPlanRequest == null) {
         _isProcessing = false;
+        // مصروف من غير مبلغ: بنسأل عن المبلغ زي مسار الدين، بدل ما نقول «مفيش
+        // حاجة» ونسد الطريق على المستخدم وهو قال اللي عنده.
+        final wantsExpense = looksLikeExpenseWithoutAmount(text ?? '');
         setState(() {
-          _statusMessage =
-              'لم يتم العثور على مواعيد أو مصاريف في هذا الأمر. جرب مثلاً: "عندي حصة كيمياء بكرة الساعة 5" أو "هي فكرة عندي إيه النهاردة؟"';
+          _statusMessage = wantsExpense
+              ? 'فهمت إنك بتسجل مصروف، بس المبلغ مش في الكلام. المبلغ كام؟'
+              : 'لم يتم العثور على مواعيد أو مصاريف في هذا الأمر. جرب مثلاً: "عندي حصة كيمياء بكرة الساعة 5" أو "هي فكرة عندي إيه النهاردة؟"';
         });
         return;
       }
@@ -1376,4 +1380,13 @@ class _QuickReplyAction {
   final IconData icon;
 
   const _QuickReplyAction(this.label, this.route, this.icon);
+}
+
+/// المستخدم قال إنه صرف/دفع، بس المبلغ مش في الكلام. الحالة دي بتسأل عن المبلغ
+/// زي مسار الدين، بدل ما تقول «مفيش حاجة» وتسد الطريق.
+bool looksLikeExpenseWithoutAmount(String said) {
+  if (said.trim().isEmpty) return false;
+  final expenseWord = RegExp(r'(صرفت|اشتريت|دفعت|مصروف|مصاريف|سجلت|حسبت)').hasMatch(said);
+  final hasNumber = RegExp(r'[\d\u0660-\u0669]').hasMatch(said);
+  return expenseWord && !hasNumber;
 }

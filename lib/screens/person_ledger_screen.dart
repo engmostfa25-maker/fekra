@@ -182,9 +182,7 @@ class PersonLedgerScreen extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
-                'رصيد افتتاحي مرحّل من النسخة القديمة: '
-                '${p.openingBalance.abs().toStringAsFixed(0)} $cur '
-                '${p.openingBalance > 0 ? '(ليك عنده)' : '(عليك ليه)'}',
+                openingBalanceLabel(p.openingBalance, cur),
                 style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
               ),
             ),
@@ -689,4 +687,12 @@ class PersonLedgerScreen extends ConsumerWidget {
     ref.read(fekraProvider.notifier).mergePeople(person.id, target.id);
     if (context.mounted) context.go('/people');
   }
+}
+
+/// كلام الرصيد الافتتاحي. الرصيد ده بييجي من حاجتين: ترحيل من النسخة القديمة،
+/// أو رقم كتبه المستخدم بنفسه لما ضاف الشخص. مفيش علامة بتفرّق بينهم، فالكلام
+/// بيوصف الرقم بس ومش بيدّعي إنه مرحّل.
+String openingBalanceLabel(double opening, String currency) {
+  final side = opening > 0 ? '(ليك عنده)' : '(عليك ليه)';
+  return 'رصيد افتتاحي: ${opening.abs().toStringAsFixed(0)} $currency $side';
 }
