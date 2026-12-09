@@ -113,3 +113,64 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'days_left_in_month': DateTime(now.year, now.month + 1, 0).day - now.day,
   };
 }
+
+/// تطبيع بسيط للعربي عشان مطابقة الأسماء: بيشيل التشكيل ويوحّد الألف والياء
+/// والتاء المربوطة والهمزات، وبيرجع حروف صغيرة ومفصولة بمسافة.
+String _normalizeArabic(String input) {
+  var s = input.trim();
+  s = s.replaceAll(RegExp(r'[\u064B-\u0652\u0670\u0640]'), '');
+  s = s.replaceAll(RegExp('[أإآٱ]'), 'ا');
+  s = s.replaceAll('ى', 'ي');
+  s = s.replaceAll('ة', 'ه');
+  s = s.replaceAll('ؤ', 'و');
+  s = s.replaceAll('ئ', 'ي');
+  s = s.replaceAll(RegExp(r'[^\u0600-\u06FF0-9a-zA-Z\s]'), ' ');
+  s = s.replaceAll(RegExp(r'\s+'), ' ');
+  return s.toLowerCase();
+}
+
+/// بيدوّر على الشخص اللي المستخدم سأل عنه بالاسم جوه كلامه.
+///
+/// بيرجع:
+/// - `{'status': 'found', ...}` لو لقى شخص واحد بس بالاسم، ومعاه رصيده.
+/// - `{'status': 'ambiguous', 'candidates': [...]}` لو الاسم بين أكتر من شخص.
+/// - `null` لو مفيش اسم معروف في الكلام (يعني السؤال مش عن شخص، أو عن شخص
+///   مش مسجل).
+///
+/// الغرض: السؤال عن شخص ياخد بياناته هو بس. دفتر الناس كله بيتشال من السياق
+/// قبل ما يوصل للمساعد عشان ما تخلطش حسابات الناس في بعض.
+Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
+  final haystack = _normalizeArabic(text);
+  if (haystack.isEmpty) return null;
+
+  final matches = <PersonAccount>[];
+  for (final person in state.people) {
+    final tokens = _normalizeArabic(person.name)
+        .split(' ')
+        .where((t) => t.trim().length >= 3)
+        .toList();
+    final hit = tokens.any(
+        (t) => RegExp('(^| )' + RegExp.escape(t) + r'( |$)').hasMatch(haystack));
+    if (hit) matches.add(person);
+  }
+
+  if (matches.isEmpty) return null;
+  if (matches.length > 1) {
+    return {
+      'status': 'ambiguous',
+      'candidates': [for (final p in matches) p.name],
+    };
+  }
+
+  final p = matches.single;
+  final balance = p.netBalance.round();
+  return {
+    'status': 'found',
+    'name': p.name,
+    'net_balance': balance,
+    'they_owe_user': balance > 0 ? balance : 0,
+    'user_owes_them': balance < 0 ? balance.abs() : 0,
+    if (p.relationTag.trim().isNotEmpty) 'relation': p.relationTag,
+    if (p.dueDate != null) 'due_date': p.dueDate!.toIso8601String().substring(0, 10),
+  };
+}

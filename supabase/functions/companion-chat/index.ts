@@ -246,7 +246,17 @@ Deno.serve(async (req: Request) => {
     const keepAlways = ["first_name", "education_stage", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct"];
     for (const k of keepAlways) if (ctxObj[k] !== undefined) compactCtx[k] = ctxObj[k];
     if (/(هدف|أهداف|حوش|ادخار|لابتوب)/.test(lastUserText) && ctxObj.goals !== undefined) compactCtx.goals = ctxObj.goals;
-    if (/(دين|ديون|سلف|له فلوس|عليه فلوس)/.test(lastUserText) && ctxObj.debts !== undefined) compactCtx.debts = ctxObj.debts;
+    if (ctxObj.person_focus !== undefined) compactCtx.person_focus = ctxObj.person_focus;
+    if (/(دين|ديون|سلف|له فلوس|عليه فلوس|حساب|الحسابات|مديون|فلوس)/.test(lastUserText)) {
+      if (ctxObj.debts !== undefined) compactCtx.debts = ctxObj.debts;
+      // العميل بيبعت الديون في مفتاحين منفصلين مش مفتاح واحد.
+      if (ctxObj.debts_owed_to_user !== undefined || ctxObj.debts_user_owes !== undefined) {
+        compactCtx.debts = {
+          owed_to_user: ctxObj.debts_owed_to_user,
+          user_owes: ctxObj.debts_user_owes,
+        };
+      }
+    }
     if (/(معاملات|عمليات|آخر حاجة|اخر حاجة|سجلت إيه)/.test(lastUserText) && ctxObj.recent_transactions !== undefined) compactCtx.recent_transactions = ctxObj.recent_transactions;
     if (/(موعد|معاد|مواعيد)/.test(lastUserText) && ctxObj.upcoming_events !== undefined) compactCtx.upcoming_events = ctxObj.upcoming_events;
     // منظم الطلاب دايماً مع المساعد، مش بس لما الكلمة تطابق: هو بيسأل
@@ -286,7 +296,37 @@ Deno.serve(async (req: Request) => {
 - لو stage_terms موجود، استخدم كلماته بالحرف: session و sessions و teacher و exam و subject و section.
 - لو المستخدم نفسه استخدم كلمة تانية، امشي على كلمته هو.
 `;
+    // خريطة التطبيق: عشان تجاوب «فين الحاجة دي» من الشاشات الحقيقية مش من تخمين.
+    const appMapRule = `
+خريطة التطبيق (لما يسأل «فين» أو «إزاي أعمل كذا» جاوب من الخريطة دي، ومتقولش شاشة مش موجودة):
+- تحت في التطبيق ٤ تابات: الرئيسية، المحفظة، مواعيدي، الناس.
+- الرئيسية: ملخص يومك — مصاريف النهارده، المواعيد الجاية، والمهام.
+- المحفظة: الرصيد المتاح، المصاريف والدخل، الالتزامات الشهرية، الأهداف، والتحويلات.
+- مواعيدي: كل المواعيد بأربع أشكال (قايمة، كانبان، تايم لاين، كالندر)، ومنها «ضيف ميعاد جديد».
+- الناس: دفتر كل شخص — ليك عنده كام وعليك ليه كام — ومنه تضيف شخص أو تسجل حركة.
+- الإعدادات: ١ بياناتك وروتين شغلك، ٢ الفلوس والأتمتة، ٣ المساعد الصوتي والويدجت، ٤ الإشعارات والتنبيهات، ٥ الأمان والخزنة السرية، ٦ المزامنة وبياناتك، ٧ الشكل والدعم، ٨ باقة فكرة Pro.
+- الخزنة السرية: كلمات السر المحفوظة، بتتفتح بقفل الموبايل، ومكانها في الإعدادات ← الأمان.
+- المهارات: خطة مهارة بخطوات ومواعيد.
+- منظم الطالب: المواد والحصص والجدول.
+- الولاد: لكل ولد دروسه ومصروفه، ودروسه بتنزل في مواعيدي لوحدها.
+- العمل الحر: شغل الحر وعملاؤه.
+- ميرا: الشات الصوتي، واللايف اللي بيتكلم من غير زرار.
+- الاشتراك: باقة فكرة Pro في الإعدادات.
+`;
+
+    // نطاق السؤال عن شخص: سؤال محدد = رد محدد، والبيانات ما تختلطش.
+    const personScopeRule = `
+نطاق السؤال عن شخص (إلزامي، وده أهم من أي تعليمة تانية عن الناس):
+- لو المستخدم سأل عن شخص بالاسم، رد عن الشخص ده بس: رصيده هو، وحركاته هو. ممنوع تذكر اسم أو رصيد أي حد تاني، وممنوع تعرض قايمة الناس في الرد ده.
+- بياناته بتيجي في app_context.person_focus. لو status = "found": اتكلم عنه بالاسم والرقم اللي جواه بس.
+- لو status = "ambiguous": اسأله يقصد مين، واذكر الأسماء اللي في candidates بس، من غير أي رصيد.
+- قايمة كل الناس مسموحة بس لو السؤال عام زي «إيه الحسابات اللي عندي كلها» أو «مين مديونلي».
+- لو سأل عن شخص ومفيش person_focus، قول إنك مش لاقية حسابه واطلب منه يضيفه في الناس، وما تخترعش رقم.
+- على سؤال عن شخص واحد، ما تفتحش شاشة الناس ولا تقترح فتحها.
+`;
+
     const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}${stageRule}
+${appMapRule}${personScopeRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.

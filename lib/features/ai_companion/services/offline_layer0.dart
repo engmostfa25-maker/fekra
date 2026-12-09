@@ -110,7 +110,26 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
       }
       return OfflineReply(lines.take(8).join('\n'), '');
     }
-  } else if (has(r'(عليا كام|مديون|ليا كام|حد مديونلي)') && ctx['debts_user_owes'] is List) {
+  } else if (ctx['person_focus'] is Map &&
+      has(r'(كام|قد ايه|قد إيه|حساب|حسابه|حسابها|فلوس|مديون|عليه|عليها|ليا|ليك|بيننا)')) {
+    // سؤال عن شخص واحد بالاسم: رد عنه هو بس، من غير أي حد تاني.
+    final focus = ctx['person_focus'] as Map;
+    if (focus['status'] == 'ambiguous') {
+      final names = (focus['candidates'] as List? ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+      return OfflineReply(
+          'عندك أكتر من حد بالاسم ده: ${names.join(' و ')}. تقصد مين؟', '');
+    }
+    final name = focus['name']?.toString() ?? '';
+    final net = num0(focus['net_balance']) ?? 0;
+    if (net > 0) return OfflineReply('$name ليك عنده ${egp(net)}.', '');
+    if (net < 0) return OfflineReply('$name عليك ليه ${egp(net.abs())}.', '');
+    return OfflineReply('حساب $name متساوي، مفيش فلوس بينكم.', '');
+  } else if (has(r'(عليا كام|مديون|ليا كام|حد مديونلي)') &&
+      has(r'(كل|الحسابات|الناس|كلهم|دفتر|مين)') &&
+      ctx['debts_user_owes'] is List) {
     final owe = (ctx['debts_user_owes'] as List).whereType<Map>().toList();
     final owed = (ctx['debts_owed_to_user'] as List? ?? const []).whereType<Map>().toList();
     String fmt(List<Map> l) => l.map((e) => '${e['person']} ${egp(num0(e['amount']) ?? 0)}').join('، ');

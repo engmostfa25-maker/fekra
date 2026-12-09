@@ -433,8 +433,15 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     try {
       // Scripted rules run on-device first (online or offline): no network,
       // no tokens. Same rules and same local data the server layer 0 used.
-      final localHit = offlineLayer0(
-          text, buildCompanionContext(ref.read(fekraProvider), DateTime.now()));
+      final localState = ref.read(fekraProvider);
+      final localContext = buildCompanionContext(localState, DateTime.now());
+      final localFocus = buildPersonFocus(localState, text);
+      if (localFocus != null) {
+        localContext['person_focus'] = localFocus;
+        localContext.remove('debts_owed_to_user');
+        localContext.remove('debts_user_owes');
+      }
+      final localHit = offlineLayer0(text, localContext);
       if (localHit != null) {
         LocalUsageCounter.increment();
         _messages.add(CompanionMessage(
@@ -468,6 +475,14 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final state = ref.read(fekraProvider);
       final now = DateTime.now();
       final appContext = buildCompanionContext(state, now);
+      // سؤال عن شخص بالاسم: بيتبعت بياناته هو بس، ودفتر الناس كله بيتشال
+      // عشان المساعد ما يلخبطش حسابات الناس في بعض.
+      final personFocus = buildPersonFocus(state, text);
+      if (personFocus != null) {
+        appContext['person_focus'] = personFocus;
+        appContext.remove('debts_owed_to_user');
+        appContext.remove('debts_user_owes');
+      }
       try {
         final study = await loadStudyContext(ref.read(appDatabaseProvider), now,
             memoryEvents: state.events);
