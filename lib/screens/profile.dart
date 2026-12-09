@@ -813,9 +813,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 hour24: p.workEndHour,
                                 showMinutes: false,
                                 onChanged: (h, _) {
-                                  if (h > p.workStartHour) {
-                                    notifier.updateProfile(p.copyWith(workEndHour: h));
-                                  }
+                                  // نفس قاعدة شاشة الإعدادات: الاختيار
+                                  // بيتحفظ دايماً، ومفيش تجاهل صامت.
+                                  final end = h > p.workStartHour
+                                      ? h
+                                      : (p.workStartHour + 1).clamp(1, 23);
+                                  notifier.updateProfile(p.copyWith(workEndHour: end));
                                 },
                               ),
                             ],

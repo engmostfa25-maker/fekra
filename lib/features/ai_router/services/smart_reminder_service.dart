@@ -484,7 +484,12 @@ class SmartReminderService {
     final isWorkDay = _workDays.isEmpty ||
         _workDays.any((d) => _dayToWeekday[d] == when.weekday);
     if (!isWorkDay) return when;
-    if (when.hour >= _workStartHour && when.hour < _workEndHour) {
+    final inWorkHours = _workStartHour == _workEndHour
+        ? false
+        : (_workStartHour < _workEndHour
+            ? when.hour >= _workStartHour && when.hour < _workEndHour
+            : when.hour >= _workStartHour || when.hour < _workEndHour);
+    if (inWorkHours) {
       return tz.TZDateTime(
           tz.local, when.year, when.month, when.day, _workEndHour, 30);
     }

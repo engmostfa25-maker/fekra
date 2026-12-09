@@ -28,7 +28,7 @@ import '../features/support/support_contact.dart';
 
 /// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
 const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.3';
+const String kBuildLabel = '2026-12-09.4';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -959,7 +959,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       hour24: endH,
                       showMinutes: false,
                       onChanged: (h, _) => setState(() {
-                        if (h > startH) endH = h;
+                        // ما ينفعش الساعة تتجاهل اختياره فيفضل شايف القديم
+                        // ويحس إن القيمة رجعت. لو اختار حاجة قبل البداية،
+                        // بناخد أقرب ساعة بعدها.
+                        endH = h > startH ? h : (startH + 1).clamp(1, 23);
                       }),
                     ),
                   ],
