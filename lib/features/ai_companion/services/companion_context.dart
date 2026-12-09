@@ -45,7 +45,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
   final fullName = state.profile.fullName.trim();
   final vocab = StageVocabulary.of(state.profile);
   return {
-    'first_name': fullName.isEmpty ? '' : fullName.split(RegExp(r'\s+')).first,
+    'first_name': companionFirstName(fullName),
     'date': now.toIso8601String(),
     'profession': state.profile.profession,
     // المرحلة وكلماتها: المساعد بيستخدم نفس كلام المستخدم بدل «حصة» للكل.
@@ -213,6 +213,34 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'free_after_commitments': (state.profile.monthlySalary - state.totalCommitments).round(),
     'days_left_in_month': DateTime(now.year, now.month + 1, 0).day - now.day,
   };
+}
+
+/// الألقاب اللي بتيجي قبل الاسم من جوجل أو من كتابة المستخدم. «Mr» كان بيطلع
+/// اسم أول، فالمساعد كان بينادي «Mr» بدل الاسم.
+const Set<String> _nameHonorifics = {
+  'mr', 'mrs', 'ms', 'miss', 'dr', 'eng', 'prof', 'professor', 'sir', 'captain',
+  'sheikh', 'his', 'her',
+  'أ', 'أ.د', 'د', 'دكتور', 'دكتورة', 'دكتوره', 'مهندس', 'م', 'أستاذ', 'استاذ',
+  'حاج', 'الحاج', 'كابتن', 'شيخ', 'الشيخ', 'بشمهندس',
+};
+
+/// الاسم الأول اللي بيتقال للمساعد، من غير ألقاب. بيرجع فاضي لو الاسم كله
+/// ألقاب أو مفيش اسم أصلاً، والمساعد ساعتها بيقول «يا صاحبي» بدل ما يخترع اسم.
+String companionFirstName(String fullName) {
+  final parts = fullName
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  while (parts.isNotEmpty) {
+    final head = parts.first.replaceAll(RegExp(r'[.,:;]+$'), '').toLowerCase();
+    if (_nameHonorifics.contains(head)) {
+      parts.removeAt(0);
+      continue;
+    }
+    break;
+  }
+  return parts.isEmpty ? '' : parts.first;
 }
 
 /// تطبيع بسيط للعربي عشان مطابقة الأسماء: بيشيل التشكيل ويوحّد الألف والياء

@@ -1,3 +1,81 @@
+// ---- ميزانية السياق بالتوكنز بدل قص الحروف ----
+// ٦٠٠٠ حرف كان بيفصل جوه قيمة، فالـJSON يطلع مكسور والنموذج ياخد نص حقل.
+// دلوقتي الحقول بتتشال كاملة بترتيب معروف، والقيمة اللي بتوصل سليمة دايمًا.
+const CTX_TOKEN_BUDGET = 1600;
+// أقل قيمة الأول: التاريخ الشهري القديم والتفاصيل الطويلة، والدراسة والشخص
+// والأهداف آخر حاجة تتشال لأنها اللي بيسأل عنها.
+const CTX_DROP_ORDER = [
+  "monthly_history", "projects", "commitments_detail", "kids", "goal_plans",
+  "subscription", "work", "meals", "muslim", "recent_transactions", "phone",
+  "stage_terms", "later_events_count", "top_categories_this_month",
+  "person_focus", "goals", "study",
+];
+const CTX_NEVER_DROP = new Set([
+  "first_name", "available_balance", "spent_today", "spent_this_month",
+  "income_this_month", "days_until_salary", "monthly_salary", "budget_used_pct",
+]);
+
+function estimateTokens(text: string): number {
+  let arabic = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x0600 && code <= 0x06ff) arabic++;
+  }
+  const other = text.length - arabic;
+  return Math.ceil(arabic * 0.8 + other * 0.28);
+}
+
+function buildContextJson(
+  ctx: Record<string, unknown>,
+  budget = CTX_TOKEN_BUDGET,
+): { json: string; kept: string[]; dropped: string[]; tokens: number } {
+  const kept: Record<string, unknown> = { ...ctx };
+  const dropped: string[] = [];
+  let json = JSON.stringify(kept);
+  for (const key of CTX_DROP_ORDER) {
+    if (estimateTokens(json) <= budget) break;
+    if (kept[key] === undefined || CTX_NEVER_DROP.has(key)) continue;
+    delete kept[key];
+    dropped.push(key);
+    json = JSON.stringify(kept);
+  }
+  if (estimateTokens(json) > budget) {
+    // آخر حل: نشيل أكبر حقل مسموح نشيله، مش أي حقل داخل في الأرقام الأساسية.
+    const removable = Object.keys(kept)
+      .filter((k) => !CTX_NEVER_DROP.has(k))
+      .sort((a, b) => JSON.stringify(kept[b] ?? "").length - JSON.stringify(kept[a] ?? "").length);
+    for (const key of removable) {
+      if (estimateTokens(json) <= budget) break;
+      delete kept[key];
+      dropped.push(key);
+      json = JSON.stringify(kept);
+    }
+  }
+  return { json, kept: Object.keys(kept), dropped, tokens: estimateTokens(json) };
+}
+
+// ---- الاسم الأول من غير ألقاب ----
+// جوجل بتحط ألقاب قبل الاسم، والاسم الأول كان بيطلع «Mr» فالميرا بتنادي «Mr».
+const NAME_HONORIFICS = new Set([
+  "mr", "mrs", "ms", "miss", "dr", "eng", "prof", "professor", "sir", "captain",
+  "sheikh", "his", "her",
+  "أ", "أ.د", "د", "دكتور", "دكتورة", "دكتوره", "مهندس", "م", "أستاذ", "استاذ",
+  "حاج", "الحاج", "كابتن", "شيخ", "الشيخ", "بشمهندس",
+]);
+
+function sanitizeFirstName(raw: string): string {
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  while (parts.length > 0) {
+    const head = parts[0].replace(/[.,:;]+$/g, "").toLowerCase();
+    if (NAME_HONORIFICS.has(head) || NAME_HONORIFICS.has(parts[0].toLowerCase())) {
+      parts.shift();
+      continue;
+    }
+    break;
+  }
+  return (parts[0] ?? "").slice(0, 40);
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -117,7 +195,10 @@ Deno.serve(async (req: Request) => {
     }
 
     const memorySummary = typeof body.memory_summary === "string" ? body.memory_summary.slice(-2000) : "";
-    const firstName = body.app_context && typeof body.app_context === "object" && typeof (body.app_context as Record<string, unknown>).first_name === "string" ? ((body.app_context as Record<string, unknown>).first_name as string).slice(0, 40) : "";
+    const rawFirstName = body.app_context && typeof body.app_context === "object" && typeof (body.app_context as Record<string, unknown>).first_name === "string" ? ((body.app_context as Record<string, unknown>).first_name as string) : "";
+    // «Mr» و«أ.» و«مهندس» كانوا بيوصلوا كاسم أول. التنضيف هنا كمان، مش في
+    // التطبيق بس، عشان أي نسخة قديمة من التطبيق تفضل تنادي بالاسم الصح.
+    const firstName = sanitizeFirstName(rawFirstName);
     const currentDateTime = typeof body.current_datetime === "string" ? body.current_datetime.slice(0, 80) : new Date().toISOString();
     const timezone = typeof body.timezone === "string" ? body.timezone.slice(0, 80) : "Africa/Cairo";
     const appContext = body.app_context && typeof body.app_context === "object" ? JSON.stringify(body.app_context).slice(0, 10000) : "{}";
@@ -132,6 +213,81 @@ Deno.serve(async (req: Request) => {
     const lastModel = [...history].reverse().find((h) => h.role === "model")?.text.slice(0, 200) ?? "";
     const noRepeat = lastModel ? `\nآخر رد ليك في المحادثة كان: «${lastModel}». ممنوع تبدأ أو ترد بنفس الجملة أو نفس الصيغة دي؛ استخدم صيغة مختلفة.\n` : "";
     const ctxObj = body.app_context && typeof body.app_context === "object" ? (body.app_context as Record<string, unknown>) : {};
+
+    // العقد بين التطبيق والسيرفر: كل مفتاح هنا بييجي من العميل بنفس الاسم.
+    // اختبار companion_context_server_keys بيفشل لو السيرفر قرأ مفتاح مش هنا،
+    // أو لو العميل بطّل يبعت واحد منها.
+    const CLIENT_CONTEXT_KEYS = ["first_name",
+      "date",
+      "profession",
+      "education_stage",
+      "stage_terms",
+      "specialization",
+      "graduation_year",
+      "years_experience",
+      "has_cv",
+      "currency",
+      "available_balance",
+      "spent_today",
+      "daily_allowance",
+      "remaining_today",
+      "days_until_salary",
+      "monthly_budget_limit",
+      "spent_this_month",
+      "income_this_month",
+      "budget_used_percent",
+      "top_categories_this_month",
+      "recent_transactions",
+      "upcoming_events_7d",
+      "later_events_count",
+      "goals",
+      "debts_owed_to_user",
+      "debts_user_owes",
+      "commitments_detail",
+      "projects",
+      "kids",
+      "goal_plans",
+      "subscription",
+      "work",
+      "meals",
+      "muslim",
+      "monthly_history",
+      "monthly_commitments_total",
+      "monthly_salary",
+      "free_after_commitments",
+      "days_left_in_month",
+      "person_focus",
+      "study",
+      "phone",
+      "today_events",
+      "tomorrow_events",
+      "active_skills"];
+    // مفاتيح السيرفر بيبنيها بنفسه من مفاتيح العميل.
+    const SERVER_DERIVED_KEYS = ["debts", "upcoming_events", "top_category", "budget_used_pct"];
+
+    // أسماء المفاتيح: العميل بيبعت upcoming_events_7d و top_categories_this_month
+    // و budget_used_percent، والسيرفر كان بيقرأ أسماء تانية، فالموديل كان بياخد
+    // later_events_count رقم من غير عنوان موعد واحد. التوحيد هنا مرة واحدة.
+    if (ctxObj.upcoming_events === undefined) {
+      const merged = [
+        ...(Array.isArray(ctxObj.today_events) ? (ctxObj.today_events as unknown[]) : []),
+        ...(Array.isArray(ctxObj.tomorrow_events) ? (ctxObj.tomorrow_events as unknown[]) : []),
+        ...(Array.isArray(ctxObj.upcoming_events_7d) ? (ctxObj.upcoming_events_7d as unknown[]) : []),
+      ];
+      if (merged.length > 0) ctxObj.upcoming_events = merged;
+    }
+    if (ctxObj.top_category === undefined) {
+      const cats = ctxObj.top_categories_this_month;
+      if (Array.isArray(cats) && cats.length > 0) {
+        const firstCat = cats[0];
+        if (firstCat && typeof firstCat === "object" && typeof (firstCat as Record<string, unknown>).category === "string") {
+          ctxObj.top_category = (firstCat as Record<string, unknown>).category as string;
+        }
+      }
+    }
+    if (ctxObj.budget_used_pct === undefined && typeof ctxObj.budget_used_percent === "number") {
+      ctxObj.budget_used_pct = ctxObj.budget_used_percent;
+    }
     const phoneCtx = ctxObj.phone && typeof ctxObj.phone === "object" ? (ctxObj.phone as Record<string, unknown>) : {};
     const alreadyRaised = history.some((h) => h.role === "model" && /موبايل|الموبايل|التليفون|الفون/.test(h.text));
     const nudgeNow = phoneCtx.usage_nudge_candidate === true && !alreadyRaised;
@@ -267,7 +423,7 @@ Deno.serve(async (req: Request) => {
 
     // ---- Compact per-intent app context (cost lever) ----
     const compactCtx: Record<string, unknown> = {};
-    const keepAlways = ["first_name", "education_stage", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct",
+    const keepAlways = ["first_name", "education_stage", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct", "top_categories_this_month",
       // الأقسام اللي الميرا كانت بتقول عنها «مش مسجلة» وهي موجودة في التطبيق.
       "commitments_detail", "projects", "kids", "goal_plans", "subscription", "work", "meals", "muslim", "monthly_history", "later_events_count"];
     for (const k of keepAlways) if (ctxObj[k] !== undefined) compactCtx[k] = ctxObj[k];
@@ -297,9 +453,11 @@ Deno.serve(async (req: Request) => {
     // لطالب جامعة أو لخريج مهما كان البرومبت بيقول.
     if (ctxObj.stage_terms !== undefined) compactCtx.stage_terms = ctxObj.stage_terms;
     if (/(موبايل|تليفون|موبيل|استخدام|ساعات)/.test(lastUserText) && ctxObj.phone !== undefined) compactCtx.phone = ctxObj.phone;
-    // ٦٠٠٠ حرف بدل ٢٥٠٠: الأقسام الجديدة (التزامات، شغل حر، أولاد، خطط،
-    // اشتراك، إعدادات) كانت بتتقص من الآخر، فالميرا ما كانتش شايفاها أصلاً.
-    const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${JSON.stringify(compactCtx).slice(0, 6000)}\n\n`;
+    // ميزانية توكنز بدل قص ٦٠٠٠ حرف: الحقول بتتشال كاملة بترتيب معروف،
+    // فالـJSON اللي بيوصل للموديل سليم ومش مقطوع في نص قيمة.
+    const ctxPacked = buildContextJson(compactCtx);
+    console.log(`FekraCtx tokens=${ctxPacked.tokens} kept=${ctxPacked.kept.length} dropped=${ctxPacked.dropped.join(",") || "none"}`);
+    const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف — نادِه «يا صاحبي»"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${ctxPacked.json}\n\n`;
     const conversationInput = dataBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
 
     // قفل اللغة: لغة الرد بتتحدد من آخر رسالة للمستخدم، وبتتكتب أول حاجة في
