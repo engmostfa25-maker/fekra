@@ -24,6 +24,7 @@ object AdhanScheduler {
     private const val KEY_LAST_ERROR = "lastError"
     private const val KEY_LAST_NOTIFIED_AT = "lastNotifiedAt"
     private const val KEY_LAST_NOTIFIED_NAME = "lastNotifiedName"
+    private const val KEY_LAST_PLAY_MODE = "lastPlayMode"
     const val ACTION_FIRE = "com.fekra.app.ADHAN_FIRE"
     const val ACTION_OPEN = "com.fekra.app.ADHAN_OPEN"
 
@@ -72,6 +73,15 @@ object AdhanScheduler {
 
     fun noteError(context: Context, message: String) {
         prefs(context).edit().putString(KEY_LAST_ERROR, message).apply()
+    }
+
+    /**
+     * الطريقة اللي صوت الأذان اشتغل بيها آخر مرة: خدمة الأذان الأمامية، أو
+     * التشغيل جوه عملية التطبيق لما النظام يرفض الخدمة. السجل ده هو اللي
+     * بيثبت في شاشة التشخيص إن الإشعار جه ومعاه صوت، ولا جه لوحده.
+     */
+    fun notePlayback(context: Context, mode: String) {
+        prefs(context).edit().putString(KEY_LAST_PLAY_MODE, mode).apply()
     }
 
     fun setRespectSilent(context: Context, respect: Boolean) {
@@ -204,6 +214,7 @@ object AdhanScheduler {
             "lastError" to p.getString(KEY_LAST_ERROR, null),
             "lastNotifiedAt" to p.getLong(KEY_LAST_NOTIFIED_AT, 0L),
             "lastNotifiedName" to p.getString(KEY_LAST_NOTIFIED_NAME, null),
+            "lastPlayMode" to p.getString(KEY_LAST_PLAY_MODE, null),
             "respectSilent" to p.getBoolean(KEY_RESPECT_SILENT, false),
             "sdkInt" to Build.VERSION.SDK_INT,
         )

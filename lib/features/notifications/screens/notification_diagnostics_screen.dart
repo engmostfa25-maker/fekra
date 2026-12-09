@@ -555,6 +555,13 @@ class _NotificationDiagnosticsScreenState
             ? 'مفيش تنبيه أذان اتنشر لحد دلوقتي'
             : '${adhanNotifiedLabel(data.adhanLastNotifiedAt, data.adhanLastNotifiedName)} (${_after(data.adhanLastNotifiedAt)})',
       ),
+      if (adhanPlaybackLabel(data.adhanLastPlayMode) != null)
+        _row(
+          theme,
+          ok: data.adhanLastPlayMode == 'service',
+          label: 'طريقة تشغيل الصوت',
+          value: adhanPlaybackLabel(data.adhanLastPlayMode)!,
+        ),
       if (data.adhanLastError != null && data.adhanLastError!.isNotEmpty)
         _row(
           theme,

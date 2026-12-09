@@ -84,6 +84,10 @@ class NotificationDiagnostics {
   final DateTime? adhanLastNotifiedAt;
   final String? adhanLastNotifiedName;
 
+  /// الطريقة اللي صوت الأذان اشتغل بيها آخر مرة: خدمة الأذان، أو التشغيل جوه
+  /// التطبيق لما النظام يرفض الخدمة. null يعني لسه مفيش أذان اتشغّل.
+  final String? adhanLastPlayMode;
+
   final List<NotificationChannelState> channels;
 
   final LedgerError? lastError;
@@ -112,6 +116,7 @@ class NotificationDiagnostics {
     required this.adhanLastError,
     required this.adhanLastNotifiedAt,
     required this.adhanLastNotifiedName,
+    required this.adhanLastPlayMode,
     required this.channels,
     required this.lastError,
     required this.blockedReason,
@@ -251,6 +256,7 @@ class NotificationDiagnostics {
               (native['lastNotifiedAt'] as num).toInt())
           : null,
       adhanLastNotifiedName: native['lastNotifiedName']?.toString(),
+      adhanLastPlayMode: native['lastPlayMode']?.toString(),
       channels: channels,
       lastError: lastError,
       blockedReason: blockedReason,
@@ -269,4 +275,24 @@ String? adhanNotifiedLabel(DateTime? at, String? name) {
   final clock = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
   final who = (name ?? '').trim();
   return who.isEmpty ? clock : '$who — $clock';
+}
+
+/// وصف مقروء للطريقة اللي صوت الأذان اشتغل بيها آخر مرة، أو null لو لسه
+/// مفيش تشغيل متسجل.
+String? adhanPlaybackLabel(String? mode) {
+  final value = (mode ?? '').trim();
+  switch (value) {
+    case '':
+      return null;
+    case 'service':
+      return 'اتشغّل من خدمة الأذان';
+    case 'in-process':
+      return 'الخدمة اترفضت، والصوت اشتغل من التطبيق نفسه';
+    case 'in-process-after-service':
+      return 'الخدمة مااشتغلتش في وقتها، والصوت اشتغل من التطبيق نفسه';
+    case 'in-process-failed':
+      return 'الصوت مااشتغلش خالص';
+    default:
+      return value;
+  }
 }
