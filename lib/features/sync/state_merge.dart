@@ -366,6 +366,40 @@ Map<String, Map<String, String>> pruneStaleTombstones({
 Map<String, Map<String, String>> readTombstones(Map<String, dynamic>? snapshot) =>
     _readTombstones(snapshot ?? const <String, dynamic>{});
 
+/// وقت آخر تعديل للسجل زي ما هو مكتوب جواه. null لو السجل مش بيقول.
+DateTime? _itemStamp(dynamic item) {
+  if (item is! Map) return null;
+  for (final k in ['updatedAt', 'updated_at', 'createdAt', 'created_at']) {
+    final v = item[k];
+    if (v == null) continue;
+    if (v is num) {
+      return DateTime.fromMillisecondsSinceEpoch(v.toInt(), isUtc: true);
+    }
+    final t = DateTime.tryParse(v.toString());
+    if (t != null) return t.toUtc();
+  }
+  return null;
+}
+
+/// الـtombstone بيمسح اللي كان موجود وقت المسح. لو السجل نفسه أحدث من
+/// الـtombstone، يبقى اتعمل أو اتعدّل بعده، ومينفعش يختفي بسببه. ولو السجل
+/// مش بيقول وقته، بنحترم الـtombstone زي الأول لأننا مش قادرين نثبت العكس.
+bool _survivesTombstone(
+  String id,
+  Map<String, dynamic> localById,
+  Map<String, dynamic> remoteById,
+  String? at,
+) {
+  final when = DateTime.tryParse(at ?? '');
+  if (when == null) return false;
+  final deletedAt = when.toUtc();
+  final localStamp = _itemStamp(localById[id]);
+  if (localStamp != null && localStamp.isAfter(deletedAt)) return true;
+  final remoteStamp = _itemStamp(remoteById[id]);
+  if (remoteStamp != null && remoteStamp.isAfter(deletedAt)) return true;
+  return false;
+}
+
 List<dynamic> _mergeList(
   String name,
   List<dynamic> local,
@@ -406,7 +440,10 @@ List<dynamic> _mergeList(
   }
 
   for (final id in ids) {
-    if (tombstones.containsKey(id)) continue;
+    if (tombstones.containsKey(id) &&
+        !_survivesTombstone(id, localById, remoteById, tombstones[id])) {
+      continue;
+    }
     final li = localById[id];
     final ri = remoteById[id];
     final bi = baseById[id];
