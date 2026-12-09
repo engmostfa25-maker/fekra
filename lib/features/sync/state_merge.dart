@@ -402,6 +402,40 @@ bool _survivesTombstone(
   return false;
 }
 
+/// نفس السجل لو المفتاح اتغيّر: العنوان + وقت البداية.
+/// ده اللي بيمنع إن تغيير مفتاح يتحسب مسح.
+String? _recordIdentity(dynamic item) {
+  if (item is! Map) return null;
+  final title = item['title']?.toString().trim() ?? '';
+  final start = item['startTime']?.toString().trim() ?? '';
+  if (title.isEmpty || start.isEmpty) return null;
+  return '$title|$start';
+}
+
+/// السجل اللي في [items] وهو نفس [item] بس بمفتاح تاني.
+dynamic _twinOf(dynamic item, Iterable<dynamic> items) {
+  final identity = _recordIdentity(item);
+  if (identity == null) return null;
+  for (final other in items) {
+    if (identical(other, item)) continue;
+    if (_recordIdentity(other) == identity) return other;
+  }
+  return null;
+}
+
+/// بيكمّل نسخة السحابة بالحقول الناقصة من النسخة المحلية، من غير ما يكتب فوق
+/// أي حاجة السحابة بتقولها.
+Map<String, dynamic> _carryOver(Map<String, dynamic> remote, Map local) {
+  final out = Map<String, dynamic>.from(remote);
+  local.forEach((key, value) {
+    final k = key.toString();
+    if (value == null) return;
+    if (value is String && value.trim().isEmpty) return;
+    if (!out.containsKey(k) || out[k] == null) out[k] = value;
+  });
+  return out;
+}
+
 List<dynamic> _mergeList(
   String name,
   List<dynamic> local,
@@ -433,6 +467,13 @@ List<dynamic> _mergeList(
   index(remote, remoteById, null);
   if (base != null) index(base, baseById, null);
 
+  // السجلات المحلية اللي مالهاش مفتاح في السحابة: ممكن تكون نفس السجل بمفتاح
+  // جديد، مش سجل متمسوح.
+  final localOrphans = [
+    for (final entry in localById.entries)
+      if (!remoteById.containsKey(entry.key)) entry.value,
+  ];
+
   final ids = <String>[];
   for (final item in [...local, ...remote]) {
     if (item is! Map) continue;
@@ -458,6 +499,10 @@ List<dynamic> _mergeList(
       // ما نحط tombstone على كل عنصر ونمسح الحساب.
       final remoteListEmpty = remoteById.isEmpty;
       if (base != null && bi != null && !remoteListEmpty) {
+        // نفس السجل رجع بمفتاح جديد؟ يبقى المفتاح القديم اتغيّر، مش اتمسح.
+        if (_twinOf(li, remoteById.values) != null) {
+          continue;
+        }
         // The account deleted it after the baseline: respect the deletion.
         tombstones[id] = DateTime.now().toUtc().toIso8601String();
         continue;
@@ -467,6 +512,14 @@ List<dynamic> _mergeList(
       continue;
     }
     if (ri != null && li == null) {
+      // نفس السجل موجود هنا بمفتاح قديم؟ يبقى المفتاح اتغيّر، مش اتمسح،
+      // وبنكمّل نسخة السحابة بالحقول اللي عندنا.
+      final twin = _twinOf(ri, localOrphans);
+      if (twin is Map) {
+        order.add(id);
+        byId[id] = _carryOver(Map<String, dynamic>.from(ri), twin);
+        continue;
+      }
       // Gone from this device: a local deletion when the baseline had it.
       // ونفس الحكاية في الاتجاه التاني: جهاز فاضي مش معناه إنه مسح كل حاجة.
       final localListEmpty = localById.isEmpty;
