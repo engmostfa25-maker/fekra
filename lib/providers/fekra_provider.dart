@@ -295,6 +295,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
     try {
       final prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
       final rawJson = prefs.getString(_storageKey);
       if (rawJson != null && rawJson.isNotEmpty) {
         final map = jsonDecode(rawJson) as Map<String, dynamic>;
@@ -723,23 +724,56 @@ class FekraNotifier extends StateNotifier<FekraState> {
     unawaited(HomeWidgetService.update(nextState));
   }
 
-  Future<void> _persistState(FekraState snapshot) async {
+  SharedPreferences? _prefs;
+
+  /// طابور كتابة للنسخة المحلية، للنداءات اللي بتحصل قبل ما الـprefs تجهز.
+  ///
+  /// السبب الأصلي للمشكلة: _persistState كانت async وبتتنادى من غير await،
+  /// فحفظين ورا بعض (ساعات العمل، وبعدها أيام الإجازة، وبعدهم قفل التطبيق)
+  /// كانوا بيكتبوا على التخزين من غير ترتيب مضمون، والنسخة الأقدم كانت ممكن
+  /// توصل آخر حاجة وتكتب فوق الأحدث. المستخدم بيظبط تلات حاجات، يقفل التطبيق
+  /// ويفتحه يلاقيهم رجعوا زي ما كانوا.
+  ///
+  /// الحل: الكاتب بيكتب على طول بنفس الترتيب اللي الكود بينده بيه، من غير أي
+  /// await قبله. الـprefs بتحدّث نسختها في الذاكرة في نفس اللحظة، فآخر نداء
+  /// هو دايمًا اللي بيفضل. الطابور بيمسك بس الحالة اللي لسه محصلش لها hydrate.
+  Future<void> _writeQueue = Future<void>.value();
+
+  void _writeLocalState(String payload, String atIso) {
+    final prefs = _prefs;
+    if (prefs == null) {
+      _writeQueue = _writeQueue.then((_) async {
+        try {
+          final late = await SharedPreferences.getInstance();
+          _prefs = late;
+          await late.setString(_storageKey, payload);
+          await late.setString('fekra_state_local_at', atIso);
+        } catch (e) {
+          debugPrint('State persist failed: $e');
+        }
+      });
+      return;
+    }
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(_encodeState(snapshot)));
-      await prefs.setString(
-        'fekra_state_local_at',
-        DateTime.now().toUtc().toIso8601String(),
-      );
-      if (kEnableCloudSync) {
-        // Never a blind push: the cloud copy is read, merged with this device
-        // and only then written back.
-        CloudSync.scheduleSync(() => _encodeState(state), _applyCloudState);
-      }
+      unawaited(prefs.setString(_storageKey, payload));
+      unawaited(prefs.setString('fekra_state_local_at', atIso));
     } catch (e) {
       // Safe no-op in pure unit tests without widget binding. We log it: a
       // silent failure here is a change the user made and lost.
       debugPrint('State persist failed: $e');
+    }
+  }
+
+  Future<void> _persistState(FekraState snapshot) async {
+    // الـpayload بيتاخد هنا على طول، فالكتابة بتاعة الحالة دي هي حالتها هي.
+    _writeLocalState(
+      jsonEncode(_encodeState(snapshot)),
+      DateTime.now().toUtc().toIso8601String(),
+    );
+    if (kEnableCloudSync) {
+      // Never a blind push: the cloud copy is read, merged with this device
+      // and only then written back.
+      CloudSync.scheduleSync(() => _encodeState(state), _applyCloudState);
     }
   }
 
@@ -765,10 +799,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
       }
       await _loadSkillsFromDb(db);
     }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, jsonEncode(_encodeState(state)));
-    } catch (_) {}
+    _writeLocalState(
+      jsonEncode(_encodeState(state)),
+      DateTime.now().toUtc().toIso8601String(),
+    );
   }
 
   Map<String, dynamic> _encodeState(FekraState s) => {
