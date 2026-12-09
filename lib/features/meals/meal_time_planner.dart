@@ -100,26 +100,32 @@ MealPlan planMealTimes({
   // 1) وقت الصحيان.
   int wake;
   String wakeReason;
+  // جملة تتقرا صح بعد «نص ساعة بعد ما تصحى ...».
+  String wakePhrase;
   String wakeSource;
   if (settings.quietHoursEnabled) {
     wake = settings.quietEndHour * 60;
     wakeReason = 'آخر ساعات الهدوء عندك (${_h(wake)})';
+    wakePhrase = 'من آخر ساعات الهدوء عندك (${_h(wake)})';
     wakeSource = 'quiet_hours';
     known.add(
         'ساعات الهدوء (${_h(settings.quietStartHour * 60)} - ${_h(wake)})');
   } else if (settings.dailyBriefEnabled) {
     wake = settings.dailyBriefMinuteOfDay;
     wakeReason = 'موجزك الصباحي (${_h(wake)})';
+    wakePhrase = 'على موجزك الصباحي (${_h(wake)})';
     wakeSource = 'daily_brief';
     known.add('وقت الموجز الصباحي (${_h(wake)})');
   } else if (_workHoursConfigured(profile)) {
     wake = (profile.workStartHour - 1) * 60;
     wakeReason = 'قبل شغلك بساعة (${_h(profile.workStartHour * 60)})';
+    wakePhrase = 'قبل شغلك بساعة (${_h(wake)})';
     wakeSource = 'work_hours';
     known.add(
         'ساعات الشغل (${_h(profile.workStartHour * 60)} - ${_h(profile.workEndHour * 60)})');
   } else {
     wake = 7 * 60;
+    wakePhrase = 'على 7:00 ص كافتراض';
     wakeReason = 'مفيش حاجة عندنا بتقول بتصحى امتى، فحطينا 7:00 ص كافتراض';
     wakeSource = 'assumption';
     missing.add('وقت الصحيان: مفروض 7:00 ص لحد ما يتظبط');
@@ -132,7 +138,7 @@ MealPlan planMealTimes({
   if (settings.nightlyCheckIn) {
     dinner = settings.nightlyHour * 60 - 30;
     dinnerReason =
-        'قبل تنبيه الليل بتاعك (${_h(settings.nightlyHour * 60)}) بنص ساعة';
+        'بنص ساعة قبل تنبيه الليل بتاعك (${_h(settings.nightlyHour * 60)})';
     dinnerSource = 'nightly_alert';
     known.add('وقت تنبيه الليل (${_h(settings.nightlyHour * 60)})');
   } else if (settings.quietHoursEnabled) {
@@ -149,7 +155,7 @@ MealPlan planMealTimes({
 
   // 3) الفطار: نص ساعة بعد الصحيان، وبعيد عن أول الشغل لو الشغل متظبط.
   var breakfast = wake + 30;
-  var breakfastReason = 'نص ساعة بعد ما تصحى — $wakeReason';
+  var breakfastReason = 'نص ساعة بعد ما تصحى $wakePhrase';
   var breakfastSource = wakeSource;
   final workOk = _workHoursConfigured(profile);
   if (workOk) {
@@ -162,7 +168,7 @@ MealPlan planMealTimes({
     if (breakfast > workStart - 30) {
       breakfast = workStart - 30;
       breakfastReason =
-          'قبل شغلك (${_h(workStart)}) بنص ساعة، لأن $wakeReason وده وقت متأخر عليه';
+          'قبل شغلك (${_h(workStart)}) بنص ساعة، لأن صحيانك متأخر على الشغل';
       breakfastSource = 'work_hours';
     }
   }
@@ -184,7 +190,7 @@ MealPlan planMealTimes({
       final logged = foodHour * 60 + 30;
       if ((logged - lunch).abs() <= 60) {
         lunch = logged;
-        lunchReason = 'وقت ما بتسجل أكل عندك غالباً (${_h(logged)})';
+        lunchReason = 'الوقت اللي بتسجل فيه أكل غالباً (${_h(logged)})';
         lunchSource = 'food_log';
         known.add('وقت مصاريف الأكل في سجلك (${_h(logged)})');
       }

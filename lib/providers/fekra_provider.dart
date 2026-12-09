@@ -53,11 +53,14 @@ class FekraState {
   final bool hideBalances;
   final bool isGuest;
   final String authProviderName;
+
   /// Muslim-mode settings including the confirmed location. Kept inside the
   /// synced state so a reinstall gets them back with the rest of the account.
   final Map<String, dynamic> muslim;
+
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
+
   /// خطط التكاليف المرتبطة بالأهداف الكبيرة (مراحل وبنود).
   final List<GoalPlan> goalPlans;
 
@@ -131,8 +134,9 @@ class FekraState {
     return total >= 0 ? total : 0.0;
   }
 
-  double get totalCommitments =>
-      commitments.where((c) => c.isActive).fold(0.0, (sum, c) => sum + c.monthlyAmount);
+  double get totalCommitments => commitments
+      .where((c) => c.isActive)
+      .fold(0.0, (sum, c) => sum + c.monthlyAmount);
 
   double get totalGoalReserved =>
       goals.fold(0.0, (sum, g) => sum + g.monthlyAllocation);
@@ -281,7 +285,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         final map = jsonDecode(rawJson) as Map<String, dynamic>;
         state = _decodeState(map);
         // "Hide balances by default": start every launch with balances hidden.
-        if (state.settings.privacyMaskDefault) state = state.copyWith(hideBalances: true);
+        if (state.settings.privacyMaskDefault)
+          state = state.copyWith(hideBalances: true);
       }
     } catch (e) {
       debugPrint('FekraNotifier SharedPreferences hydrate warning: $e');
@@ -310,73 +315,87 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// If the server cannot be reached the local value is kept untouched, so an
   /// offline paying user does not lose Pro by opening the app without network.
   Future<void> refreshEntitlement() async {
-    final active = await EntitlementService.fetchActive();
-    if (active == null) return;
-    if (state.settings.isPro == active) return;
-    updateSettings(state.settings.copyWith(isPro: active));
+    final snap = await EntitlementService.fetch();
+    if (snap == null) return;
+    if (state.settings.isPro == snap.active &&
+        state.settings.proExpiresAt == snap.expiresAt) {
+      return;
+    }
+    updateSettings(state.settings.copyWith(
+      isPro: snap.active,
+      proExpiresAt: snap.expiresAt,
+      clearProExpiresAt: !snap.active || snap.expiresAt == null,
+    ));
   }
 
   /// Merge rows that only exist in the local Drift database into [state].
   Future<void> _mergeDriftRows(AppDatabase db) async {
-      try {
-        final dbEvents = await db.select(db.eventsTable).get();
-        final dbTxs = await db.select(db.transactionsTable).get();
-        final dbPeople = await db.select(db.peopleTable).get();
+    try {
+      final dbEvents = await db.select(db.eventsTable).get();
+      final dbTxs = await db.select(db.transactionsTable).get();
+      final dbPeople = await db.select(db.peopleTable).get();
 
-        final existingEventIds = state.events.map((e) => e.id).toSet();
-        final mergedEvents = List<FekraEvent>.from(state.events);
-        for (final row in dbEvents) {
-          if (!existingEventIds.contains(row.id) &&
-              !mergedEvents.any((e) => e.title == row.title && e.startTime == row.startTime)) {
-            mergedEvents.add(FekraEvent(
-              id: row.id,
-              title: row.title,
-              type: eventTypeForStored(row.category, title: row.title),
-              startTime: row.startTime,
-              endTime: row.endTime,
-              isCompleted: row.isCompleted,
-            ));
-          }
+      final existingEventIds = state.events.map((e) => e.id).toSet();
+      final mergedEvents = List<FekraEvent>.from(state.events);
+      for (final row in dbEvents) {
+        if (!existingEventIds.contains(row.id) &&
+            !mergedEvents.any(
+                (e) => e.title == row.title && e.startTime == row.startTime)) {
+          mergedEvents.add(FekraEvent(
+            id: row.id,
+            title: row.title,
+            type: eventTypeForStored(row.category, title: row.title),
+            startTime: row.startTime,
+            endTime: row.endTime,
+            isCompleted: row.isCompleted,
+          ));
         }
-
-        final existingTxIds = state.transactions.map((t) => t.id).toSet();
-        final mergedTxs = List<FekraTransaction>.from(state.transactions);
-        for (final row in dbTxs) {
-          if (!existingTxIds.contains(row.id) &&
-              !mergedTxs.any((t) => t.amount == row.amount && t.description == (row.note ?? '') && t.date == row.transactionDate)) {
-            mergedTxs.add(FekraTransaction(
-              id: row.id,
-              type: row.type == 'income' ? TransactionType.income : TransactionType.expense,
-              amount: row.amount,
-              category: row.category,
-              description: row.note ?? '',
-              date: row.transactionDate,
-            ));
-          }
-        }
-
-        final existingPeopleNames = state.people.map((p) => p.name.trim()).toSet();
-        final mergedPeople = List<PersonAccount>.from(state.people);
-        for (final row in dbPeople) {
-          if (!existingPeopleNames.contains(row.fullName.trim())) {
-            mergedPeople.add(PersonAccount(
-              id: row.id,
-              name: row.fullName,
-              phone: row.phone ?? '',
-              relationTag: 'معارف',
-              netBalance: row.netBalance,
-            ));
-          }
-        }
-
-        state = state.copyWith(
-          events: mergedEvents,
-          transactions: mergedTxs,
-          people: mergedPeople,
-        );
-      } catch (e) {
-        debugPrint('FekraNotifier Drift hydrate warning: $e');
       }
+
+      final existingTxIds = state.transactions.map((t) => t.id).toSet();
+      final mergedTxs = List<FekraTransaction>.from(state.transactions);
+      for (final row in dbTxs) {
+        if (!existingTxIds.contains(row.id) &&
+            !mergedTxs.any((t) =>
+                t.amount == row.amount &&
+                t.description == (row.note ?? '') &&
+                t.date == row.transactionDate)) {
+          mergedTxs.add(FekraTransaction(
+            id: row.id,
+            type: row.type == 'income'
+                ? TransactionType.income
+                : TransactionType.expense,
+            amount: row.amount,
+            category: row.category,
+            description: row.note ?? '',
+            date: row.transactionDate,
+          ));
+        }
+      }
+
+      final existingPeopleNames =
+          state.people.map((p) => p.name.trim()).toSet();
+      final mergedPeople = List<PersonAccount>.from(state.people);
+      for (final row in dbPeople) {
+        if (!existingPeopleNames.contains(row.fullName.trim())) {
+          mergedPeople.add(PersonAccount(
+            id: row.id,
+            name: row.fullName,
+            phone: row.phone ?? '',
+            relationTag: 'معارف',
+            netBalance: row.netBalance,
+          ));
+        }
+      }
+
+      state = state.copyWith(
+        events: mergedEvents,
+        transactions: mergedTxs,
+        people: mergedPeople,
+      );
+    } catch (e) {
+      debugPrint('FekraNotifier Drift hydrate warning: $e');
+    }
   }
 
   /// Re-read Drift after a flow wrote events directly to the database, so
@@ -444,13 +463,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
                 id: id,
                 userId: Value(Supabase.instance.client.auth.currentUser?.id),
                 skillTitle: m['skillTitle']?.toString() ?? 'مهارة',
-                currentLevel: Value(m['currentLevel']?.toString() ?? 'beginner'),
+                currentLevel:
+                    Value(m['currentLevel']?.toString() ?? 'beginner'),
                 dailyMinutes: Value((m['dailyMinutes'] as num?)?.toInt() ?? 60),
                 targetWeeks: Value((m['targetWeeks'] as num?)?.toInt() ?? 4),
-                preferredAnchor: Value(m['preferredAnchor']?.toString() ?? 'evening'),
-                progressPercent: Value((m['progressPercent'] as num?)?.toDouble() ?? 0),
+                preferredAnchor:
+                    Value(m['preferredAnchor']?.toString() ?? 'evening'),
+                progressPercent:
+                    Value((m['progressPercent'] as num?)?.toDouble() ?? 0),
                 createdAt: Value(
-                  DateTime.tryParse(m['createdAt']?.toString() ?? '') ?? DateTime.now(),
+                  DateTime.tryParse(m['createdAt']?.toString() ?? '') ??
+                      DateTime.now(),
                 ),
               ),
             );
@@ -470,7 +493,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
                 stepOrder: (m['stepOrder'] as num?)?.toInt() ?? 1,
                 title: m['title']?.toString() ?? '',
                 description: m['description']?.toString() ?? '',
-                resourcePlatform: Value(m['resourcePlatform']?.toString() ?? 'YouTube'),
+                resourcePlatform:
+                    Value(m['resourcePlatform']?.toString() ?? 'YouTube'),
                 resourceSearchQuery: m['resourceSearchQuery']?.toString() ?? '',
                 customUrl: Value(m['customUrl']?.toString()),
                 isCompleted: Value(m['isCompleted'] == true),
@@ -515,7 +539,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       final custom = s.settings.mealCustomMinutes[slot.key];
       final start = custom == null
           ? slot.start
-          : DateTime(now.year, now.month, now.day, (custom ~/ 60) % 24, custom % 60);
+          : DateTime(
+              now.year, now.month, now.day, (custom ~/ 60) % 24, custom % 60);
       final end = start.add(const Duration(minutes: 30));
       final idx = events.indexWhere((e) => e.id == id);
       if (idx >= 0) {
@@ -583,7 +608,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       startTime: m.startTime,
       durationMinutes: 30,
       reminderType: 'notification',
-    )).catchError((Object e) => debugPrint('meal postpone reminder failed: $e'));
+    )).catchError(
+        (Object e) => debugPrint('meal postpone reminder failed: $e'));
   }
 
   /// Store the muslim-mode settings in the synced state.
@@ -661,7 +687,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final workChanged = p.workStartHour != n.workStartHour ||
         p.workEndHour != n.workEndHour ||
         p.workDays.join(',') != n.workDays.join(',');
-    final agendaChanged = _agendaSignature(state.events) != _agendaSignature(nextState.events);
+    final agendaChanged =
+        _agendaSignature(state.events) != _agendaSignature(nextState.events);
     state = nextState;
     // الحفظ الأول. تعديل ساعات العمل هو الوحيد اللي بيعدّي على _syncReminders
     // قبل الحفظ، وأي استثناء هناك كان بيخلّي التعديل في الذاكرة بس: يقفل
@@ -705,7 +732,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
   Future<void> _applyCloudState(Map<String, dynamic> merged) async {
     state = _decodeState(merged);
     if (state.people.isNotEmpty) {
-      state = state.copyWith(people: [for (final p in state.people) _rebalanced(p)]);
+      state = state
+          .copyWith(people: [for (final p in state.people) _rebalanced(p)]);
     }
     final db = _db;
     if (db != null) {
@@ -800,6 +828,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'mealsEnabled': s.settings.mealsEnabled,
           'mealsMaterializedFor': s.settings.mealsMaterializedFor,
           'mealCustomMinutes': s.settings.mealCustomMinutes,
+          'proExpiresAt': s.settings.proExpiresAt,
         },
         'vault': {
           'enabled': s.vault.enabled,
@@ -900,7 +929,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
       hideBalances: map['hideBalances'] as bool? ?? false,
       isGuest: map['isGuest'] as bool? ?? false,
       authProviderName: map['authProviderName'] as String? ?? 'Google',
-      muslim: map['muslim'] is Map ? Map<String, dynamic>.from(map['muslim'] as Map) : const {},
+      muslim: map['muslim'] is Map
+          ? Map<String, dynamic>.from(map['muslim'] as Map)
+          : const {},
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),
@@ -912,12 +943,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
         monthlySalary: (prof['monthlySalary'] as num?)?.toDouble() ?? 0,
         salaryDay: (prof['salaryDay'] as num?)?.toInt() ?? 1,
         isFreelance: prof['isFreelance'] as bool? ?? false,
-        workDays: (prof['workDays'] as List?)?.map((e) => e.toString()).toList() ??
-            const ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'],
+        workDays:
+            (prof['workDays'] as List?)?.map((e) => e.toString()).toList() ??
+                const ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'],
         workStartHour: (prof['workStartHour'] as num?)?.toInt() ?? 9,
         workEndHour: (prof['workEndHour'] as num?)?.toInt() ?? 17,
         targetSkill: prof['targetSkill'] as String? ?? '',
-        vacationStudyMinutes: (prof['vacationStudyMinutes'] as num?)?.toInt() ?? 90,
+        vacationStudyMinutes:
+            (prof['vacationStudyMinutes'] as num?)?.toInt() ?? 90,
         avatarUrl: prof['avatarUrl'] as String?,
         specialization: prof['specialization'] as String? ?? '',
         graduationYear: (prof['graduationYear'] as num?)?.toInt(),
@@ -928,12 +961,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
       ),
       settings: AppSettings(
         autoSalaryEnabled: setMap['autoSalaryEnabled'] as bool? ?? true,
-        monthlyBudgetLimit: (setMap['monthlyBudgetLimit'] as num?)?.toDouble() ?? 15000,
-        categories: (setMap['categories'] as List?)?.map((e) => e.toString()).toList() ??
+        monthlyBudgetLimit:
+            (setMap['monthlyBudgetLimit'] as num?)?.toDouble() ?? 15000,
+        categories: (setMap['categories'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
             const ['طعام', 'مواصلات', 'اشتراكات', 'صحة', 'ترفيه', 'عمل حر'],
         smsAutoSync: setMap['smsAutoSync'] as bool? ?? true,
         smsPermissionActive: setMap['smsPermissionActive'] as bool? ?? true,
-        allowedBanks: (setMap['allowedBanks'] as List?)?.map((e) => e.toString()).toList() ??
+        allowedBanks: (setMap['allowedBanks'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
             const ['إنستاباي', 'فودافون كاش', 'البنك الأهلي'],
         subRadarEnabled: setMap['subRadarEnabled'] as bool? ?? true,
         subRadarDays: (setMap['subRadarDays'] as num?)?.toInt() ?? 3,
@@ -945,11 +983,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
         voiceReplyTtsEnabled: setMap['voiceReplyTtsEnabled'] as bool? ?? false,
         widgetShowBalance: setMap['widgetShowBalance'] as bool? ?? true,
         widgetShowNextEvent: setMap['widgetShowNextEvent'] as bool? ?? true,
-        widgetShowQuickActions: setMap['widgetShowQuickActions'] as bool? ?? true,
+        widgetShowQuickActions:
+            setMap['widgetShowQuickActions'] as bool? ?? true,
         workFocusMode: setMap['workFocusMode'] as bool? ?? true,
         nightlyCheckIn: setMap['nightlyCheckIn'] as bool? ?? true,
         nightlyHour: (setMap['nightlyHour'] as num?)?.toInt() ?? 21,
-        eventReminderMinutes: (setMap['eventReminderMinutes'] as num?)?.toInt() ?? 30,
+        eventReminderMinutes:
+            (setMap['eventReminderMinutes'] as num?)?.toInt() ?? 30,
         dueReminderDays: (setMap['dueReminderDays'] as num?)?.toInt() ?? 2,
         quietHoursEnabled: setMap['quietHoursEnabled'] as bool? ?? false,
         quietStartHour: (setMap['quietStartHour'] as num?)?.toInt() ?? 23,
@@ -958,7 +998,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
         gapSuggestHour: (setMap['gapSuggestHour'] as num?)?.toInt() ?? 20,
         appLockEnabled: setMap['appLockEnabled'] as bool? ?? false,
         appLockMethod: setMap['appLockMethod'] as String? ?? 'بصمة الوجه',
-        lastSyncTime: DateTime.tryParse(setMap['lastSyncTime'] as String? ?? '') ?? DateTime.now(),
+        lastSyncTime:
+            DateTime.tryParse(setMap['lastSyncTime'] as String? ?? '') ??
+                DateTime.now(),
         wifiOnlySync: setMap['wifiOnlySync'] as bool? ?? true,
         linkedGoogle: setMap['linkedGoogle'] as bool? ?? true,
         linkedFacebook: setMap['linkedFacebook'] as bool? ?? false,
@@ -967,13 +1009,15 @@ class FekraNotifier extends StateNotifier<FekraState> {
         isPro: setMap['isPro'] as bool? ?? false,
         profileIntroSeen: setMap['profileIntroSeen'] as bool? ?? false,
         dailyBriefEnabled: setMap['dailyBriefEnabled'] as bool? ?? true,
-        dailyBriefMinuteOfDay: (setMap['dailyBriefMinuteOfDay'] as num?)?.toInt() ?? 420,
+        dailyBriefMinuteOfDay:
+            (setMap['dailyBriefMinuteOfDay'] as num?)?.toInt() ?? 420,
         mealsEnabled: setMap['mealsEnabled'] as bool? ?? false,
         mealsMaterializedFor: setMap['mealsMaterializedFor'] as String?,
         mealCustomMinutes: (setMap['mealCustomMinutes'] as Map?)?.map(
               (k, v) => MapEntry(k.toString(), (v as num).toInt()),
             ) ??
             const {},
+        proExpiresAt: setMap['proExpiresAt'] as String?,
       ),
       vault: EmergencyVaultConfig(
         enabled: vaultMap['enabled'] as bool? ?? false,
@@ -987,12 +1031,17 @@ class FekraNotifier extends StateNotifier<FekraState> {
         return FekraEvent(
           id: e['id'] as String? ?? '',
           title: e['title'] as String? ?? '',
-          type: EventType.values.firstWhere((v) => v.name == e['type'], orElse: () => EventType.personal),
-          startTime: DateTime.tryParse(e['startTime'] as String? ?? '') ?? DateTime.now(),
-          endTime: DateTime.tryParse(e['endTime'] as String? ?? '') ?? DateTime.now().add(const Duration(hours: 1)),
+          type: EventType.values.firstWhere((v) => v.name == e['type'],
+              orElse: () => EventType.personal),
+          startTime: DateTime.tryParse(e['startTime'] as String? ?? '') ??
+              DateTime.now(),
+          endTime: DateTime.tryParse(e['endTime'] as String? ?? '') ??
+              DateTime.now().add(const Duration(hours: 1)),
           linkedAmount: (e['linkedAmount'] as num?)?.toDouble(),
           linkedTxType: e['linkedTxType'] != null
-              ? TransactionType.values.firstWhere((v) => v.name == e['linkedTxType'], orElse: () => TransactionType.expense)
+              ? TransactionType.values.firstWhere(
+                  (v) => v.name == e['linkedTxType'],
+                  orElse: () => TransactionType.expense)
               : null,
           isCompleted: e['isCompleted'] as bool? ?? false,
         );
@@ -1001,7 +1050,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         final t = raw as Map<String, dynamic>;
         return FekraTransaction(
           id: t['id'] as String? ?? '',
-          type: TransactionType.values.firstWhere((v) => v.name == t['type'], orElse: () => TransactionType.expense),
+          type: TransactionType.values.firstWhere((v) => v.name == t['type'],
+              orElse: () => TransactionType.expense),
           amount: (t['amount'] as num?)?.toDouble() ?? 0,
           category: t['category'] as String? ?? 'عام',
           description: t['description'] as String? ?? '',
@@ -1023,7 +1073,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
           relationTag: p['relationTag'] as String? ?? 'معارف',
           netBalance: (p['netBalance'] as num?)?.toDouble() ?? 0,
           openingBalance: (p['openingBalance'] as num?)?.toDouble() ?? 0,
-          dueDate: p['dueDate'] != null ? DateTime.tryParse(p['dueDate'] as String) : null,
+          dueDate: p['dueDate'] != null
+              ? DateTime.tryParse(p['dueDate'] as String)
+              : null,
         );
       }).toList(),
       commitments: (map['commitments'] as List? ?? []).map((raw) {
@@ -1031,7 +1083,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         return CommitmentItem(
           id: c['id'] as String? ?? '',
           title: c['title'] as String? ?? '',
-          type: CommitmentType.values.firstWhere((v) => v.name == c['type'], orElse: () => CommitmentType.installment),
+          type: CommitmentType.values.firstWhere((v) => v.name == c['type'],
+              orElse: () => CommitmentType.installment),
           monthlyAmount: (c['monthlyAmount'] as num?)?.toDouble() ?? 0,
           totalMonths: (c['totalMonths'] as num?)?.toInt() ?? 6,
           remainingMonths: (c['remainingMonths'] as num?)?.toInt() ?? 6,
@@ -1068,7 +1121,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         return OfflineVoiceLog(
           id: l['id'] as String? ?? '',
           rawText: l['rawText'] as String? ?? '',
-          createdAt: DateTime.tryParse(l['createdAt'] as String? ?? '') ?? DateTime.now(),
+          createdAt: DateTime.tryParse(l['createdAt'] as String? ?? '') ??
+              DateTime.now(),
         );
       }).toList(),
     );
@@ -1158,7 +1212,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       _syncGapSuggestion(state.copyWith(settings: newSettings));
     }
     SmartReminderService.setEventLeadMinutes(newSettings.eventReminderMinutes);
-    if (old.nightlyCheckIn != newSettings.nightlyCheckIn || old.nightlyHour != newSettings.nightlyHour) {
+    if (old.nightlyCheckIn != newSettings.nightlyCheckIn ||
+        old.nightlyHour != newSettings.nightlyHour) {
       SmartReminderService.syncNightlyReview(
         enabled: newSettings.nightlyCheckIn,
         hour: newSettings.nightlyHour,
@@ -1205,7 +1260,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// hours, appointments, quiet hours and prayer times are all read again, and
   /// a day with no room for a session gets no suggestion at all.
   void _syncGapSuggestion(FekraState s) {
-    final fireAt = GapSuggestionService.nextFireAt(DateTime.now(), s.settings.gapSuggestHour);
+    final fireAt = GapSuggestionService.nextFireAt(
+        DateTime.now(), s.settings.gapSuggestHour);
     if (!s.settings.gapSuggestEnabled) {
       SmartReminderService.syncGapSuggestion(enabled: false, fireAt: fireAt);
       return;
@@ -1238,7 +1294,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
     _setStateAndPersist(state.copyWith(templates: [
-      for (final t in state.templates) t.id == id ? t.copyWith(name: trimmed) : t,
+      for (final t in state.templates)
+        t.id == id ? t.copyWith(name: trimmed) : t,
     ]));
   }
 
@@ -1305,7 +1362,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final updated = state.events.map((e) {
       if (e.id != id) return e;
       final duration = e.endTime.difference(e.startTime);
-      final safeDuration = duration.inMinutes <= 0 ? const Duration(hours: 1) : duration;
+      final safeDuration =
+          duration.inMinutes <= 0 ? const Duration(hours: 1) : duration;
       return FekraEvent(
         id: e.id,
         title: e.title,
@@ -1355,8 +1413,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _lastAddSignature = signature;
     _lastAddAt = now;
 
-    _setStateAndPersist(state.copyWith(transactions: [newTx, ...state.transactions]));
-    if (newTx.personId != null || newTx.personName != null) refreshPeopleBalances();
+    _setStateAndPersist(
+        state.copyWith(transactions: [newTx, ...state.transactions]));
+    if (newTx.personId != null || newTx.personName != null)
+      refreshPeopleBalances();
     if (newTx.isRecurringSub) _syncReminders(state);
   }
 
@@ -1402,7 +1462,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final tx = match.first;
     if (tx.category == 'رصيد افتتاحي') return false;
     _setStateAndPersist(
-      state.copyWith(transactions: state.transactions.where((t) => t.id != id).toList()),
+      state.copyWith(
+          transactions: state.transactions.where((t) => t.id != id).toList()),
     );
     if (tx.personId != null || tx.personName != null) refreshPeopleBalances();
     return true;
@@ -1426,7 +1487,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
           remainingMonths: totalMonths ?? 6,
           dueDay: dueDay ?? 1,
         );
-    _setStateAndPersist(state.copyWith(commitments: [...state.commitments, newC]));
+    _setStateAndPersist(
+        state.copyWith(commitments: [...state.commitments, newC]));
   }
 
   /// Marks the next month of a commitment as paid (one circle fills).
@@ -1444,7 +1506,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(
       commitments: [
         for (final c in state.commitments)
-          c.id == id && c.paidMonths > 0 ? c.withRemaining(c.remainingMonths + 1) : c,
+          c.id == id && c.paidMonths > 0
+              ? c.withRemaining(c.remainingMonths + 1)
+              : c,
       ],
     ));
   }
@@ -1478,26 +1542,35 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(
       projects: [
         for (final p in state.projects)
-          p.id == id ? p.copyWith(receivedAmount: p.receivedAmount + amount) : p,
+          p.id == id
+              ? p.copyWith(receivedAmount: p.receivedAmount + amount)
+              : p,
       ],
     ));
     addTransaction(
       type: TransactionType.income,
       amount: amount,
       category: 'فريلانس',
-      description: 'دفعة مشروع ${target.title}${target.client.isNotEmpty ? ' (${target.client})' : ''}',
+      description:
+          'دفعة مشروع ${target.title}${target.client.isNotEmpty ? ' (${target.client})' : ''}',
     );
   }
 
   void setProjectTotal(String id, double total) {
     _setStateAndPersist(state.copyWith(
-      projects: [for (final p in state.projects) p.id == id ? p.copyWith(totalAmount: total) : p],
+      projects: [
+        for (final p in state.projects)
+          p.id == id ? p.copyWith(totalAmount: total) : p
+      ],
     ));
   }
 
   void setProjectDelivered(String id, bool delivered) {
     _setStateAndPersist(state.copyWith(
-      projects: [for (final p in state.projects) p.id == id ? p.copyWith(delivered: delivered) : p],
+      projects: [
+        for (final p in state.projects)
+          p.id == id ? p.copyWith(delivered: delivered) : p
+      ],
     ));
   }
 
@@ -1558,9 +1631,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
         g.id == id
             ? g.copyWith(
                 title: (t == null || t.isEmpty) ? null : t,
-                targetAmount: (targetAmount != null && targetAmount > 0) ? targetAmount : null,
-                monthlyAllocation:
-                    (monthlyAmount != null && monthlyAmount > 0) ? monthlyAmount : null,
+                targetAmount: (targetAmount != null && targetAmount > 0)
+                    ? targetAmount
+                    : null,
+                monthlyAllocation: (monthlyAmount != null && monthlyAmount > 0)
+                    ? monthlyAmount
+                    : null,
               )
             : g,
     ]));
@@ -1584,12 +1660,15 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (idx == -1) return;
     final saved = state.goals[idx].savedAmount;
     final remaining = state.goals.where((g) => g.id != id).toList();
-    final moved = (moveToGoalId != null && remaining.any((g) => g.id == moveToGoalId))
-        ? [
-            for (final g in remaining)
-              g.id == moveToGoalId ? g.copyWith(savedAmount: g.savedAmount + saved) : g
-          ]
-        : remaining;
+    final moved =
+        (moveToGoalId != null && remaining.any((g) => g.id == moveToGoalId))
+            ? [
+                for (final g in remaining)
+                  g.id == moveToGoalId
+                      ? g.copyWith(savedAmount: g.savedAmount + saved)
+                      : g
+              ]
+            : remaining;
     _setStateAndPersist(state.copyWith(goals: moved));
   }
 
@@ -1652,7 +1731,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// number as their opening balance, so nobody's total drops to zero when
   /// this ships.
   PersonAccount _rebalanced(PersonAccount p) {
-    final ledger = buildPersonLedger(person: p, transactions: state.transactions);
+    final ledger =
+        buildPersonLedger(person: p, transactions: state.transactions);
     if (ledger.entries.isEmpty && ledger.unclassified.isEmpty) {
       if (p.openingBalance == 0 && p.netBalance != 0) {
         return p.copyWith(openingBalance: p.netBalance);
@@ -1710,7 +1790,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
           : TransactionType.personBorrowed,
       amount: amount,
       category: 'الناس',
-      description: (note == null || note.trim().isEmpty) ? 'عملية مع ${person.name}' : note.trim(),
+      description: (note == null || note.trim().isEmpty)
+          ? 'عملية مع ${person.name}'
+          : note.trim(),
       date: date ?? DateTime.now(),
       personName: person.name,
       personId: person.id,
@@ -1720,10 +1802,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
           : situationMark.trim(),
       createdAt: DateTime.now(),
     );
-    _setStateAndPersist(state.copyWith(transactions: [tx, ...state.transactions]));
+    _setStateAndPersist(
+        state.copyWith(transactions: [tx, ...state.transactions]));
     refreshPeopleBalances();
   }
-
 
   // ───────────────────────── الأولاد ودروسهم ─────────────────────────
 
@@ -1809,7 +1891,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final weekday = weekdayFromArabic(lesson.day);
     if (weekday == null) return const [];
     final now = DateTime.now();
-    var day = DateTime(now.year, now.month, now.day, lesson.hour, lesson.minute);
+    var day =
+        DateTime(now.year, now.month, now.day, lesson.hour, lesson.minute);
     while (day.weekday != weekday || !day.isAfter(now)) {
       day = day.add(const Duration(days: 1));
     }
@@ -1818,7 +1901,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       final start = day.add(Duration(days: 7 * i));
       final ev = FekraEvent(
         id: '${lesson.id}-e$i',
-        title: kidName.isEmpty ? lesson.subject : '${lesson.subject} — $kidName',
+        title:
+            kidName.isEmpty ? lesson.subject : '${lesson.subject} — $kidName',
         type: EventType.personal,
         startTime: start,
         endTime: start.add(const Duration(hours: 1)),
@@ -1916,7 +2000,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       final idMap = <String, String>{};
 
       for (final row in rows) {
-        final existing = people.where((p) => samePersonName(p.name, row.fullName)).toList();
+        final existing =
+            people.where((p) => samePersonName(p.name, row.fullName)).toList();
         if (existing.isNotEmpty) {
           idMap[row.id] = existing.first.id;
           if (row.netBalance != 0) {
@@ -1950,7 +2035,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
               : TransactionType.personBorrowed,
           amount: d.amount,
           category: 'الناس',
-          description: d.note?.trim().isNotEmpty == true ? d.note!.trim() : 'عملية مرحّلة',
+          description: d.note?.trim().isNotEmpty == true
+              ? d.note!.trim()
+              : 'عملية مرحّلة',
           date: d.createdAt,
           personId: personId,
           personName: people.firstWhere((p) => p.id == personId).name,
@@ -2004,7 +2091,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (!current.contains(cat.trim())) {
       _setStateAndPersist(
         state.copyWith(
-          settings: state.settings.copyWith(categories: [...current, cat.trim()]),
+          settings:
+              state.settings.copyWith(categories: [...current, cat.trim()]),
         ),
       );
     }
@@ -2053,7 +2141,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   void signOut() {
-    _setStateAndPersist(state.copyWith(isGuest: false, authProviderName: 'None'));
+    _setStateAndPersist(
+        state.copyWith(isGuest: false, authProviderName: 'None'));
     _saveAuthFlag(false);
     CloudSync.reset();
     // End the Supabase session too, otherwise the next visit to the sign-in
@@ -2097,7 +2186,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   /// بتستنى أول مزامنة تخلص (أو مهلة قصيرة) عشان الشيت ما يفتحش على بروفايل
   /// لسه ما وصلش من الحساب.
-  Future<void> waitForProfileReady({Duration timeout = const Duration(seconds: 8)}) async {
+  Future<void> waitForProfileReady(
+      {Duration timeout = const Duration(seconds: 8)}) async {
     if (state.cloudSynced || hasLocalProfile) return;
     if (!_firstSync.isCompleted) {
       await _firstSync.future.timeout(timeout, onTimeout: () {});
@@ -2136,7 +2226,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// Returns true on success.
   Future<bool> syncNow() async {
     if (!kEnableCloudSync) return false;
-    final ok = await CloudSync.pushNow(() => _encodeState(state), _applyCloudState);
+    final ok =
+        await CloudSync.pushNow(() => _encodeState(state), _applyCloudState);
     if (ok) {
       _setStateAndPersist(
         state.copyWith(
@@ -2181,7 +2272,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   void removeOfflineLog(String id) {
     state = state.copyWith(
-      offlineVoiceLogs: state.offlineVoiceLogs.where((l) => l.id != id).toList(),
+      offlineVoiceLogs:
+          state.offlineVoiceLogs.where((l) => l.id != id).toList(),
     );
   }
 }
@@ -2213,7 +2305,8 @@ extension GapSuggestionsOnState on FekraState {
 
   /// True when [start]..[end] is still free: nothing booked, no work hours, no
   /// quiet hours and no prayer inside it.
-  bool isSlotFree(DateTime start, DateTime end) => GapSuggestionService.isSlotFree(
+  bool isSlotFree(DateTime start, DateTime end) =>
+      GapSuggestionService.isSlotFree(
         start: start,
         end: end,
         events: events,
