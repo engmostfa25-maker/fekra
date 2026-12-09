@@ -60,6 +60,14 @@ const Map<String, List<String>> kDeviceLocalKeys = {
 
 const List<String> kDeviceLocalTop = ['isGuest', 'authProviderName'];
 
+/// مفاتيح الصفر فيها قيمة حقيقية مش «فاضي»: الساعة 12 ص بتتخزن 0، وسنة
+/// التخرج 0 معناها لسه، وسنوات الخبرة 0 معناها خريج جديد. isBlankValue بتعتبر
+/// أي صفر «فاضي» عشان قيمة افتراضية ما تمسحش قيمة حقيقية، والقاعدة دي لو
+/// وصلت للمفاتيح دي، الدمج بيرجّع قيمة الحساب القديمة وضربة المستخدم بتضيع.
+const Map<String, List<String>> kZeroIsMeaningful = {
+  'profile': ['workStartHour', 'workEndHour', 'yearsExperience', 'graduationYear'],
+};
+
 /// Tombstones older than this are dropped from the snapshot.
 const Duration kTombstoneTtl = Duration(days: 90);
 
@@ -263,9 +271,12 @@ dynamic _mergeField(
   required bool hasBase,
   required bool remoteIsNewer,
   required bool localFirst,
+  bool zeroIsMeaningful = false,
 }) {
-  final lBlank = isBlankValue(lv);
-  final rBlank = isBlankValue(rv);
+  // الصفر قيمة حقيقية في مفاتيح زي ساعات العمل (12 ص = 0)، فما ينفعش
+  // يتحسب «فاضي» ويسيب الحساب يكسب بالقديم.
+  final lBlank = zeroIsMeaningful ? lv == null : isBlankValue(lv);
+  final rBlank = zeroIsMeaningful ? rv == null : isBlankValue(rv);
   if (!hasBase) {
     // No baseline: this device has never synced this account. The account's
     // copy is the authority; the device only fills what the account lacks.
@@ -317,6 +328,7 @@ Map<String, dynamic> _mergeSection(
       hasBase: base != null,
       remoteIsNewer: remoteIsNewer,
       localFirst: localFirst,
+      zeroIsMeaningful: kZeroIsMeaningful[section]?.contains(k) == true,
     );
   }
   return out;

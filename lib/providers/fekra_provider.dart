@@ -484,7 +484,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _syncGapSuggestion(state);
   }
 
+  /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
+  /// الحفظ اللي جه معاها بيحصل برضه.
+  @visibleForTesting
+  static void Function()? debugReminderFailure;
+
   void _syncReminders(FekraState s) {
+    debugReminderFailure?.call();
     SmartReminderService.setQuietHours(
       s.settings.quietHoursEnabled ? s.settings.quietStartHour : null,
       s.settings.quietEndHour,
@@ -545,14 +551,21 @@ class FekraNotifier extends StateNotifier<FekraState> {
         p.workDays.join(',') != n.workDays.join(',');
     final agendaChanged = _agendaSignature(state.events) != _agendaSignature(nextState.events);
     state = nextState;
-    if (workChanged) {
-      _syncReminders(nextState);
-    } else if (agendaChanged) {
-      // The evening suggestion offers tomorrow's free stretch, so it is only
-      // as good as the agenda it was computed from.
-      _syncGapSuggestion(nextState);
-    }
+    // الحفظ الأول. تعديل ساعات العمل هو الوحيد اللي بيعدّي على _syncReminders
+    // قبل الحفظ، وأي استثناء هناك كان بيخلّي التعديل في الذاكرة بس: يقفل
+    // الموبايل ويفتحه يلاقي القيمة رجعت زي ما كانت.
     _persistState(nextState);
+    try {
+      if (workChanged) {
+        _syncReminders(nextState);
+      } else if (agendaChanged) {
+        // The evening suggestion offers tomorrow's free stretch, so it is only
+        // as good as the agenda it was computed from.
+        _syncGapSuggestion(nextState);
+      }
+    } catch (e) {
+      debugPrint('Reminder re-arm after a save failed: $e');
+    }
     unawaited(HomeWidgetService.update(nextState));
   }
 
@@ -569,8 +582,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
         // and only then written back.
         CloudSync.scheduleSync(() => _encodeState(state), _applyCloudState);
       }
-    } catch (_) {
-      // Safe no-op in pure unit tests without widget binding
+    } catch (e) {
+      // Safe no-op in pure unit tests without widget binding. We log it: a
+      // silent failure here is a change the user made and lost.
+      debugPrint('State persist failed: $e');
     }
   }
 
@@ -1039,7 +1054,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   bool isDuringWorkHours(DateTime dt) {
     final hour = dt.hour;
-    return hour >= state.profile.workStartHour && hour < state.profile.workEndHour;
+    final start = state.profile.workStartHour;
+    final end = state.profile.workEndHour;
+    if (start == end) return false;
+    // وردية ليلية (النهاية قبل البداية) بتعدّي نص الليل.
+    return start < end
+        ? hour >= start && hour < end
+        : hour >= start || hour < end;
   }
 
   /// The agenda's times, so a change to any appointment re-plans the evening

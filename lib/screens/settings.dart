@@ -959,7 +959,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       hour24: endH,
                       showMinutes: false,
                       onChanged: (h, _) => setState(() {
-                        if (h > startH) endH = h;
+                        // ما ينفعش الساعة تتجاهل اختياره فيفضل شايف القديم
+                        // ويحس إن القيمة رجعت. لو اختار حاجة قبل البداية،
+                        // بناخد أقرب ساعة بعدها.
+                        endH = h > startH ? h : (startH + 1).clamp(1, 23);
                       }),
                     ),
                   ],
