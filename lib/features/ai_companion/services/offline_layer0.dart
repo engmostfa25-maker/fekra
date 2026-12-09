@@ -124,6 +124,18 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
     }
     final name = focus['name']?.toString() ?? '';
     final net = num0(focus['net_balance']) ?? 0;
+    // سؤال «امتى»: بنجاوب من الحركات نفسها بتاريخها، مش من الرصيد.
+    if (has(r'(امتى|إمتى|امته|إمته|متى|تاريخ|اتسجل|متسجل|مسجلة|آخر حركة|اخر حركة)')) {
+      final moves = (focus['movements'] as List? ?? const []).whereType<Map>().toList();
+      if (moves.isNotEmpty) {
+        final m = moves.first;
+        final amount = num0(m['amount']) ?? 0;
+        final date = m['date']?.toString() ?? '';
+        final note = m['note']?.toString() ?? '';
+        final what = note.isEmpty ? 'حركة بـ${egp(amount)}' : '$note بـ${egp(amount)}';
+        return OfflineReply('آخر حركة مع $name: $what، بتاريخ $date.', '');
+      }
+    }
     if (net > 0) return OfflineReply('$name ليك عنده ${egp(net)}.', '');
     if (net < 0) return OfflineReply('$name عليك ليه ${egp(net.abs())}.', '');
     return OfflineReply('حساب $name متساوي، مفيش فلوس بينكم.', '');

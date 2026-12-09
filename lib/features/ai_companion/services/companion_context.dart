@@ -1,6 +1,7 @@
 import '../../../core/content/stage_vocabulary.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
+import '../../people/person_ledger.dart';
 
 /// Compact snapshot of the user's real state, sent with every companion turn.
 /// Every number comes from [state]; the server prompt forbids inventing any
@@ -164,6 +165,20 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
 
   final p = matches.single;
   final balance = p.netBalance.round();
+  // الحركات نفسها، مش الرصيد بس: من غيرها سؤال «الفلوس اتسجلت امتى؟» مالوش
+  // إجابة، والمساعد كان بيقول «مش مسجلة» والحقيقة إنها مسجلة في التطبيق.
+  final ledger = buildPersonLedger(person: p, transactions: state.transactions);
+  final movements = <Map<String, dynamic>>[];
+  for (final entry in ledger.entries.take(8)) {
+    final t = entry.transaction;
+    movements.add({
+      'date': t.date.toIso8601String().substring(0, 10),
+      'amount': t.amount.round(),
+      'direction': t.debtDirection,
+      if (t.description.trim().isNotEmpty) 'note': t.description.trim(),
+      'balance_after': entry.runningBalance.round(),
+    });
+  }
   return {
     'status': 'found',
     'name': p.name,
@@ -172,5 +187,16 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
     'user_owes_them': balance < 0 ? balance.abs() : 0,
     if (p.relationTag.trim().isNotEmpty) 'relation': p.relationTag,
     if (p.dueDate != null) 'due_date': p.dueDate!.toIso8601String().substring(0, 10),
+    // الحركات مرتبة من الأحدث للأقدم، وكل واحدة بتاريخها ومبلغها واتجاهها.
+    if (movements.isNotEmpty) 'movements': movements,
+    'movements_count': ledger.entries.length,
+    if (ledger.unclassified.isNotEmpty) 'movements_without_direction': ledger.unclassified.length,
+    // أقدم حركة مسجلة: بيجاوب «مسجلة من امتى».
+    if (ledger.entries.isNotEmpty)
+      'first_recorded_date':
+          ledger.entries.last.transaction.date.toIso8601String().substring(0, 10),
+    if (ledger.entries.isNotEmpty)
+      'last_recorded_date':
+          ledger.entries.first.transaction.date.toIso8601String().substring(0, 10),
   };
 }
