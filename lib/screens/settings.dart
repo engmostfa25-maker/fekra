@@ -7,6 +7,7 @@ import 'package:home_widget/home_widget.dart';
 import '../core/content/stage_vocabulary.dart';
 import '../features/daily_brief/services/daily_brief_service.dart';
 import '../features/muslim/providers/muslim_provider.dart';
+import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
@@ -377,6 +378,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ? 'كل يوم الساعة ${fmtHour12(s.dailyBriefMinuteOfDay ~/ 60)}: مواعيدك وفلوسك ومذاكرتك وصلواتك'
                         : 'مقفول: مفيش موجز يومي',
                     onTap: () => _configureDailyBriefDialog(context, ref),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.time,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'مواعيد الأكل',
+                    subtitle: s.mealsEnabled
+                        ? 'فطار وسناك وغدا وعشا في مواعيدي، بأوقات محسوبة من يومك'
+                        : 'مقفول: مفيش مواعيد أكل',
+                    onTap: () => showMealTimesSheet(context, ref),
                   ),
                 ],
               ),

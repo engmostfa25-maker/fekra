@@ -152,7 +152,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       final hasCompletedOnboarding = prefs.getBool('hasCompletedOnboarding') ??
           prefs.getBool('fekra_has_completed_onboarding') ??
           false;
-      final hasCompletedProfileSetup = prefs.getBool('hasCompletedProfileSetup') ?? false;
+      final hasCompletedProfileSetup =
+          prefs.getBool('hasCompletedProfileSetup') ?? false;
       final hasLocalAuthSession = prefs.getBool('hasLocalAuthSession') ?? false;
       Session? session;
       try {
@@ -182,7 +183,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         // الكاش على الجهاز هو المسار الأساسي: لو الحساب ده نزل على الجهاز قبل
         // كده، التطبيق بيفتح فورًا من الكاش والمزامنة بتشتغل ورا الشاشات.
         // البوابة بتستنى بس أول مرة: حساب لسه ما نزلش على الجهاز ده خالص.
-        final cached = prefs.getBool('fekra_cache_ready_${session.user.id}') ?? false;
+        final cached =
+            prefs.getBool('fekra_cache_ready_${session.user.id}') ?? false;
         if (cached) {
           unawaited(ref.read(fekraProvider.notifier).syncFromCloud());
         } else {
@@ -249,7 +251,8 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/onboarding',
-      pageBuilder: (context, state) => const CupertinoPage(child: OnboardingScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: OnboardingScreen()),
     ),
     GoRoute(
       path: '/auth',
@@ -257,11 +260,13 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/activate-phone',
-      pageBuilder: (context, state) => const CupertinoPage(child: PhoneActivationScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: PhoneActivationScreen()),
     ),
     GoRoute(
       path: '/quick-setup',
-      pageBuilder: (context, state) => const CupertinoPage(child: QuickSetupWizardScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: QuickSetupWizardScreen()),
     ),
     GoRoute(
       path: '/login',
@@ -269,27 +274,33 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/dashboard',
-      pageBuilder: (context, state) => const CupertinoPage(child: DashboardScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: DashboardScreen()),
     ),
     GoRoute(
       path: '/usage-access',
-      pageBuilder: (context, state) => const CupertinoPage(child: UsageAccessScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: UsageAccessScreen()),
     ),
     GoRoute(
       path: '/companion',
-      pageBuilder: (context, state) => const CupertinoPage(child: VoiceCompanionScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: VoiceCompanionScreen()),
     ),
     GoRoute(
       path: '/calendar',
-      pageBuilder: (context, state) => const CupertinoPage(child: CalendarScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: CalendarScreen()),
     ),
     GoRoute(
       path: '/wallet',
-      pageBuilder: (context, state) => const CupertinoPage(child: WalletScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: WalletScreen()),
     ),
     GoRoute(
       path: '/people',
-      pageBuilder: (context, state) => const CupertinoPage(child: PeopleLedgerScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: PeopleLedgerScreen()),
     ),
     GoRoute(
       path: '/person',
@@ -300,20 +311,23 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/goals',
-      pageBuilder: (context, state) => const CupertinoPage(child: GoalPlannerScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: GoalPlannerScreen()),
     ),
     GoRoute(
       path: '/student-hub',
-      pageBuilder: (context, state) => const CupertinoPage(child: StudentHubScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: StudentHubScreen()),
     ),
     GoRoute(
       path: '/vault',
-      pageBuilder: (context, state) => const CupertinoPage(child: VaultScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: VaultScreen()),
     ),
     GoRoute(
       path: '/vault/entry/:id',
-      pageBuilder: (context, state) =>
-          CupertinoPage(child: VaultEntryScreen(entryId: state.pathParameters['id'] ?? '')),
+      pageBuilder: (context, state) => CupertinoPage(
+          child: VaultEntryScreen(entryId: state.pathParameters['id'] ?? '')),
     ),
     GoRoute(
       path: '/kids',
@@ -321,7 +335,8 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/settings',
-      pageBuilder: (context, state) => const CupertinoPage(child: SettingsScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: SettingsScreen()),
     ),
     GoRoute(
       path: '/notif-diagnostics',
@@ -330,27 +345,33 @@ final _router = GoRouter(
     ),
     GoRoute(
       path: '/profile',
-      pageBuilder: (context, state) => const CupertinoPage(child: ProfileScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: ProfileScreen()),
     ),
     GoRoute(
       path: '/support',
-      pageBuilder: (context, state) => const CupertinoPage(child: SupportFaqScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: SupportFaqScreen()),
     ),
     GoRoute(
       path: '/privacy',
-      pageBuilder: (context, state) => const CupertinoPage(child: PrivacyPolicyScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: PrivacyPolicyScreen()),
     ),
     GoRoute(
       path: '/paywall',
-      pageBuilder: (context, state) => const CupertinoPage(child: PaywallScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: PaywallScreen()),
     ),
     GoRoute(
       path: '/admin',
-      pageBuilder: (context, state) => const CupertinoPage(child: AdminConsoleScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: AdminConsoleScreen()),
     ),
     GoRoute(
       path: '/skills',
-      pageBuilder: (context, state) => const CupertinoPage(child: SkillsListScreen()),
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: SkillsListScreen()),
     ),
     GoRoute(
       path: '/skills/detail',
@@ -369,7 +390,8 @@ class FekraApp extends ConsumerStatefulWidget {
   ConsumerState<FekraApp> createState() => _FekraAppState();
 }
 
-class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver {
+class _FekraAppState extends ConsumerState<FekraApp>
+    with WidgetsBindingObserver {
   /// متابعة النت: أول ما يرجع، بنرفع اللي اتسجل أوفلاين.
   StreamSubscription<List<ConnectivityResult>>? _netSub;
   Timer? _overlayTimer;
@@ -401,7 +423,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       // النت رجع: مفيش أي حاجة تتساب على الجهاز لوحدها.
       unawaited(ref.read(fekraProvider.notifier).syncFromCloud());
     });
-    SmartReminderService.onNotificationPayload.addListener(_handleNotificationPayload);
+    SmartReminderService.onNotificationPayload
+        .addListener(_handleNotificationPayload);
     SmartReminderService.blockedNotice.addListener(_onNotificationsBlocked);
     unawaited(_checkAdhanLaunch());
     unawaited(_checkWidgetLaunch());
@@ -411,7 +434,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       ref.read(fekraProvider.notifier).hydrateFromLocalAndDb(db).then((_) {
         // Re-arm every upcoming reminder, so events from an earlier install
         // (or whose alarm the system dropped) ring again.
-        SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+        SmartReminderService.rescheduleUpcomingEvents(db,
+            wallStartById: _wallStarts());
         // لو التنبيهات مقفولة من إعدادات الموبايل، المستخدم لازم يعرف بدل ما
         // يفضل مستني تنبيه مش هييجي.
         unawaited(SmartReminderService.checkCanNotify(where: 'بداية التطبيق'));
@@ -459,11 +483,11 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       body:
           '${parsed.amount.toStringAsFixed(0)} ج.م${parsed.counterparty.isNotEmpty ? ' • ${parsed.counterparty}' : ''} - اضغط لإضافتها للمحفظة',
       payload: 'bank_tx:${jsonEncode({
-        'amount': parsed.amount,
-        'isExpense': parsed.isExpense,
-        'counterparty': parsed.counterparty,
-        'app': bank,
-      })}',
+            'amount': parsed.amount,
+            'isExpense': parsed.isExpense,
+            'counterparty': parsed.counterparty,
+            'app': bank,
+          })}',
     );
   }
 
@@ -477,8 +501,10 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     final changed = await DeviceTimezone.sync();
     if (!changed || !mounted) return;
     final db = ref.read(appDatabaseProvider);
-    await SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+    await SmartReminderService.rescheduleUpcomingEvents(db,
+        wallStartById: _wallStarts());
     ref.read(fekraProvider.notifier).resyncReminders();
+    ref.read(fekraProvider.notifier).syncMealPlan();
     await ref.read(muslimSettingsProvider.notifier).onTimezoneChanged();
   }
 
@@ -552,7 +578,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   /// لو التطبيق لسه بيفتح، الشيت بيستنى الـ navigator يبقى جاهز.
   void _openFromWidget(Uri uri, {int attempt = 0}) {
-    final target = uri.host.isNotEmpty ? uri.host : uri.path.replaceAll('/', '');
+    final target =
+        uri.host.isNotEmpty ? uri.host : uri.path.replaceAll('/', '');
     final navContext = rootNavigatorKey.currentContext;
     if (navContext == null) {
       if (attempt < 4) {
@@ -600,7 +627,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     _bankSub?.cancel();
     _widgetTapSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    SmartReminderService.onNotificationPayload.removeListener(_handleNotificationPayload);
+    SmartReminderService.onNotificationPayload
+        .removeListener(_handleNotificationPayload);
     SmartReminderService.blockedNotice.removeListener(_onNotificationsBlocked);
     super.dispose();
   }
@@ -639,9 +667,13 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
       if (!allowed || wasAllowed != false) return;
       debugPrint('Exact alarm permission granted; re-arming every alert');
       final db = ref.read(appDatabaseProvider);
-      await SmartReminderService.rescheduleUpcomingEvents(db, wallStartById: _wallStarts());
+      await SmartReminderService.rescheduleUpcomingEvents(db,
+          wallStartById: _wallStarts());
       ref.read(fekraProvider.notifier).resyncReminders();
-      await ref.read(muslimSettingsProvider.notifier).reschedulePrayerNotifications();
+      ref.read(fekraProvider.notifier).syncMealPlan();
+      await ref
+          .read(muslimSettingsProvider.notifier)
+          .reschedulePrayerNotifications();
       unawaited(_armDailyBrief());
     } catch (e) {
       debugPrint('exact alarm re-arm failed: $e');
@@ -659,7 +691,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
     await showCupertinoDialog<void>(
       context: ctx,
       builder: (dialogContext) => CupertinoAlertDialog(
-        title: const Text('التنبيهات مقفولة', style: TextStyle(fontFamily: 'Cairo')),
+        title: const Text('التنبيهات مقفولة',
+            style: TextStyle(fontFamily: 'Cairo')),
         content: Text(
           '$reason.\n\nمن غيرها مش هيوصلك أي تنبيه ولا أذان والتطبيق مقفول.',
           textAlign: TextAlign.right,
@@ -676,7 +709,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
               Navigator.pop(dialogContext);
               PlatformSettings.openNotificationSettings('com.fekra.app');
             },
-            child: const Text('افتح الإعدادات', style: TextStyle(fontFamily: 'Cairo')),
+            child: const Text('افتح الإعدادات',
+                style: TextStyle(fontFamily: 'Cairo')),
           ),
         ],
       ),
@@ -775,11 +809,15 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
     void say(String message) {
       if (navContext == null || !navContext.mounted) return;
-      ScaffoldMessenger.of(navContext).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(navContext)
+          .showSnackBar(SnackBar(content: Text(message)));
       navContext.go('/calendar');
     }
 
-    if (start == null || end == null || !end.isAfter(start) || !start.isAfter(DateTime.now())) {
+    if (start == null ||
+        end == null ||
+        !end.isAfter(start) ||
+        !start.isAfter(DateTime.now())) {
       say('الفراغ ده عدّى. هجيبلك فراغ جديد بكرة بالليل');
       return;
     }
@@ -800,7 +838,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    final modeStr = ref.watch(fekraProvider.select((s) => s.settings.themeMode));
+    final modeStr =
+        ref.watch(fekraProvider.select((s) => s.settings.themeMode));
     final themeMode = modeStr == 'dark'
         ? ThemeMode.dark
         : modeStr == 'system'
@@ -818,10 +857,12 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
         return AnnotatedRegion<SystemUiOverlayStyle>(
           value: SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
-            statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+            statusBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
             statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
             systemNavigationBarColor: Colors.transparent,
-            systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+            systemNavigationBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
           ),
           child: Directionality(
             textDirection: TextDirection.rtl,
@@ -830,7 +871,8 @@ class _FekraAppState extends ConsumerState<FekraApp> with WidgetsBindingObserver
               children: [
                 AppLockGate(child: child ?? const SizedBox.shrink()),
                 if (!SplashIntro.shown)
-                  SplashIntro(onDone: () => setState(() => SplashIntro.shown = true)),
+                  SplashIntro(
+                      onDone: () => setState(() => SplashIntro.shown = true)),
                 if (_adhanName != null)
                   AdhanPlayingScreen(
                     prayerName: _adhanName!,
