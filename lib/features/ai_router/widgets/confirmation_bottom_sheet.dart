@@ -109,6 +109,29 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       );
       return;
     }
+    final missingTxDate = _transactions.where((t) => t.dateNeedsConfirm).toList();
+    if (missingTxDate.isNotEmpty) {
+      // تاريخ الفلوس بالسكوت أوحش من تاريخ ناقص: بنسأل قبل الحفظ.
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+          title: const Text('ناقص تاريخ', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text(
+            'حدد تاريخ ${missingTxDate.map((t) => t.note.isNotEmpty ? t.note : 'المعاملة').join(' و ')} الأول.',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(c),
+              child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     final modified = ParsedCommandResponse(
       transcribedText: widget.initialResponse.transcribedText,
@@ -172,6 +195,34 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     if (picked == null || !mounted) return;
     setState(() {
       _events[index] = event.copyWith(durationMinutes: picked, durationNeedsConfirm: false);
+    });
+  }
+
+  /// تاريخ المعاملة اللي مش واضح من الكلام: بنسأله، ومش بنحسب النهاردة.
+  Future<void> _pickTransactionDate(int index) async {
+    final tx = _transactions[index];
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: tx.transactionDate,
+      firstDate: DateTime(now.year - 2),
+      lastDate: DateTime(now.year + 1),
+      helpText: 'تاريخ المعاملة',
+      cancelText: 'إلغاء',
+      confirmText: 'تمام',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _transactions[index] = tx.copyWith(
+        transactionDate: DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          tx.transactionDate.hour,
+          tx.transactionDate.minute,
+        ),
+        dateNeedsConfirm: false,
+      );
     });
   }
 
@@ -634,7 +685,9 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     final isIncome = tx.type == 'income';
     final color = isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444);
 
-    return Container(
+    return GestureDetector(
+      onTap: tx.dateNeedsConfirm ? () => _pickTransactionDate(index) : null,
+      child: Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -670,8 +723,15 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface),
                 ),
                 Text(
-                  'التصنيف: ${tx.category}',
-                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                  tx.dateNeedsConfirm
+                      ? 'التصنيف: ${tx.category} • التاريخ: مش محدد'
+                      : 'التصنيف: ${tx.category} • ${tx.transactionDate.day}/${tx.transactionDate.month}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: tx.dateNeedsConfirm ? const Color(0xFFEF4444) : theme.colorScheme.onSurfaceVariant,
+                    fontWeight: tx.dateNeedsConfirm ? FontWeight.w700 : FontWeight.normal,
+                    fontFamily: 'Cairo',
+                  ),
                 ),
               ],
             ),
@@ -690,6 +750,7 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
             onPressed: () => setState(() => _transactions.removeAt(index)),
           ),
         ],
+      ),
       ),
     );
   }
