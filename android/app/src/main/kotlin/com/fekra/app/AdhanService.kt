@@ -30,8 +30,13 @@ class AdhanService : Service() {
 
         /**
          * ملف الأذان. بدّل الملف ده لو عايز تسجيل تاني، مفيش كود بيتغير.
-         * المصدر: Wikimedia Commons، File:Beautiful_adhan.ogg، رخصة CC0 1.0
-         * (public domain)، تحويل MP3. https://commons.wikimedia.org/wiki/File:Beautiful_adhan.ogg
+         * المصدر: «أذان يثلج الصدر - مقام كرد» بصوت المؤذن محمد جازي عبدالله
+         * (الأذان الموحد في إربد، الأردن)، مرفوع على SoundCloud بواسطة
+         * Mohamed El Menisy: https://soundcloud.com/mohamed-el-menisy/athan-mohamed-gazy-kurd
+         * الصفحة محددة الرخصة all-rights-reserved، والتسجيل ده محمي بحقوق
+         * ناشره. المستخدم اختار استبدال تسجيل CC0 القديم (اللي فضل في تاريخ
+         * الريبو) بالتسجيل ده وهو عارف. لو اترفع التطبيق على متجر، راجع حق
+         * استخدام التسجيل قبل النشر.
          */
         private const val ASSET = "flutter_assets/assets/sounds/adhan.mp3"
 
