@@ -25,6 +25,8 @@ import 'core/utils/time_format.dart';
 import 'core/utils/platform_settings.dart';
 import 'features/notifications/screens/notification_diagnostics_screen.dart';
 import 'features/kids/kids_screen.dart';
+import 'features/vault/vault_screen.dart';
+import 'features/vault/vault_entry_screen.dart';
 import 'features/notifications/screens/notification_permissions_screen.dart';
 import 'features/auth/presentation/app_lock_gate.dart';
 import 'features/auth/presentation/startup_gate_view.dart';
@@ -303,6 +305,15 @@ final _router = GoRouter(
     GoRoute(
       path: '/student-hub',
       pageBuilder: (context, state) => const CupertinoPage(child: StudentHubScreen()),
+    ),
+    GoRoute(
+      path: '/vault',
+      pageBuilder: (context, state) => const CupertinoPage(child: VaultScreen()),
+    ),
+    GoRoute(
+      path: '/vault/entry/:id',
+      pageBuilder: (context, state) =>
+          CupertinoPage(child: VaultEntryScreen(entryId: state.pathParameters['id'] ?? '')),
     ),
     GoRoute(
       path: '/kids',
