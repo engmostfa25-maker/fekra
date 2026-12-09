@@ -1,6 +1,12 @@
 enum EventType { work, personal, skill, finance, medical, leisure }
 
-enum TransactionType { expense, income, personLent, personBorrowed, goalDeposit }
+enum TransactionType {
+  expense,
+  income,
+  personLent,
+  personBorrowed,
+  goalDeposit
+}
 
 enum CommitmentType { installment, fixedBill, gameya }
 
@@ -24,13 +30,17 @@ class UserProfile {
 
   /// التخصص: مصدر واحد للاتصال بالمساعد وخطة المهارات.
   final String specialization;
+
   /// سنة التخرج، اختيارية.
   final int? graduationYear;
+
   /// سنين الخبرة، اختيارية.
   final int? yearsExperience;
+
   /// مسار الـ CV في التخزين السحابي (مش رابط دايم). الرابط بيتولد موقّت
   /// وقت الفتح بس، لأن الملف شخصي والمساحة خاصة.
   final String? cvPath;
+
   /// اسم ملف الـ CV اللي المستخدم رفعه، للعرض بس.
   final String? cvFileName;
 
@@ -151,14 +161,18 @@ class FekraTransaction {
   final DateTime date;
   final bool isRecurringSub;
   final String? personName;
+
   /// The person this transaction belongs to, when it is a debt.
   final String? personId;
+
   /// lent_to_them | borrowed_from_them | repayment_received | repayment_paid
   /// | unknown. Null for ordinary expenses and income.
   final String? debtDirection;
+
   /// علامة الموقف: جملة قصيرة عن الوضع اللي حصلت فيه العملية
   /// (قدام السوبر ماركت، قاعدين على القهوة مع أحمد...). اختيارية.
   final String? situationMark;
+
   /// وقت كتابة السطر فعلاً. بيفضل ثابت حتى لو المستخدم صحّح وقت العملية،
   /// عشان السجل يبقى أمين في الاتنين.
   final DateTime? createdAt;
@@ -208,9 +222,11 @@ class PersonAccount {
   final String name;
   final String phone;
   final String relationTag;
+
   /// Positive = they owe you (ليك عنده), Negative = you owe them (عليك ليه)
   final double netBalance;
   final DateTime? dueDate;
+
   /// The balance this person had before the ledger existed: imported from the
   /// old local database, or typed by the person when they add someone.
   final double openingBalance;
@@ -299,7 +315,8 @@ class FreelanceProject {
   });
 
   bool get hasTotal => totalAmount > 0;
-  double get remaining => hasTotal ? (totalAmount - receivedAmount).clamp(0, double.infinity) : 0;
+  double get remaining =>
+      hasTotal ? (totalAmount - receivedAmount).clamp(0, double.infinity) : 0;
   bool get fullyPaid => hasTotal && receivedAmount >= totalAmount;
 
   /// Whole days from [now] to the due date (negative = overdue).
@@ -311,7 +328,11 @@ class FreelanceProject {
 
   bool isOverdue(DateTime now) => !delivered && daysLeft(now) < 0;
 
-  FreelanceProject copyWith({String? client, double? totalAmount, double? receivedAmount, bool? delivered}) =>
+  FreelanceProject copyWith(
+          {String? client,
+          double? totalAmount,
+          double? receivedAmount,
+          bool? delivered}) =>
       FreelanceProject(
         id: id,
         client: client ?? this.client,
@@ -344,7 +365,12 @@ class SavingsGoal {
   double get progress =>
       targetAmount <= 0 ? 0 : (savedAmount / targetAmount).clamp(0.0, 1.0);
 
-  SavingsGoal copyWith({String? title, double? targetAmount, double? savedAmount, String? planType, double? monthlyAllocation}) {
+  SavingsGoal copyWith(
+      {String? title,
+      double? targetAmount,
+      double? savedAmount,
+      String? planType,
+      double? monthlyAllocation}) {
     return SavingsGoal(
       id: id,
       title: title ?? this.title,
@@ -434,29 +460,44 @@ class AppSettings {
   // 7. Appearance & Subscription
   final String themeMode; // 'light' | 'dark' | 'system'
   final bool isPro;
+
   /// خطوة «خلّي ميرا تعرفك» اتفتحت مرة بعد التسجيل. مش شرط اكتمال
   /// البروفايل: الشيت اختياري وبيتقفل بـ«بعدين».
   final bool profileIntroSeen;
 
   /// موجز فكرة اليومي: إشعار واحد كل يوم في الوقت اللي يختاره المستخدم.
   final bool dailyBriefEnabled;
+
   /// دقايق من نص الليل: 420 = 7 الصبح.
   final int dailyBriefMinuteOfDay;
 
   /// مواعيد الأكل: بتتولد من اللي التطبيق عارفه (موجز، تنبيه ليل، هدوء،
   /// شغل) مش من أسئلة للمستخدم. مقفولة لحد ما يفتحها.
   final bool mealsEnabled;
+
   /// آخر يوم اتولدت فيه مواعيد الأكل، عشان ما تتكررش كل فتحة ولا ترجع
   /// تاني في نفس اليوم بعد ما يمسح وجبة.
   final String? mealsMaterializedFor;
+
   /// أوقات اختارها بنفسه لكل وجبة: المفتاح اسم الوجبة، والقيمة دقايق من
   /// نص الليل (450 = 7:30 ص). الوجبة اللي مش هنا بتاخد الوقت المحسوب.
   final Map<String, int> mealCustomMinutes;
 
+  /// آخر تاريخ انتهاء للاشتراك زي ما السيرفر رجّعه (ISO)، عشان صاحب باقة
+  /// Pro يشوف امتى بيتجدد أو بيقف. null = السيرفر ما رجعش تاريخ.
+  final String? proExpiresAt;
+
   const AppSettings({
     this.autoSalaryEnabled = true,
     this.monthlyBudgetLimit = 15000,
-    this.categories = const ['طعام', 'مواصلات', 'اشتراكات', 'صحة', 'ترفيه', 'عمل حر'],
+    this.categories = const [
+      'طعام',
+      'مواصلات',
+      'اشتراكات',
+      'صحة',
+      'ترفيه',
+      'عمل حر'
+    ],
     this.smsAutoSync = true,
     this.smsPermissionActive = true,
     this.allowedBanks = const ['إنستاباي', 'فودافون كاش', 'البنك الأهلي'],
@@ -496,6 +537,7 @@ class AppSettings {
     this.mealsEnabled = false,
     this.mealsMaterializedFor,
     this.mealCustomMinutes = const {},
+    this.proExpiresAt,
   });
 
   AppSettings copyWith({
@@ -542,6 +584,8 @@ class AppSettings {
     String? mealsMaterializedFor,
     Map<String, int>? mealCustomMinutes,
     bool clearMealsMaterializedFor = false,
+    String? proExpiresAt,
+    bool clearProExpiresAt = false,
   }) {
     return AppSettings(
       autoSalaryEnabled: autoSalaryEnabled ?? this.autoSalaryEnabled,
@@ -560,7 +604,8 @@ class AppSettings {
       voiceReplyTtsEnabled: voiceReplyTtsEnabled ?? this.voiceReplyTtsEnabled,
       widgetShowBalance: widgetShowBalance ?? this.widgetShowBalance,
       widgetShowNextEvent: widgetShowNextEvent ?? this.widgetShowNextEvent,
-      widgetShowQuickActions: widgetShowQuickActions ?? this.widgetShowQuickActions,
+      widgetShowQuickActions:
+          widgetShowQuickActions ?? this.widgetShowQuickActions,
       workFocusMode: workFocusMode ?? this.workFocusMode,
       nightlyCheckIn: nightlyCheckIn ?? this.nightlyCheckIn,
       nightlyHour: nightlyHour ?? this.nightlyHour,
@@ -582,24 +627,35 @@ class AppSettings {
       isPro: isPro ?? this.isPro,
       profileIntroSeen: profileIntroSeen ?? this.profileIntroSeen,
       dailyBriefEnabled: dailyBriefEnabled ?? this.dailyBriefEnabled,
-      dailyBriefMinuteOfDay: dailyBriefMinuteOfDay ?? this.dailyBriefMinuteOfDay,
+      dailyBriefMinuteOfDay:
+          dailyBriefMinuteOfDay ?? this.dailyBriefMinuteOfDay,
       mealsEnabled: mealsEnabled ?? this.mealsEnabled,
       mealsMaterializedFor: clearMealsMaterializedFor
           ? null
           : (mealsMaterializedFor ?? this.mealsMaterializedFor),
       mealCustomMinutes: mealCustomMinutes ?? this.mealCustomMinutes,
+      proExpiresAt:
+          clearProExpiresAt ? null : (proExpiresAt ?? this.proExpiresAt),
     );
   }
 }
-
 
 /// Normalises an Arabic/Latin client name for fuzzy matching.
 String normalizeClientName(String s) {
   var t = s.toLowerCase().trim();
   t = t.replaceAll(RegExp('[\u064B-\u0652\u0640]'), '');
-  t = t.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ة', 'ه').replaceAll('ى', 'ي');
-  t = t.replaceAll(RegExp('^(الاستاذ|استاذ|المهندس|مهندس|م|دكتور|د|الدكتور|عم|الحاج|حاج)\\s+'), '');
-  t = t.replaceAll(RegExp('[^a-z0-9\u0621-\u064A ]'), ' ').replaceAll(RegExp('\\s+'), ' ').trim();
+  t = t
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي');
+  t = t.replaceAll(
+      RegExp(
+          '^(الاستاذ|استاذ|المهندس|مهندس|م|دكتور|د|الدكتور|عم|الحاج|حاج)\\s+'),
+      '');
+  t = t
+      .replaceAll(RegExp('[^a-z0-9\u0621-\u064A ]'), ' ')
+      .replaceAll(RegExp('\\s+'), ' ')
+      .trim();
   return t;
 }
 
@@ -628,7 +684,8 @@ int _editDistance(String a, String b) {
     final cur = List<int>.filled(b.length + 1, 0)..[0] = i;
     for (var j = 1; j <= b.length; j++) {
       final c = a[i - 1] == b[j - 1] ? 0 : 1;
-      cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c].reduce((m, v) => v < m ? v : m);
+      cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + c]
+          .reduce((m, v) => v < m ? v : m);
     }
     prev = cur;
   }

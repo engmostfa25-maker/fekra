@@ -29,7 +29,37 @@ import '../features/support/support_contact.dart';
 
 /// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
 const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.12';
+const String kBuildLabel = '2026-12-09.13';
+
+/// سطر واحد تحت «باقة Pro مفعّلة»: بتنتهي امتى، وهل بتتجدد.
+String _proRenewalLine(String? expiresIso) {
+  if (expiresIso == null || expiresIso.isEmpty) {
+    return 'مفيش تاريخ انتهاء مسجل عندنا. التجديد بيتظبط من المتجر لو اشتركت منه.';
+  }
+  final d = DateTime.tryParse(expiresIso)?.toLocal();
+  if (d == null) {
+    return 'مفيش تاريخ انتهاء مقروء. التجديد بيتظبط من المتجر لو اشتركت منه.';
+  }
+  const months = [
+    'يناير',
+    'فبراير',
+    'مارس',
+    'أبريل',
+    'مايو',
+    'يونيو',
+    'يوليو',
+    'أغسطس',
+    'سبتمبر',
+    'أكتوبر',
+    'نوفمبر',
+    'ديسمبر'
+  ];
+  final date = '${d.day} ${months[d.month - 1]} ${d.year}';
+  if (d.isAfter(DateTime.now())) {
+    return 'شغالة لحد $date. مفيش تجديد تلقائي مسجل عندنا؛ لو دفعت من جوجل بلاي بيتجدد من هناك.';
+  }
+  return 'انتهت في $date. جدّدها من شاشة الاشتراك.';
+}
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -591,7 +621,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
 
               // 8. إدارة الباقة والاشتراك (فكرة Pro)
-              // باقة Pro مش بتشوف شاشة الخطط: مفيش حاجة تشتريها.
+              // باقة Pro مش بتشوف شاشة الخطط: مفيش حاجة تشتريها. بتشوف سطر
+              // واحد يقول اشتراكها شغال لحد امتى.
+              if (s.isPro) const _SectionTitle('8. اشتراكك'),
+              if (s.isPro)
+                _SettingsGroup(
+                  children: [
+                    _SettingsTile(
+                      icon: CupertinoIcons.checkmark_seal_fill,
+                      iconBg: const Color(0xFF34C759),
+                      title: 'باقة فكرة Pro مفعّلة',
+                      subtitle: _proRenewalLine(s.proExpiresAt),
+                      onTap: () => context.push('/paywall'),
+                    ),
+                  ],
+                ),
               if (!s.isPro) const _SectionTitle('8. باقة فكرة Pro والاشتراك'),
               if (!s.isPro)
                 _SettingsGroup(
@@ -602,14 +646,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       title: 'الترقية إلى باقة فكرة Pro',
                       subtitle:
                           'المجاني: 60 رسالة مساعد في الشهر. Pro: 500 رسالة ومكالمات تذكير.',
-                      onTap: () => context.push('/paywall'),
-                    ),
-                    _SettingsTile(
-                      icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
-                      iconBg: const Color(0xFF007AFF),
-                      title: 'تفعيل كود أو استعادة الاشتراك',
-                      subtitle:
-                          'لديك بروموكود أو دفعت عبر فودافون كاش / إنستاباي؟',
                       onTap: () => context.push('/paywall'),
                     ),
                   ],
