@@ -314,6 +314,12 @@ class PrayerTimeService {
       // الأذان الصوتي بيحاول لوحده: أي فشل في الإشعارات فوق مينفعش يمنعه.
       try {
         if (settings.enableAdhanSound) {
+          // إذن المنبهات الدقيقة بيتطلب في اللحظة اللي بيهم فيها: أول ما الأذان
+          // يتفعّل وهو مش مسموح. قبل كده كان بيتطلب من مفتاح المكالمات أو من صف
+          // في الإعدادات بس، فالمنبهات كانت بتتأجل من غير ما حد ياخد باله.
+          if (!await SmartReminderService.exactAlarmsAllowed()) {
+            await AdhanAudioService.requestExactAlarmPermission();
+          }
           await AdhanAudioService.setRespectSilent(settings.adhanRespectSilent);
           final alarms = <AdhanAlarm>[
             for (final p in combinedList)

@@ -413,6 +413,15 @@ class _NotificationDiagnosticsScreenState
               ? 'الموبايل في وضع النوم (Doze)'
               : 'وضع توفير الطاقة شغال',
         ),
+      if (!data.fullScreenAllowed)
+        _row(
+          theme,
+          ok: false,
+          label: 'شاشة الأذان الكاملة',
+          value: 'النظام مش سامح للتطبيق يفتح شاشة كاملة فوق القفل',
+          actionLabel: 'افتح',
+          onAction: () => PlatformSettings.openNotificationSettings(_packageId),
+        ),
       for (final channel in data.channels)
         _row(
           theme,
@@ -421,7 +430,9 @@ class _NotificationDiagnosticsScreenState
           label: channel.label,
           value: !channel.exists
               ? 'بتتعمل لوحدها أول تنبيه، مفيش حاجة تعملها'
-              : '${channel.importanceLabel}${channel.hasSound ? ' • فيها صوت' : ' • من غير صوت'}',
+              : channel.expectsSound && !channel.hasSound
+                  ? '${channel.importanceLabel} • من غير صوت — الأذان مش هيتسمع'
+                  : '${channel.importanceLabel}${channel.hasSound ? ' • فيها صوت' : ' • من غير صوت'}',
           actionLabel: channel.blocked ? 'افتح' : null,
           onAction: () => PlatformSettings.openNotificationSettings(_packageId),
         ),

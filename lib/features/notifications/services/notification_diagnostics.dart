@@ -14,6 +14,10 @@ class NotificationChannelState {
   final int importance;
   final String importanceLabel;
   final bool hasSound;
+
+  /// القناة دي المفروض يبقى ليها صوت (زي قناة الأذان). القناة الصامتة اللي
+  /// المفروض صوتها شغال بتتحسب عطل، مش علامة خضرا.
+  final bool expectsSound;
   final bool vibrates;
 
   const NotificationChannelState({
@@ -23,13 +27,14 @@ class NotificationChannelState {
     required this.importance,
     required this.importanceLabel,
     required this.hasSound,
+    this.expectsSound = false,
     required this.vibrates,
   });
 
   /// القناة موجودة ومقفولة من إعدادات الموبايل.
   bool get blocked => exists && importance == 0;
 
-  bool get ok => exists && importance > 0;
+  bool get ok => exists && importance > 0 && (!expectsSound || hasSound);
 
   factory NotificationChannelState.fromMap(Map<dynamic, dynamic> m) {
     return NotificationChannelState(
@@ -39,6 +44,7 @@ class NotificationChannelState {
       importance: (m['importance'] as num?)?.toInt() ?? -1,
       importanceLabel: m['importanceLabel']?.toString() ?? '',
       hasSound: m['hasSound'] == true,
+      expectsSound: m['expectsSound'] == true,
       vibrates: m['vibrates'] == true,
     );
   }
@@ -62,6 +68,9 @@ class NotificationDiagnostics {
 
   /// هل التطبيق مستثنى من تحسين البطارية.
   final bool batteryIgnored;
+
+  /// هل مسموح للأذان يطلع شاشة كاملة فوق القفل (أندرويد ١٤+ بيطلبه صريح).
+  final bool fullScreenAllowed;
   final bool powerSaveMode;
   final bool deviceIdle;
 
@@ -104,6 +113,7 @@ class NotificationDiagnostics {
     required this.notificationsEnabled,
     required this.exactAlarmsAllowed,
     required this.batteryIgnored,
+    this.fullScreenAllowed = true,
     required this.powerSaveMode,
     required this.deviceIdle,
     required this.pendingCount,
@@ -239,6 +249,7 @@ class NotificationDiagnostics {
       notificationsEnabled: native['notificationsEnabled'] != false,
       exactAlarmsAllowed: native['canExact'] != false,
       batteryIgnored: native['batteryIgnored'] == true,
+      fullScreenAllowed: native['fullScreenAllowed'] != false,
       powerSaveMode: native['powerSaveMode'] == true,
       deviceIdle: native['deviceIdle'] == true,
       pendingCount: pending,

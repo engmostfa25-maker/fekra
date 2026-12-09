@@ -18,13 +18,18 @@ import androidx.core.content.ContextCompat
  */
 object NotificationDiagnosticsSnapshot {
 
-    private data class ChannelSpec(val id: String, val label: String)
+    /**
+     * [expectsSound] = القناة دي المفروض يبقى ليها صوت. القناة الصامتة اللي
+     * المفروض صوتها شغال هي عطل، مش علامة خضرا.
+     */
+    private data class ChannelSpec(val id: String, val label: String, val expectsSound: Boolean = false)
 
     // نفس الأيديوم اللي التنبيهات بتستخدمها فعلاً في الكود.
     private val CHANNELS = listOf(
         ChannelSpec("fekra_alerts_signature", "تنبيهات فكرة"),
         ChannelSpec("fekra_prayer_signature", "مواقيت الصلاة"),
         ChannelSpec("fekra_daily_brief_v1", "موجز فكرة اليومي"),
+        ChannelSpec("fekra_adhan_alert_v2", "الأذان (التنبيه)", expectsSound = true),
         ChannelSpec("fekra_adhan_playing_v1", "الأذان شغال"),
     )
 
@@ -72,6 +77,7 @@ object NotificationDiagnosticsSnapshot {
                     "importance" to importance,
                     "importanceLabel" to importanceLabel(importance),
                     "hasSound" to (channel?.sound != null),
+                    "expectsSound" to spec.expectsSound,
                     "vibrates" to (channel?.shouldVibrate() ?: false),
                 ),
             )
@@ -113,6 +119,17 @@ object NotificationDiagnosticsSnapshot {
             0L
         }
 
+        // أندرويد ١٤+ محتاج إذن صريح للشاشة الكاملة، وممكن يترفض.
+        val fullScreenAllowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try {
+                nm?.canUseFullScreenIntent() ?: false
+            } catch (e: Exception) {
+                false
+            }
+        } else {
+            true
+        }
+
         val adhan = AdhanScheduler.diagnose(context)
 
         return mapOf(
@@ -123,6 +140,7 @@ object NotificationDiagnosticsSnapshot {
             "powerSaveMode" to (pm?.isPowerSaveMode ?: false),
             "deviceIdle" to deviceIdle,
             "nextSystemAlarmAt" to nextSystemAlarm,
+            "fullScreenAllowed" to fullScreenAllowed,
             "channels" to channels,
             "sdkInt" to Build.VERSION.SDK_INT,
             "targetSdk" to context.applicationInfo.targetSdkVersion,

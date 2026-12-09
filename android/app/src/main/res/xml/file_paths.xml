@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- صوت الأذان اللي بيتنسخ من الـ assets عشان قناة التنبيه تاخده كـ Uri. -->
+    <files-path name="sounds" path="sounds/" />
+    <cache-path name="adhan_cache" path="." />
+</paths>
