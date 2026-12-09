@@ -194,6 +194,58 @@ Deno.serve(async (req: Request) => {
       } catch (_) { /* measurement must never break the chat */ }
     }
 
+    // توقيت التيرن بييجي بعد ما التيرن يخلص، عشان يتكتب على نفس التيرن مش على
+    // الطلب اللي بعده. usage_id موجود؟ بنكمّل على نفس السطر. مفيش (تيرن اتنفذ
+    // على الجهاز أو اترد عليه من غير موديل)؟ بنكتب سطر جديد بنفس الشكل.
+    const timingPatch = (body as Record<string, unknown>).timing_patch;
+    if (timingPatch && typeof timingPatch === "object" && userId) {
+      const tp = timingPatch as Record<string, unknown>;
+      const timing = tp.timing && typeof tp.timing === "object" ? tp.timing : null;
+      const usageId = typeof tp.usage_id === "string" ? tp.usage_id : "";
+      if (timing && supaUrl && serviceKey) {
+        const hdr = {
+          apikey: serviceKey,
+          authorization: `Bearer ${serviceKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=representation",
+        };
+        try {
+          if (usageId) {
+            const g = await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(usageId)}&user_id=eq.${encodeURIComponent(userId)}&select=id,usage_raw`, { headers: hdr });
+            const rows = g.ok ? await g.json() : [];
+            const row = Array.isArray(rows) ? rows[0] : null;
+            if (row && row.id) {
+              const raw = (row.usage_raw && typeof row.usage_raw === "object") ? row.usage_raw : {};
+              await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(String(row.id))}`, {
+                method: "PATCH",
+                headers: hdr,
+                body: JSON.stringify({ usage_raw: { ...raw, client_timing: timing } }),
+              });
+            }
+          } else {
+            const route = typeof tp.route === "string" && /^[a-z0-9_]{2,32}$/.test(tp.route) ? tp.route : "local_device";
+            await fetch(`${supaUrl}/rest/v1/companion_usage`, {
+              method: "POST",
+              headers: hdr,
+              body: JSON.stringify({
+                user_id: userId,
+                model: "none",
+                route,
+                is_voice: tp.is_voice === true,
+                input_tokens: 0,
+                output_tokens: 0,
+                cost_usd: 0,
+                usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing },
+              }),
+            });
+          }
+        } catch (e) { console.warn("timing patch failed", e); }
+      }
+      return new Response(JSON.stringify({ timing_saved: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const memorySummary = typeof body.memory_summary === "string" ? body.memory_summary.slice(-2000) : "";
     const rawFirstName = body.app_context && typeof body.app_context === "object" && typeof (body.app_context as Record<string, unknown>).first_name === "string" ? ((body.app_context as Record<string, unknown>).first_name as string) : "";
     // «Mr» و«أ.» و«مهندس» كانوا بيوصلوا كاسم أول. التنضيف هنا كمان، مش في
@@ -349,6 +401,7 @@ Deno.serve(async (req: Request) => {
     const clientTiming = (body && typeof body.client_timing === "object" && body.client_timing !== null)
       ? body.client_timing
       : null;
+    let lastUsageId: string | null = null;
     const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null) => {
       const RATES: Record<string, { i: number; o: number; ci: number }> = {
         "gemini-3.5-flash-lite": { i: 0.30, o: 2.50, ci: 0.03 },
@@ -364,32 +417,42 @@ Deno.serve(async (req: Request) => {
       const clientStt = c && typeof c["stt_ms"] === "number" ? ` client_stt_ms=${c["stt_ms"]}` : "";
       const clientTts = c && typeof c["tts_ms"] === "number" ? ` client_tts_ms=${c["tts_ms"]}` : "";
       console.log(`FekraLatency route=${route} model=${model} server_ms=${serverMs} model_ms=${modelMs ?? "n/a"}${clientStt}${clientTts}${clientTotal} voice=${isVoice ? 1 : 0} user=${userId ?? "anon"}`);
+      // model_ms لازم يبقى مليان في كل المسارات. المسار اللي مفيهوش موديل
+      // (layer0 / local_device) قيمته صفر بالحقيقة، مش مجهولة.
+      const resolvedModelMs = (typeof modelMs === "number" && isFinite(modelMs)) ? modelMs : (model === "none" ? 0 : null);
       if (supaUrl && serviceKey) {
-        await fetch(`${supaUrl}/rest/v1/companion_usage`, {
-          method: "POST",
-          headers: {
-            apikey: serviceKey,
-            authorization: `Bearer ${serviceKey}`,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal",
-          },
-          body: JSON.stringify({
-            user_id: userId,
-            model,
-            route,
-            is_voice: isVoice,
-            input_tokens: inTok,
-            output_tokens: outTok,
-            cost_usd: costUsd,
-            usage_raw: {
-              cached_tokens: cachedTok,
-              server_ms: serverMs,
-              model_ms: modelMs ?? null,
-              ...(clientTiming ? { client_timing: clientTiming } : {}),
+        try {
+          const ins = await fetch(`${supaUrl}/rest/v1/companion_usage`, {
+            method: "POST",
+            headers: {
+              apikey: serviceKey,
+              authorization: `Bearer ${serviceKey}`,
+              "Content-Type": "application/json",
+              Prefer: "return=representation",
             },
-          }),
-        }).catch((e) => console.warn("usage log failed", e));
+            body: JSON.stringify({
+              user_id: userId,
+              model,
+              route,
+              is_voice: isVoice,
+              input_tokens: inTok,
+              output_tokens: outTok,
+              cost_usd: costUsd,
+              usage_raw: {
+                cached_tokens: cachedTok,
+                server_ms: serverMs,
+                model_ms: resolvedModelMs,
+                ...(clientTiming ? { client_timing: clientTiming } : {}),
+              },
+            }),
+          });
+          const rows = ins.ok ? await ins.json() : null;
+          const id = Array.isArray(rows) && rows[0] && typeof rows[0].id === "string" ? rows[0].id : null;
+          if (id) lastUsageId = id;
+          return id;
+        } catch (e) { console.warn("usage log failed", e); }
       }
+      return null;
     };
 
     const isVoice = body.is_voice === true;
@@ -404,6 +467,7 @@ Deno.serve(async (req: Request) => {
         next_step: "",
         action_text: l0.action_text,
         layer: "layer0",
+        usage_id: lastUsageId,
       }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
@@ -860,7 +924,7 @@ ${dialectOverride}`;
           const escUsage = escResult?.usage ?? null;
           await logUsage("layer2", "gemini-3.8-flash", Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice);
           let escPayload = escText;
-          try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; escPayload = JSON.stringify(p); } catch { /* passthrough */ }
+          try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; p.usage_id = lastUsageId; escPayload = JSON.stringify(p); } catch { /* passthrough */ }
           return new Response(escPayload, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
       }
@@ -881,6 +945,7 @@ ${dialectOverride}`;
       const parsed = JSON.parse(responseText);
       parsed.layer = route;
       parsed.quota = quotaInfo;
+      parsed.usage_id = lastUsageId;
       outPayload = JSON.stringify(parsed);
     } catch { /* passthrough raw */ }
 

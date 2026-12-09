@@ -92,9 +92,15 @@ class CompanionChatService {
     // المسار المحلي الأول، قبل أي شبكة: نفس قواعد layer0 اللي في الصوت
     // وبنفس بيانات المستخدم. الاستعلامات والأوامر اللي بتتطابق بتتجاوب من
     // غير توكن ومن غير إنترنت، وبتتسجل local_device بتكلفة صفر.
+    LatencyProbe.mark('turn_start');
     final local = _localTurn(recentMessages, appContext, memorySummary);
     if (local != null) {
       LatencyProbe.mark('reply_received');
+      LatencyProbe.bindReply(route: local.layer);
+      if (!LatencyProbe.isVoiceTurn) {
+        LatencyProbe.finish();
+        unawaited(LatencyProbe.ship());
+      }
       return local;
     }
     LatencyProbe.mark('request_sent');
@@ -133,6 +139,12 @@ class CompanionChatService {
       );
     }
     LatencyProbe.mark('reply_received');
+    LatencyProbe.bindReply(route: reply.layer);
+    // تيرن صوتي بيكمّل لحد أول صوت، وساعتها بيتشحن من هناك. تيرن نصي بيخلص هنا.
+    if (!LatencyProbe.isVoiceTurn) {
+      LatencyProbe.finish();
+      unawaited(LatencyProbe.ship());
+    }
     return reply;
   }
 
@@ -188,9 +200,6 @@ class CompanionChatService {
                 .toList(),
             'memory_summary': memorySummary,
             'app_context': appContext,
-            // تفصيل التيرن اللي فات: التوقيت بيكتمل بعد وصول الرد، فبيتبعت
-            // مع الطلب اللي بعده عشان السيرفر يخزنه مع التيرن.
-            if (LatencyProbe.takeLastTurn() case final timing?) 'client_timing': timing,
           },
         )
         .timeout(const Duration(seconds: 35));
@@ -201,6 +210,10 @@ class CompanionChatService {
       throw StateError('Companion returned an invalid response');
     }
 
+    LatencyProbe.bindReply(
+      route: decoded['layer']?.toString(),
+      usageId: decoded['usage_id']?.toString(),
+    );
     final reply = decoded['reply']?.toString().trim() ?? '';
     if (reply.isEmpty) throw const FormatException('Empty companion reply');
     final returnedMemory = decoded['memory_summary']?.toString().trim() ?? '';

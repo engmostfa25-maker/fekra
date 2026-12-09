@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// قياس زمن رد المساعد الصوتي، مرحلة مرحلة.
 ///
@@ -18,7 +19,22 @@ class LatencyProbe {
   static void reset() {
     _marks.clear();
     lastLine.value = null;
+    _route = null;
+    _usageId = null;
   }
+
+  static String? _route;
+  static String? _usageId;
+
+  /// بيربط التيرن بسطر الاستخدام اللي السيرفر كتبه، عشان التوقيت يتكتب على
+  /// نفس السطر بدل ما يتأجل للطلب اللي بعده.
+  static void bindReply({String? route, String? usageId}) {
+    if (route != null && route.isNotEmpty) _route = route;
+    if (usageId != null && usageId.isNotEmpty) _usageId = usageId;
+  }
+
+  /// تيرن صوتي؟ (اتكلم قبل ما الطلب يخرج)
+  static bool get isVoiceTurn => _marks.containsKey('end_of_speech');
 
   /// end_of_speech: ساب الزرار/خلص الكلام
   /// transcript: النص النهائي جاهز
@@ -40,12 +56,20 @@ class LatencyProbe {
   static bool get hasMarks => _marks.isNotEmpty;
 
   /// بيحسب الفروق، بيطبع سطر واحد، وبيحطه على الشاشة.
+  ///
+  /// تيرن نصي مالوش stt ولا tts، فبدايته لحظة ما التيرن بدأ ونهايته لحظة ما
+  /// الرد وصل. تيرن صوتي بدايته آخر الكلام ونهايته أول صوت.
   static String? finish() {
-    final start = _marks.containsKey('end_of_speech') ? 'end_of_speech' : 'transcript';
+    final start = _marks.containsKey('end_of_speech')
+        ? 'end_of_speech'
+        : (_marks.containsKey('transcript')
+            ? 'transcript'
+            : (_marks.containsKey('turn_start') ? 'turn_start' : 'request_sent'));
+    final end = _marks.containsKey('first_audio') ? 'first_audio' : 'reply_received';
     final stt = _delta('end_of_speech', 'transcript');
     final model = _delta('request_sent', 'reply_received');
     final tts = _delta('tts_start', 'first_audio');
-    final total = _delta(start, 'first_audio');
+    final total = _delta(start, end);
     if (total == null) return null;
 
     final parts = <String>[
@@ -57,8 +81,6 @@ class LatencyProbe {
     final line = 'قياس الرد: ${parts.join('  ')}';
     lastLine.value = line;
     debugPrint('$_tag ${parts.join(' ')}');
-    // بنحفظ التفصيل عشان يترفع مع الطلب اللي بعده: القياس بيكتمل بعد ما
-    // الرد يوصل، فمستحيل يتبعت مع نفس الطلب.
     _lastTurn = {
       if (stt != null) 'stt_ms': stt,
       if (model != null) 'model_ms': model,
@@ -67,6 +89,29 @@ class LatencyProbe {
       'voice': _marks.containsKey('end_of_speech'),
     };
     return line;
+  }
+
+  /// بيرفع توقيت التيرن على سطر الاستخدام بتاعه، في نفس التيرن.
+  static Future<void> ship() async {
+    final timing = _lastTurn;
+    if (timing == null) return;
+    _lastTurn = null;
+    try {
+      await Supabase.instance.client.functions.invoke(
+        'companion-chat',
+        body: {
+          'timing_patch': {
+            'usage_id': _usageId,
+            'route': _route ?? 'text',
+            'is_voice': timing['voice'] == true,
+            'timing': timing,
+          },
+        },
+      ).timeout(const Duration(seconds: 15));
+      debugPrint('$_tag shipped route=${_route ?? "text"}');
+    } catch (e) {
+      debugPrint('$_tag ship failed: $e');
+    }
   }
 
   static Map<String, dynamic>? _lastTurn;

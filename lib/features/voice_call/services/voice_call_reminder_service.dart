@@ -390,6 +390,7 @@ class VoiceCallReminderService {
           _firstAudioMarked = true;
           LatencyProbe.mark('first_audio');
           LatencyProbe.finish();
+          unawaited(LatencyProbe.ship());
         }
       },
       onEnd: () => isSpeakingNotifier.value = false,
