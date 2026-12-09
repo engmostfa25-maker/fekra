@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import '../../floating_avatar/floating_avatar_service.dart';
 import '../../../widgets/aurora_avatar.dart';
 import '../widgets/live_avatar_stage.dart';
+import '../widgets/voice_recording_bar.dart';
 import '../../voice_call/services/gemini_tts_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,6 +62,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   String _status = 'دوس على المايك واحكيلي عن يومك.';
   bool _isLoaded = false;
   bool _isListening = false;
+  DateTime? _recordStartedAt;
   bool _isSending = false;
   bool _isFinalizingSpeech = false;
   bool _voiceReplies = true;
@@ -313,7 +315,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     setState(() {
       _liveTranscript = '';
       _isListening = true;
-      _status = 'سامعك... اضغط «خلصت» لما تكمّل.';
+      _recordStartedAt = DateTime.now();
+      _status = '';
     });
     try {
       await _speech.listen(
@@ -370,6 +373,21 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     } else if (mounted) {
       setState(() => _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.');
     }
+  }
+
+  /// السلة: بيسيب التسجيل من غير ما يبعت حاجة.
+  Future<void> _discardRecording() async {
+    _recordStartedAt = null;
+    if (mounted) {
+      setState(() {
+        _isListening = false;
+        _liveTranscript = '';
+        _status = '';
+      });
+    }
+    try {
+      await _speech.stop();
+    } catch (_) {}
   }
 
   Future<void> _submitRecognizedSpeech(String transcript) async {
@@ -700,8 +718,6 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final holdToSpeak = ref.watch(
-        fekraProvider.select((s) => s.settings.holdToSpeak));
     final voiceHaptic = ref.watch(
         fekraProvider.select((s) => s.settings.voiceHaptic));
     final q = _quota;
@@ -848,7 +864,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 color: Colors.orange,
                 text: 'باقي ${q.remaining} رسالة بس هذا الشهر.',
               ),
-            _buildComposer(theme, holdToSpeak, voiceHaptic),
+            if (!_liveMode) _buildComposer(theme, voiceHaptic),
           ],
         ),
       ),
@@ -897,14 +913,20 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     );
   }
 
-  Widget _buildComposer(ThemeData theme, bool holdToSpeak, bool voiceHaptic) {
+  Widget _buildComposer(ThemeData theme, bool voiceHaptic) {
     final scheme = theme.colorScheme;
     final busy = _isSending || !_isLoaded;
-    final caption = _isListening
-        ? (holdToSpeak ? 'سامعك... سيب الزرار لما تخلص' : 'سامعك... اضغط الميكروفون لما تخلص')
-        : _isSending
-            ? 'فكرة بترد عليك...'
-            : (_failedText != null || _liveMode || _status.isEmpty ? null : _status);
+    if (_isListening) {
+      return VoiceRecordingBar(
+        startedAt: _recordStartedAt ?? DateTime.now(),
+        onDiscard: _discardRecording,
+        onSend: () => _stopListeningAndSend(),
+        onCancel: _discardRecording,
+      );
+    }
+    final caption = _isSending
+        ? 'فكرة بترد عليك...'
+        : (_failedText != null || _liveMode || _status.isEmpty ? null : _status);
 
     Widget micButton = Container(
       width: 46,
@@ -931,30 +953,15 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     );
     micButton = Opacity(opacity: busy && !_isListening ? 0.5 : 1, child: micButton);
     micButton = Tooltip(
-      message: _isListening ? 'خلصت كلامي' : 'اتكلم مع فكرة',
+      message: 'اتكلم مع فكرة',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onLongPressStart: holdToSpeak && !_isSending && _isLoaded
-            ? (_) {
-                if (voiceHaptic) HapticFeedback.mediumImpact();
-                if (!_isListening) _toggleListening();
-              }
-            : null,
-        onLongPressEnd: holdToSpeak
-            ? (_) {
-                if (_isListening) _toggleListening();
-              }
-            : null,
         onTap: _isSending || !_isLoaded
             ? null
-            : (holdToSpeak
-                ? () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('اضغط مطولاً على الميكروفون واتكلم، وسيبه لما تخلص'),
-                        duration: Duration(seconds: 2),
-                      ),
-                    )
-                : _toggleListening),
+            : () {
+                if (voiceHaptic) HapticFeedback.mediumImpact();
+                _toggleListening();
+              },
         child: micButton,
       ),
     );

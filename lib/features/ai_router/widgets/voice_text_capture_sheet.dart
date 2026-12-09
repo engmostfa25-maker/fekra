@@ -23,6 +23,7 @@ import '../services/confirmation_gate.dart';
 import 'confirmation_bottom_sheet.dart';
 import '../../skills/widgets/skill_setup_wizard_sheet.dart';
 import '../../../main.dart';
+import '../../ai_companion/widgets/voice_recording_bar.dart';
 
 class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
   final String? initialText;
@@ -72,6 +73,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   bool _isSpeechInitialized = false;
   Future<bool>? _initSpeechFuture;
   bool _isListening = false;
+  DateTime? _recordStartedAt;
   bool _isLoading = false;
   bool _isProcessing = false;
   bool _isStoppingForResult = false;
@@ -296,7 +298,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     if (!mounted) return;
     setState(() {
       _isListening = true;
-      _statusMessage = '🎙️ جاري الاستماع... تحدث بوضوح واضغط هنا عند الانتهاء';
+      _recordStartedAt = DateTime.now();
+      _statusMessage = '';
     });
     _pulseController.repeat(reverse: true);
 
@@ -392,6 +395,27 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         });
       }
     }
+  }
+
+  /// السلة: يرمي التسجيل من غير تحليل ومن غير ما يتبعت.
+  Future<void> _discardRecording() async {
+    _recordStartedAt = null;
+    _isStoppingForResult = true;
+    _pulseController.stop();
+    _pulseController.reset();
+    if (mounted) {
+      setState(() {
+        _isListening = false;
+        _textCtrl.clear();
+        _statusMessage = '';
+      });
+    }
+    try {
+      if (_speechToText.isListening) {
+        await _speechToText.stop();
+      }
+    } catch (_) {}
+    _isStoppingForResult = false;
   }
 
   Future<void> _stopListeningAndProcess() async {
@@ -714,8 +738,6 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final holdToSpeak = ref.watch(
-        fekraProvider.select((s) => s.settings.holdToSpeak));
     final voiceHaptic = ref.watch(
         fekraProvider.select((s) => s.settings.voiceHaptic));
 
@@ -901,26 +923,21 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
               else
                 Column(
                   children: [
+                    if (_isListening)
+                      VoiceRecordingBar(
+                        startedAt: _recordStartedAt ?? DateTime.now(),
+                        caption: 'سامعك... بيتحلل لما تبعت',
+                        onDiscard: _discardRecording,
+                        onSend: _stopListeningAndProcess,
+                        onCancel: _discardRecording,
+                      ),
                     GestureDetector(
-                      onTap: holdToSpeak
-                          ? () => ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('اضغط مطولاً على الميكروفون واتكلم، وسيبه لما تخلص'),
-                                  duration: Duration(seconds: 2),
-                                ),
-                              )
-                          : _toggleListening,
-                      onLongPressStart: holdToSpeak
-                          ? (_) {
+                      onTap: _isListening
+                          ? _stopListeningAndProcess
+                          : () {
                               if (voiceHaptic) HapticFeedback.mediumImpact();
-                              if (!_isListening) _startListening();
-                            }
-                          : null,
-                      onLongPressEnd: holdToSpeak
-                          ? (_) {
-                              if (_isListening) _stopListeningAndProcess();
-                            }
-                          : null,
+                              _toggleListening();
+                            },
                       child: AnimatedBuilder(
                         animation: _pulseController,
                         builder: (context, child) {
@@ -957,9 +974,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _isListening
-                          ? (holdToSpeak ? 'سيب الزرار لبدء التحليل' : 'اضغط للإيقاف وبدء التحليل')
-                          : (holdToSpeak ? 'اضغط مطولاً واتكلم' : 'اضغط للتحدث بالصوت'),
+                      _isListening ? 'اضغط للإيقاف وبدء التحليل' : 'اضغط للتحدث بالصوت',
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w700,

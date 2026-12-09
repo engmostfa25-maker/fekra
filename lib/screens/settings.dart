@@ -243,16 +243,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => _selectVoiceDialect(context, ref),
                   ),
                   _SwitchTile(
-                    icon: CupertinoIcons.mic_fill,
-                    iconBg: const Color(0xFF007AFF),
-                    title: 'الضغط المطول للتحدث (Hold-to-Speak)',
-                    subtitle:
-                        s.holdToSpeak ? 'مفعل' : 'نقرة للبدء ونقرة للإيقاف',
-                    value: s.holdToSpeak,
-                    onChanged: (v) =>
-                        notifier.updateSettings(s.copyWith(holdToSpeak: v)),
-                  ),
-                  _SwitchTile(
                     icon: CupertinoIcons.speaker_2_fill,
                     iconBg: const Color(0xFF4F46E5),
                     title: 'قراءة الردود صوتياً (TTS)',
