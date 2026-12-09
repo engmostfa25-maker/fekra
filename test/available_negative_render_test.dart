@@ -57,8 +57,12 @@ void main() {
     ],
   );
 
-  // بصمة البيلد: بتظهر فوق الشاشة جوه الصورة نفسها عشان الصورة متتنسبش لكود تاني.
+  // بصمة البيلد بتتطبع في اللوج مش في الصورة: لما كانت بتترسم جوه الصورة،
+  // الصورة كانت بتفشل مع كل بيلد جديد لمجرد إن الـsha اتغير، والفشل مكانش
+  // بيعني أي حاجة عن الرصيد السالب نفسه.
   const buildSha = String.fromEnvironment('BUILD_SHA', defaultValue: 'unknown');
+  // ignore: avoid_print
+  print('golden render build sha: $buildSha');
 
   Widget wrap(Widget home) => ProviderScope(
         overrides: [fekraProvider.overrideWith((ref) => PreviewNotifier(negative))],
@@ -75,7 +79,7 @@ void main() {
                 color: const Color(0xFF111111),
                 padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
                 child: Text(
-                  'BUILD $buildSha',
+                  'BUILD',
                   textDirection: TextDirection.ltr,
                   style: const TextStyle(
                       color: Color(0xFF33FF99), fontSize: 11, fontFamily: 'Roboto'),
