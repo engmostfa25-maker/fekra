@@ -436,8 +436,8 @@ class AppSettings {
   final bool widgetShowNextEvent;
   final bool widgetShowQuickActions;
   // 4. Smart Notifications
-  final bool workFocusMode; // BR-05
-  final bool nightlyCheckIn; // BR-11
+  final bool workFocusMode;
+  final bool nightlyCheckIn;
   final int nightlyHour; // 21 = 9:00 PM
   final int eventReminderMinutes; // 15 | 30 | 60
   final int dueReminderDays; // 1 | 2

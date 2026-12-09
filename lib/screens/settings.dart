@@ -28,7 +28,7 @@ import '../features/support/support_contact.dart';
 
 /// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
 const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.26';
+const String kBuildLabel = '2026-12-09.27';
 
 /// سطر واحد تحت «باقة Pro مفعّلة»: بتنتهي امتى، وهل بتتجدد.
 String _proRenewalLine(String? expiresIso) {
@@ -329,7 +329,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SwitchTile(
                     icon: CupertinoIcons.moon_stars_fill,
                     iconBg: const Color(0xFFFF9500),
-                    title: 'التذكير الليلي لمراجعة اليوم (BR-11)',
+                    title: 'التذكير الليلي لمراجعة اليوم',
                     subtitle:
                         'الساعة ${fmtHour12(s.nightlyHour)}: "هل دي كل مصاريفك النهاردة؟"',
                     value: s.nightlyCheckIn,
@@ -1195,7 +1195,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         builder: (ctx, setState) {
           final allowed = ref.watch(fekraProvider).settings.allowedBanks;
           return CupertinoAlertDialog(
-            title: const Text('البنوك والمحافظ المسموحة (BR-10)'),
+            title: const Text('البنوك والمحافظ المسموحة'),
             content: Material(
               color: Colors.transparent,
               child: Column(

@@ -62,6 +62,9 @@ class _Seeded extends FekraNotifier {
   _Seeded({List<FekraTransaction> transactions = const []}) {
     state = state.copyWith(
       cloudSynced: true,
+      // التذكير الليلي بيظهر بعد الساعة 9، والبادج بيغيّر الصورة حسب وقت
+      // تشغيل الاختبار. مقفول هنا عشان الصورة تبقى ثابتة.
+      settings: state.settings.copyWith(nightlyCheckIn: false),
       profile: state.profile.copyWith(fullName: 'مصطفي ابو الدهب'),
       kids: const [_youssef, _maryam],
       kidLessons: _lessons,
