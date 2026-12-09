@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
+import '../../../core/utils/iso_time.dart';
 
 const _uuid = Uuid();
 
@@ -14,6 +15,14 @@ class ParsedEventItem {
   final int durationMinutes;
   final String reminderType; // 'notification', 'voice_call'
 
+  /// الجملة قالت «الساعة» بس الرقم اللي بعدها مش مقروء. الوقت اللي في
+  /// [startTime] مجرد مكان فاضي، ولازم المستخدم يختار الوقت في شاشة
+  /// المراجعة قبل الحفظ. وقت غلط أوحش من وقت ناقص.
+  final bool timeNeedsConfirm;
+
+  /// true = المستخدم مقلش مدة، فالشاشة بتقول «مش محددة» وتطلبها منه.
+  final bool durationNeedsConfirm;
+
   ParsedEventItem({
     String? id,
     required this.title,
@@ -23,17 +32,22 @@ class ParsedEventItem {
     required this.startTime,
     this.durationMinutes = 60,
     this.reminderType = 'voice_call',
+    this.timeNeedsConfirm = false,
+    this.durationNeedsConfirm = false,
   }) : id = id ?? _uuid.v4();
 
   DateTime get endTime => startTime.add(Duration(minutes: durationMinutes > 0 ? durationMinutes : 60));
 
   factory ParsedEventItem.fromJson(Map<String, dynamic> json) {
-    DateTime parsedStart;
-    try {
-      parsedStart = DateTime.parse(json['start_time'].toString());
-    } catch (_) {
-      parsedStart = DateTime.now().add(const Duration(hours: 1));
-    }
+    // الوقت بيرجع من الموديل بـ "+02:00" أو "Z"؛ لازم يرجع لساعة الجهاز
+    // قبل أي عرض، وإلا الشاشة بتطبع ساعة UTC (12:05 بقت 10:05).
+    final parsedStart =
+        parseIsoLocal(json['start_time']) ?? DateTime.now().add(const Duration(hours: 1));
+
+    // مدة مش موجودة = المستخدم مقلش مدة. مفيش 60 افتراضية.
+    final rawDuration = json['duration_minutes'];
+    final duration =
+        (rawDuration is num && rawDuration.toInt() > 0) ? rawDuration.toInt() : 0;
 
     final category = json['category']?.toString() ?? 'general';
     final reminderType = json['reminder_type']?.toString() ??
@@ -47,7 +61,9 @@ class ParsedEventItem {
       subjectName: json['subject_name']?.toString(),
       instructorOrPlace: json['instructor_or_place']?.toString(),
       startTime: parsedStart,
-      durationMinutes: json['duration_minutes'] is num ? (json['duration_minutes'] as num).toInt() : 60,
+      durationMinutes: duration,
+      durationNeedsConfirm: duration <= 0,
+      timeNeedsConfirm: json['time_needs_confirm'] == true,
       reminderType: reminderType,
     );
   }
@@ -60,7 +76,9 @@ class ParsedEventItem {
         'instructor_or_place': instructorOrPlace,
         'start_time': startTime.toIso8601String(),
         'duration_minutes': durationMinutes,
+        'duration_needs_confirm': durationNeedsConfirm,
         'reminder_type': reminderType,
+        'time_needs_confirm': timeNeedsConfirm,
       };
 
   EventsTableCompanion toCompanion({String? userId}) {
@@ -89,6 +107,8 @@ class ParsedEventItem {
     DateTime? startTime,
     int? durationMinutes,
     String? reminderType,
+    bool? timeNeedsConfirm,
+    bool? durationNeedsConfirm,
   }) {
     return ParsedEventItem(
       id: id,
@@ -99,6 +119,8 @@ class ParsedEventItem {
       startTime: startTime ?? this.startTime,
       durationMinutes: durationMinutes ?? this.durationMinutes,
       reminderType: reminderType ?? this.reminderType,
+      timeNeedsConfirm: timeNeedsConfirm ?? this.timeNeedsConfirm,
+      durationNeedsConfirm: durationNeedsConfirm ?? this.durationNeedsConfirm,
     );
   }
 }
@@ -124,12 +146,7 @@ class ParsedTransactionItem {
         transactionDate = transactionDate ?? DateTime.now();
 
   factory ParsedTransactionItem.fromJson(Map<String, dynamic> json) {
-    DateTime txDate;
-    try {
-      txDate = json['transaction_date'] != null ? DateTime.parse(json['transaction_date'].toString()) : DateTime.now();
-    } catch (_) {
-      txDate = DateTime.now();
-    }
+    final txDate = parseIsoLocal(json['transaction_date']) ?? DateTime.now();
 
     return ParsedTransactionItem(
       type: json['type']?.toString().toLowerCase() == 'income' ? 'income' : 'expense',
@@ -244,7 +261,7 @@ class ParsedDebtItem {
     DateTime? parsedDue;
     if (json['due_date'] != null && json['due_date'].toString().isNotEmpty) {
       try {
-        parsedDue = DateTime.parse(json['due_date'].toString());
+        parsedDue = parseIsoLocal(json['due_date']);
       } catch (_) {}
     }
 

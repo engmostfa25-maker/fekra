@@ -63,6 +63,52 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
 
   void _saveChanges() {
     if (_submitting) return;
+    final missingTime = _events.where((e) => e.timeNeedsConfirm).toList();
+    if (missingTime.isNotEmpty) {
+      // وقت غلط أوحش من وقت ناقص: مفيش حفظ غير لما الوقت يتحدد.
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+          title: const Text('ناقص وقت', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text(
+            'حدد وقت ${missingTime.map((e) => e.title).join(' و ')} الأول، عشان التنبيه يضرب في معاده.',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(c),
+              child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    final missingDuration = _events.where((e) => e.durationNeedsConfirm).toList();
+    if (missingDuration.isNotEmpty) {
+      // مدة مخترعة أوحش من مدة ناقصة: مفيش حفظ غير لما هو يحددها.
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+          title: const Text('ناقص مدة', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text(
+            'حدد مدة ${missingDuration.map((e) => e.title).join(' و ')} الأول.',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(c),
+              child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     setState(() => _submitting = true);
     final modified = ParsedCommandResponse(
       transcribedText: widget.initialResponse.transcribedText,
@@ -73,6 +119,60 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       projects: _projects,
     );
     widget.onConfirm(modified);
+  }
+
+  /// المستخدم بيختار وقت الميعاد اللي الجملة سابته غامض. التاريخ بيفضل زي
+  /// ما هو، ولو الوقت اللي اختاره عدّى النهاردة بنقله لبكرة.
+  Future<void> _pickEventTime(int index) async {
+    final event = _events[index];
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(event.startTime),
+      helpText: 'وقت ${event.title}',
+      cancelText: 'إلغاء',
+      confirmText: 'تمام',
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final base = event.startTime;
+    var next = DateTime(base.year, base.month, base.day, picked.hour, picked.minute);
+    if (next.isBefore(DateTime.now())) {
+      next = next.add(const Duration(days: 1));
+    }
+    setState(() {
+      _events[index] = event.copyWith(startTime: next, timeNeedsConfirm: false);
+    });
+  }
+
+  /// المدة اللي المستخدم مقلش عنها حاجة: بنسأله بدل ما نحط 45 أو 60 من عندنا.
+  Future<void> _pickEventDuration(int index) async {
+    final event = _events[index];
+    const options = <int>[15, 30, 45, 60, 90, 120];
+    final picked = await showCupertinoModalPopup<int>(
+      context: context,
+      builder: (c) => CupertinoActionSheet(
+        title: Text('مدة ${event.title}', style: const TextStyle(fontFamily: 'Cairo')),
+        actions: [
+          for (final m in options)
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.pop(c, m),
+              child: Text(m < 60 ? '$m دقيقة' : '${m ~/ 60} ساعة${m % 60 == 0 ? '' : ' و${m % 60} دقيقة'}',
+                  style: const TextStyle(fontFamily: 'Cairo')),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _events[index] = event.copyWith(durationMinutes: picked, durationNeedsConfirm: false);
+    });
   }
 
   String _formatDateSafe(DateTime dt) {
@@ -453,26 +553,68 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    Icon(CupertinoIcons.time, size: 13, color: theme.colorScheme.onSurfaceVariant),
+                    Icon(
+                      event.timeNeedsConfirm
+                          ? CupertinoIcons.exclamationmark_circle
+                          : CupertinoIcons.time,
+                      size: 13,
+                      color: event.timeNeedsConfirm
+                          ? const Color(0xFFD97706)
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
                     const SizedBox(width: 5),
                     Flexible(
-                      child: Text(
-                        timeStr,
-                        style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
-                        overflow: TextOverflow.ellipsis,
+                      child: GestureDetector(
+                        onTap: event.timeNeedsConfirm ? () => _pickEventTime(index) : null,
+                        child: Text(
+                          event.timeNeedsConfirm
+                              ? 'الوقت مش واضح — اضغط تختار الوقت'
+                              : timeStr,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: event.timeNeedsConfirm
+                                ? const Color(0xFFD97706)
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight: event.timeNeedsConfirm ? FontWeight.w700 : FontWeight.normal,
+                            fontFamily: 'Cairo',
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
-                    if (event.durationMinutes > 0) ...[
-                      const SizedBox(width: 8),
-                      Text('(${event.durationMinutes} دقيقة)', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo')),
-                    ],
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: event.durationNeedsConfirm ? () => _pickEventDuration(index) : null,
+                      child: Text(
+                        event.durationNeedsConfirm
+                            ? 'المدة: مش محددة'
+                            : '(${event.durationMinutes} دقيقة)',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: event.durationNeedsConfirm
+                              ? const Color(0xFFD97706)
+                              : theme.colorScheme.onSurfaceVariant,
+                          fontWeight: event.durationNeedsConfirm ? FontWeight.w700 : FontWeight.normal,
+                          fontFamily: 'Cairo',
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-                if (event.subjectName != null || event.instructorOrPlace != null) ...[
+                if (event.category == 'appointment' ||
+                    event.category == 'class_lesson' ||
+                    event.category == 'study_session') ...[
                   const SizedBox(height: 4),
                   Text(
-                    '${event.subjectName != null ? "المادة: ${event.subjectName} " : ""}${event.instructorOrPlace != null ? "• المكان/الأستاذ: ${event.instructorOrPlace}" : ""}',
-                    style: const TextStyle(fontSize: 11.5, color: Color(0xFF4F46E5), fontFamily: 'Cairo'),
+                    '${event.subjectName != null ? "المادة: ${event.subjectName} " : ""}'
+                    '${event.instructorOrPlace != null ? "• المكان/الأستاذ: ${event.instructorOrPlace}" : "• المكان: مش محدد"}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: event.instructorOrPlace == null
+                          ? const Color(0xFF9CA3AF)
+                          : const Color(0xFF4F46E5),
+                      fontFamily: 'Cairo',
+                    ),
                   ),
                 ],
               ],

@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, dev/fixes-batch-1]
+    branches: [main, dev/fixes-batch-1, build/all-fixes-2026-12-09]
 
 permissions:
   contents: write

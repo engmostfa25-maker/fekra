@@ -808,7 +808,100 @@ class CommandExecutionRouter {
     return s.split('|').map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
   }
 
-  DateTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
+  /// كلمات تاريخ لو جت ملزوقة في الرقم تبقى الرقم بتاعها مش بتاع الساعة
+  /// («يوم 9» مش الساعة 9). الحشو العادي زي «بالظبط» و«حوالي» مش هنا.
+  static const List<String> _clockFillBreakers = <String>[
+    'يوم', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'بعد', 'شهر', 'شهور',
+    'اسبوع', 'أسبوع', 'الاسبوع', 'الأسبوع', 'الجاي', 'الجاية', 'السنة', 'السنه',
+  ];
+
+  /// بيقرا الساعة وبيسمح بكلمات حشو بين «الساعة» والرقم، عشان «الساعه
+  /// بالظبط 11:49» متبقاش «مفيش وقت» وتسقط على وقت افتراضي.
+  static RegExpMatch? _matchClock(String clause) {
+    final re = RegExp(
+      r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)((?:\s+[^\d\s]+){0,3}?)\s*(\d{1,2})(?:[:.](\d{2}))?',
+      caseSensitive: false,
+    );
+    for (final m in re.allMatches(clause)) {
+      // فيه دقايق (:49) يبقى ساعة مهما كان الحشو.
+      if (m.group(3) != null) return m;
+      final filler = (m.group(1) ?? '').trim();
+      if (filler.isEmpty) return m;
+      final words = filler.split(RegExp(r'\s+'));
+      if (_clockFillBreakers.contains(words.last)) continue;
+      return m;
+    }
+    // من غير «الساعة» خالص: «موعد دكتور أسنان 12:05». النقطتين بتخلّيه ساعة
+    // أكيد، فمش منطقي نرميه ونقول مفيش وقت.
+    // مجموعة أولى فاضية عشان نفس ترقيم المجموعات اللي فوق (1 حشو، 2 ساعة، 3 دقايق).
+    final bare = RegExp(r'(?<![\d:])((?:))(\d{1,2}):(\d{2})(?![\d:])').firstMatch(clause);
+    if (bare != null) return bare;
+    return null;
+  }
+
+  /// المدة اللي المستخدم قالها بنفسه، أو null لو مقلش.
+  /// «نص ساعة» = 30، «ساعتين» = 120، «ساعة ونص» = 90، «45 دقيقة» = 45.
+  /// «الساعة 9» مش مدة (الـ«ال» قبلها).
+  static int? _durationFromClause(String clause) {
+    if (clause.contains('نص ساعة') ||
+        clause.contains('نصف ساعة') ||
+        clause.contains('نص ساعه') ||
+        clause.contains('نصف ساعه')) {
+      return 30;
+    }
+    if (clause.contains('ساعتين') || clause.contains('ساعتان')) return 120;
+    if (clause.contains('ساعة ونص') ||
+        clause.contains('ساعه ونص') ||
+        clause.contains('ساعة ونصف') ||
+        clause.contains('ساعه ونصف')) {
+      return 90;
+    }
+    final hours = RegExp(r'(\d{1,2})\s*(?:ساعات|ساعة|ساعه)').firstMatch(clause);
+    if (hours != null) {
+      final v = int.tryParse(hours.group(1) ?? '');
+      if (v != null && v > 0 && v <= 24) return v * 60;
+    }
+    final mins = RegExp(r'(\d{1,3})\s*(?:دقيقة|دقيقه|دقايق|دقائق)').firstMatch(clause);
+    if (mins != null) {
+      final v = int.tryParse(mins.group(1) ?? '');
+      if (v != null && v > 0 && v <= 600) return v;
+    }
+    if (RegExp(r'(?<!ال)ساع[ةه](?!\s*\d)').hasMatch(clause) &&
+        !RegExp(r'الساع[ةه]').hasMatch(clause)) {
+      return 60;
+    }
+    return null;
+  }
+
+  /// كلمات مش أسماء ناس لو جت بعد «دكتور».
+  static const List<String> _nameStopWords = <String>[
+    'عيادة', 'عياده', 'كشف', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'يوم',
+    'بعد', 'الساعة', 'الساعه', 'الصبح', 'بليل', 'بالظبط', 'بالضبط', 'كمان',
+    'حوالي', 'تقريبا', 'تقريباً', 'تقريبًا', 'في', 'عند', 'مع', 'على', 'علي',
+    'اللي', 'الجاي', 'الجاية', 'اسنان', 'أسنان', 'عيون', 'باطنة', 'باطنه',
+    'عظام', 'جلدية', 'جلديه', 'أطفال', 'اطفال', 'اسه', 'الاسنان',
+  ];
+
+  /// اسم الدكتور من الجملة نفسها: «الدكتور محمود» -> محمود. التخصصات
+  /// والكلمات الزمنية مش أسماء، ومحدش بيقول «الدكتور العيادة».
+  static String _doctorName(String clause) {
+    final m = RegExp(
+      r'(?:الدكتور[ةه]?|دكتور[ةه]?|د\.)\s+((?:[\u0600-\u06FF]{2,}[ \t]*){1,2})',
+      caseSensitive: false,
+    ).firstMatch(clause);
+    if (m == null) return '';
+    final out = <String>[];
+    for (final word in (m.group(1) ?? '').trim().split(RegExp(r'\s+'))) {
+      if (word.isEmpty || _nameStopWords.contains(word)) break;
+      out.add(word);
+      if (out.length == 2) break;
+    }
+    return out.join(' ');
+  }
+
+  /// الوقت اللي طلع من الجملة، وهل هو فعلاً من كلام المستخدم (ساعة قالها أو
+  /// وقت صلاة قاله) ولا مجرد مكان فاضي بيتحط في الشاشة عشان يختار.
+  _ClauseTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
     // 1. Determine day offset
     var dayOffset = 0;
     if (clause.contains('بعد بكرة') || clause.contains('بعد بكره') || clause.contains('ba3d bokra')) {
@@ -891,22 +984,22 @@ class CommandExecutionRouter {
           } else if (clause.contains('بنص ساعة') || clause.contains('بنصف ساعة')) {
             deltaMinutes = 30;
           }
-          return isBefore
-              ? pTime.subtract(Duration(minutes: deltaMinutes))
-              : pTime.add(Duration(minutes: deltaMinutes));
+          return _ClauseTime(
+            isBefore
+                ? pTime.subtract(Duration(minutes: deltaMinutes))
+                : pTime.add(Duration(minutes: deltaMinutes)),
+            true,
+          );
         }
       }
     }
 
     // 3. Check Explicit Clock Time ("الساعة 8:00", "الساعه 5 ونص", "sa3a 5")
-    final clockMatch = RegExp(
-      r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*(\d{1,2})(?:[:.](\d{2}))?',
-      caseSensitive: false,
-    ).firstMatch(clause);
+    final clockMatch = _matchClock(clause);
 
     if (clockMatch != null) {
-      final rawH = int.tryParse(clockMatch.group(1) ?? '17') ?? 17;
-      var minute = int.tryParse(clockMatch.group(2) ?? '0') ?? 0;
+      final rawH = int.tryParse(clockMatch.group(2) ?? '17') ?? 17;
+      var minute = int.tryParse(clockMatch.group(3) ?? '0') ?? 0;
 
       if (clause.contains('ونص') || clause.contains('ونصف')) minute = 30;
       if (clause.contains('وربع')) minute = 15;
@@ -919,29 +1012,67 @@ class CommandExecutionRouter {
       final isExplicitNight = clause.contains('مساء') ||
           clause.contains('مساءً') ||
           clause.contains('بليل') ||
+          clause.contains('بالليل') ||
+          clause.contains('باليل') ||
+          clause.contains('الليل') ||
           RegExp(r'\bpm\b', caseSensitive: false).hasMatch(clause);
 
+      final isAfterNoon = clause.contains('بعد الضهر') ||
+          clause.contains('بعد الظهر') ||
+          clause.contains('بعد الضحى') ||
+          clause.contains('بعد الضحي');
+      final hasMeridiem = isMorning || isExplicitNight || isAfterNoon;
+
+      // «الساعة 9» من غير «الصبح» ولا «بالليل»: بنختار أقرب فرصة جاية
+      // (النهاردة الصبح، النهاردة بالليل، ولا بكرة الصبح)، وبنعلّمها تخمين
+      // عشان تطلع في الشاشة بالبرتقالي وتتغيّر بلمسة واحدة.
+      DateTime nearestFuture(int amHour) {
+        final am = DateTime(baseDay.year, baseDay.month, baseDay.day, amHour, minute);
+        final pm = am.add(const Duration(hours: 12));
+        if (am.isAfter(now)) return am;
+        if (pm.isAfter(now)) return pm;
+        return am.add(const Duration(days: 1));
+      }
+
       var hour = rawH;
+      var guessed = false;
+      if (rawH >= 1 && rawH <= 11 && !hasMeridiem) {
+        return _ClauseTime(nearestFuture(rawH), true, guess: true);
+      }
+      if (rawH == 12 && !hasMeridiem) {
+        final noon = DateTime(baseDay.year, baseDay.month, baseDay.day, 12, minute);
+        final midnight = DateTime(baseDay.year, baseDay.month, baseDay.day, 0, minute);
+        final nextMidnight = midnight.isAfter(now) ? midnight : midnight.add(const Duration(days: 1));
+        return _ClauseTime(noon.isAfter(now) ? noon : nextMidnight, true, guess: true);
+      }
       if (rawH >= 1 && rawH <= 11) {
         if (!isMorning || isExplicitNight) {
-          hour = rawH + 12; // Default 1..11 in appointments/classes to PM (e.g. 8:00 -> 20:00)
+          hour = rawH + 12;
         }
       } else if (rawH == 12 && isMorning) {
         hour = 0;
+      } else if (rawH == 12 && isExplicitNight) {
+        hour = 0; // 12 بالليل = نص الليل
       }
 
       if (clause.contains('الا ربع') || clause.contains('إلا ربع')) {
-        return DateTime(baseDay.year, baseDay.month, baseDay.day, hour, 0).subtract(const Duration(minutes: 15));
+        return _ClauseTime(
+          DateTime(baseDay.year, baseDay.month, baseDay.day, hour, 0)
+              .subtract(const Duration(minutes: 15)),
+          true,
+          guess: guessed,
+        );
       }
 
-      return DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute);
+      return _ClauseTime(
+          DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute), true,
+          guess: guessed);
     }
 
-    // 4. Default time when no explicit clock is mentioned
-    if (dayOffset > 0) {
-      return DateTime(baseDay.year, baseDay.month, baseDay.day, 18, 0);
-    }
-    return now.add(const Duration(hours: 2));
+    // 4. مفيش وقت في كلام المستخدم: بنرجّع مكان فاضي (بداية اليوم المستهدف)
+    // ومش «وقت» — الشاشة بتقول «مش محدد» والمستخدم هو اللي يختار. مفيش
+    // now + ساعتين ولا 18:00 ثابتة تتحسب كأنه قالها.
+    return _ClauseTime(DateTime(baseDay.year, baseDay.month, baseDay.day), false);
   }
 
   void _parseSingleClause({
@@ -989,10 +1120,15 @@ class CommandExecutionRouter {
         clause.contains('سفر');
 
     if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
-      final startTime = _resolveClauseDateTime(clause, now, prayerTimes);
+      final resolvedTime = _resolveClauseDateTime(clause, now, prayerTimes);
+      final startTime = resolvedTime.at;
+      // المدة اللي قالها بنفسه. لو مقلش: مفيش 45 ولا 60 — الشاشة تسأله.
+      final statedDuration = _durationFromClause(clause);
+      final eventsBefore = events.length;
 
       if (isClass) {
-        var subject = 'مادة دراسية';
+        // مفيش «مادة دراسية» افتراضية: لو مقلش المادة، العنوان يبقى «حصة» بس.
+        var subject = '';
         if (clause.contains('فيزيا') || clause.contains('physics')) subject = 'فيزياء';
         if (clause.contains('كيميا') || clause.contains('chemistry')) subject = 'كيمياء';
         if (clause.contains('رياضة') || clause.contains('رياضه') || clause.contains('رياضيات') || clause.contains('math')) subject = 'رياضيات';
@@ -1009,11 +1145,12 @@ class CommandExecutionRouter {
             clause.contains('حصة') || clause.contains('حصه') || clause.contains('درس');
         final sessionWord = saidLecture ? 'محاضرة' : (saidLesson ? 'حصة' : vocab.session);
         events.add(ParsedEventItem(
-          title: '$sessionWord $subject',
+          title: subject.isEmpty ? sessionWord : '$sessionWord $subject',
           category: 'class_lesson',
-          subjectName: subject,
+          subjectName: subject.isEmpty ? null : subject,
           startTime: startTime,
-          durationMinutes: 90,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       } else if (isDoctor) {
@@ -1025,13 +1162,21 @@ class CommandExecutionRouter {
         else if (clause.contains('جلدية') || clause.contains('جلديه')) specialty = 'جلدية';
         else if (clause.contains('أطفال') || clause.contains('اطفال')) specialty = 'أطفال';
 
-        final title = specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد كشف طبي وعيادة';
+        // اسم الدكتور جزء من الميعاد: «الدكتور محمود» مش «موعد كشف طبي».
+        // التخصص بيفضل تلميح جنبه، مش بديل عن الاسم.
+        final doctorName = _doctorName(clause);
+        // العنوان من كلامه: الاسم لو قاله، والتخصص لو قاله، وإلا «موعد» بس.
+        // مفيش «كشف طبي وعيادة» ولا «العيادة» من عندنا.
+        final title = doctorName.isNotEmpty
+            ? 'موعد مع الدكتور $doctorName${specialty.isNotEmpty ? ' - $specialty' : ''}'
+            : (specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد');
         events.add(ParsedEventItem(
           title: title,
           category: 'appointment',
-          instructorOrPlace: specialty.isNotEmpty ? 'دكتور $specialty' : 'العيادة',
+          instructorOrPlace: doctorName.isNotEmpty ? 'الدكتور $doctorName' : null,
           startTime: startTime,
-          durationMinutes: 45,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       } else if (isWork) {
@@ -1039,7 +1184,8 @@ class CommandExecutionRouter {
           title: clause.contains('اجتماع') ? 'اجتماع عمل' : 'موعد عمل وشفت',
           category: 'appointment',
           startTime: startTime,
-          durationMinutes: 120,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
       } else if (isStudy) {
@@ -1048,17 +1194,33 @@ class CommandExecutionRouter {
           title: 'جلسة مذاكرة وتركيز',
           category: 'study_session',
           startTime: startTime,
-          durationMinutes: 60,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: isCall ? 'voice_call' : 'notification',
         ));
       } else {
         events.add(ParsedEventItem(
-          title: clause.contains('تمرين') ? 'موعد تمرين ورياضة' : (clause.contains('مقابلة') || clause.contains('مقابله') ? 'مقابلة هامة' : 'مشوار وميعاد شخصي'),
+          // لو قال «موعد» بنكتب «موعد»، مش «مشوار وميعاد شخصي».
+          title: clause.contains('تمرين')
+              ? 'موعد تمرين ورياضة'
+              : (clause.contains('مقابلة') || clause.contains('مقابله')
+                  ? 'مقابلة هامة'
+                  : (clause.contains('موعد') ? 'موعد' : 'مشوار وميعاد شخصي')),
           category: 'appointment',
           startTime: startTime,
-          durationMinutes: 60,
+          durationMinutes: statedDuration ?? 0,
+          durationNeedsConfirm: statedDuration == null,
           reminderType: 'voice_call',
         ));
+      }
+
+      // الوقت مش من كلامه (مفيش ساعة، أو «بكرة» من غير ساعة، أو ساعة مش
+      // مقروءة): يتساب للمستخدم يختاره في شاشة المراجعة، بدل ما نخترع وقت
+      // ونبعته كأنه صح.
+      if ((!resolvedTime.fromUser || resolvedTime.guess) &&
+          events.length > eventsBefore) {
+        events[events.length - 1] =
+            events.last.copyWith(timeNeedsConfirm: true);
       }
 
       // Only continue to check money inside this same clause if it explicitly mentions currency ("جنيه" / "egp")
@@ -1310,4 +1472,19 @@ class CommandExecutionRouter {
 
 class _LocalOnly implements Exception {
   const _LocalOnly();
+}
+
+/// وقت محسوب من جملة المستخدم: القيمة، وهل هي فعلاً من كلامه.
+class _ClauseTime {
+  final DateTime at;
+
+  /// true = المستخدم قال الوقت (ساعة، أو وقت صلاة). false = مفيش وقت في
+  /// كلامه وده مجرد مكان فاضي لحد ما يختار.
+  final bool fromUser;
+
+  /// true = الوقت مقروء بس فيه تخمين: «12» من غير ص/م، أو ساعة من 1 لـ 11
+  /// من غير «الصبح». الشاشة بتعرضه وتتأكد منه بدل ما تمشي عليه كأنه مؤكد.
+  final bool guess;
+
+  const _ClauseTime(this.at, this.fromUser, {this.guess = false});
 }

@@ -106,7 +106,7 @@ class _InCallScreenState extends State<InCallScreen> with SingleTickerProviderSt
       case 'study_session':
         return 'جلسة مذاكرة ومراجعة';
       case 'appointment':
-        return 'موعد هام / كشف طبي';
+        return 'موعد';
       case 'career_skill':
         return 'تطوير مهارة ومهنة';
       default:

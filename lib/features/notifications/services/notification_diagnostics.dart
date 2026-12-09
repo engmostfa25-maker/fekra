@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../../core/services/device_timezone.dart';
 import '../../ai_router/services/smart_reminder_service.dart';
@@ -78,6 +79,11 @@ class NotificationDiagnostics {
   final DateTime? adhanNextAt;
   final String? adhanLastError;
 
+  /// آخر مرة إشعار أذان اتنشر فعلاً من الـreceiver (التطبيق ممكن يكون مقفول).
+  /// ده الدليل اللي بيثبت إن المنبه ضرب، مش إنه متسجل بس.
+  final DateTime? adhanLastNotifiedAt;
+  final String? adhanLastNotifiedName;
+
   final List<NotificationChannelState> channels;
 
   final LedgerError? lastError;
@@ -104,6 +110,8 @@ class NotificationDiagnostics {
     required this.adhanPending,
     required this.adhanNextAt,
     required this.adhanLastError,
+    required this.adhanLastNotifiedAt,
+    required this.adhanLastNotifiedName,
     required this.channels,
     required this.lastError,
     required this.blockedReason,
@@ -169,6 +177,19 @@ class NotificationDiagnostics {
     return out;
   }
 
+  /// أيديهات التنبيهات اللي لسه في طابور النظام. دي أفضل إشارة عندنا على
+  /// «ضربت ولا لأ»: النظام بيفضل شايلها لحد ما ينفّذها.
+  static Future<Set<int>> pendingIds() async {
+    try {
+      final plugin = FlutterLocalNotificationsPlugin();
+      final pending = await plugin.pendingNotificationRequests();
+      return pending.map((p) => p.id).toSet();
+    } catch (e) {
+      debugPrint('pendingIds failed: $e');
+      return <int>{};
+    }
+  }
+
   static Future<NotificationDiagnostics> collect() async {
     Map<dynamic, dynamic> native = <dynamic, dynamic>{};
     try {
@@ -225,6 +246,11 @@ class NotificationDiagnostics {
           ? DateTime.fromMillisecondsSinceEpoch(adhanNextMs)
           : null,
       adhanLastError: native['lastError']?.toString(),
+      adhanLastNotifiedAt: ((native['lastNotifiedAt'] as num?)?.toInt() ?? 0) > 0
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (native['lastNotifiedAt'] as num).toInt())
+          : null,
+      adhanLastNotifiedName: native['lastNotifiedName']?.toString(),
       channels: channels,
       lastError: lastError,
       blockedReason: blockedReason,
@@ -235,4 +261,12 @@ class NotificationDiagnostics {
       checkedAt: DateTime.now(),
     );
   }
+}
+
+/// وصف مقروء لآخر أذان اتنشر فعلاً، أو null لو لسه مفيش حاجة اتنشرت.
+String? adhanNotifiedLabel(DateTime? at, String? name) {
+  if (at == null) return null;
+  final clock = '${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+  final who = (name ?? '').trim();
+  return who.isEmpty ? clock : '$who — $clock';
 }
