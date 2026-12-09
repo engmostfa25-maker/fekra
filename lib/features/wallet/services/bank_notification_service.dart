@@ -134,8 +134,12 @@ class BankNotificationService {
 
   // Amount before currency (Arabic style) or currency before amount
   // (English style: "EGP 1,250.00").
-  static final _amountRe = RegExp('($_num)\\s*(?:$_cur)');
-  static final _amountRe2 = RegExp('(?:$_cur)\\s*($_num)');
+  // (?![\\p{L}]): العملة لازم تكون كلمة لوحدها. «500 جمعية» كانت بتتقرا
+  // 500 جم، و«5 LEFT» كانت بتتقرا 5 LE.
+  static final _amountRe =
+      RegExp('($_num)\\s*(?:$_cur)(?![\\p{L}])', unicode: true);
+  static final _amountRe2 =
+      RegExp('(?<![\\p{L}])(?:$_cur)\\s*($_num)', unicode: true);
 
   static const _expenseWords = [
     'خصم',
@@ -176,11 +180,53 @@ class BankNotificationService {
     caseSensitive: false,
   );
 
+  /// الأرقام الهندية (١٢٠٠) والفاصلة العربية بتتحول لأرقام عادية. قبل كده
+  /// «تم خصم ١٢٠٠ جنيه» كانت بتتجاهل وماحدش بيعرف إن في عملية فاتت.
+  static String _westernDigits(String s) {
+    final b = StringBuffer();
+    for (final r in s.runes) {
+      if (r >= 0x0660 && r <= 0x0669) {
+        b.writeCharCode(0x30 + r - 0x0660);
+      } else if (r >= 0x06F0 && r <= 0x06F9) {
+        b.writeCharCode(0x30 + r - 0x06F0);
+      } else if (r == 0x066B) {
+        b.write('.');
+      } else if (r == 0x066C) {
+        b.write(',');
+      } else {
+        b.writeCharCode(r);
+      }
+    }
+    return b.toString();
+  }
+
+  /// أول مبلغ في النص مش مسبوق بكلمة رصيد. قبل كده «رصيدك الحالي 5,000 جنيه.
+  /// تم خصم 150 جنيه» كانت بتطلع مصروف 5000.
+  static final _balanceBefore = RegExp(
+    r'(?:رصيد\S*|المتاح|balance|available)\s*(?:الحالي|المتاح|هو|is|:)?\s*$',
+    caseSensitive: false,
+  );
+
+  static RegExpMatch? _firstTransactionAmount(String text) {
+    for (final re in [_amountRe, _amountRe2]) {
+      for (final m in re.allMatches(text)) {
+        final before = text.substring(0, m.start);
+        if (_balanceBefore.hasMatch(before)) continue;
+        return m;
+      }
+    }
+    return null;
+  }
+  /// «تم تحويل 1,250 جنيه الى احمد»: كلمة تحويل وبعدها الى بمسافة. قبل كده
+  /// كنا بندور على «تحويل الى» ورا بعض بس، فالنص الطبيعي كان بيتجاهل.
+  static final _transferTo = RegExp(r'تحويل[^\n]{0,40}?\s(?:إلى|الى)\s');
+
   /// Parse a notification's text into a transaction guess, or null when it
   /// does not look like a money movement. Heuristic by design: every parse is
   /// shown to the user for confirmation before it touches their data.
   static ParsedBankTransaction? parse(String text) {
-    final m = _amountRe.firstMatch(text) ?? _amountRe2.firstMatch(text);
+    text = _westernDigits(text);
+    final m = _firstTransactionAmount(text);
     if (m == null) return null;
     final amount =
         double.tryParse(m.group(1)!.replaceAll(RegExp(r'[,\u060C]'), ''));
@@ -188,7 +234,7 @@ class BankNotificationService {
 
     final lower = text.toLowerCase();
     bool has(String w) => lower.contains(w.toLowerCase());
-    final isExpense = _expenseWords.any(has);
+    final isExpense = _expenseWords.any(has) || _transferTo.hasMatch(text);
     final isIncome = _incomeWords.any(has);
     if (isExpense == isIncome) return null; // both or neither: not sure
 
