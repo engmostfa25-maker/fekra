@@ -29,7 +29,7 @@ import '../features/support/support_contact.dart';
 
 /// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
 const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.11';
+const String kBuildLabel = '2026-12-09.12';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({Key? key}) : super(key: key);
@@ -353,10 +353,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             icon: CupertinoIcons.phone_fill,
                             iconBg: const Color(0xFF34C759),
                             title: 'تذكير كمكالمة صوتية (Voice Call)',
-                            subtitle:
-                                'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة',
-                            value: isVoiceCall,
+                            subtitle: s.isPro
+                                ? 'رنين شاشة كاملة ونطق صوتي عربي للمواعيد والدروس الهامة'
+                                : 'متاح في باقة فكرة Pro',
+                            value: isVoiceCall && s.isPro,
                             onChanged: (v) async {
+                              if (!s.isPro) {
+                                context.push('/paywall');
+                                return;
+                              }
                               await VoiceCallReminderService
                                   .setVoiceCallEnabled(v);
                               if (v) {
@@ -586,30 +591,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
 
               // 8. إدارة الباقة والاشتراك (فكرة Pro)
-              const _SectionTitle('8. باقة فكرة Pro والاشتراك'),
-              _SettingsGroup(
-                children: [
-                  _SettingsTile(
-                    icon: CupertinoIcons.star_circle_fill,
-                    iconBg: const Color(0xFFFF9500),
-                    title: s.isPro
-                        ? 'باقة فكرة Pro مفعّلة'
-                        : 'الترقية إلى باقة فكرة Pro',
-                    subtitle: s.isPro
-                        ? 'اشتراك نشط • تحليلات ومكالمات AI غير محدودة'
-                        : 'انت على الباقة المجانية — دوس تشترك أو تجدد',
-                    onTap: () => context.push('/paywall'),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
-                    iconBg: const Color(0xFF007AFF),
-                    title: 'تفعيل كود أو استعادة الاشتراك',
-                    subtitle:
-                        'لديك بروموكود أو دفعت عبر فودافون كاش / إنستاباي؟',
-                    onTap: () => context.push('/paywall'),
-                  ),
-                ],
-              ),
+              // باقة Pro مش بتشوف شاشة الخطط: مفيش حاجة تشتريها.
+              if (!s.isPro) const _SectionTitle('8. باقة فكرة Pro والاشتراك'),
+              if (!s.isPro)
+                _SettingsGroup(
+                  children: [
+                    _SettingsTile(
+                      icon: CupertinoIcons.star_circle_fill,
+                      iconBg: const Color(0xFFFF9500),
+                      title: 'الترقية إلى باقة فكرة Pro',
+                      subtitle:
+                          'المجاني: 60 رسالة مساعد في الشهر. Pro: 500 رسالة ومكالمات تذكير.',
+                      onTap: () => context.push('/paywall'),
+                    ),
+                    _SettingsTile(
+                      icon: CupertinoIcons.arrow_counterclockwise_circle_fill,
+                      iconBg: const Color(0xFF007AFF),
+                      title: 'تفعيل كود أو استعادة الاشتراك',
+                      subtitle:
+                          'لديك بروموكود أو دفعت عبر فودافون كاش / إنستاباي؟',
+                      onTap: () => context.push('/paywall'),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 28),
               Center(
                 child: GestureDetector(

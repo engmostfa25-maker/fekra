@@ -47,7 +47,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     _billing.onError = (m) {
       if (!mounted) return;
       setState(() => _buying = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m, style: const TextStyle(fontFamily: 'Cairo'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(m, style: const TextStyle(fontFamily: 'Cairo'))));
     };
     _billing.onProUnlocked = () {
       if (!mounted) return;
@@ -61,7 +62,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
 
   Future<void> _subscribe() async {
     setState(() => _buying = true);
-    await _billing.buy(_selectedPlan == 'annual' ? BillingService.annualId : BillingService.monthlyId);
+    await _billing.buy(_selectedPlan == 'annual'
+        ? BillingService.annualId
+        : BillingService.monthlyId);
     if (mounted) setState(() => _buying = false);
   }
 
@@ -92,7 +95,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
         if (!mounted) return;
 
         final durationDays = res['duration_days'] ?? 30;
-        final expiresAtStr = res['expires_at'] != null ? res['expires_at'].toString().split('T').first : '';
+        final expiresAtStr = res['expires_at'] != null
+            ? res['expires_at'].toString().split('T').first
+            : '';
 
         showCupertinoDialog(
           context: context,
@@ -133,7 +138,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
       }
     } catch (e) {
       setState(() {
-        _redeemError = 'مش قادر أتأكد من الكود مع السيرفر. اتأكد من النت أو إن دالة الكود متفعّلة في Supabase.';
+        _redeemError =
+            'مش قادر أتأكد من الكود مع السيرفر. اتأكد من النت أو إن دالة الكود متفعّلة في Supabase.';
       });
     } finally {
       if (mounted) setState(() => _isRedeeming = false);
@@ -145,6 +151,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
+    // باقة Pro مش بتشوف الخطط خالص: مفيش حاجة تشتريها.
+    final isPro = ref.watch(fekraProvider.select((st) => st.settings.isPro));
+    if (isPro) return _ProActiveScreen();
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -155,7 +165,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
           leading: CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: () => Navigator.pop(context),
-            child: Icon(CupertinoIcons.xmark_circle_fill, color: theme.colorScheme.onSurfaceVariant, size: 28),
+            child: Icon(CupertinoIcons.xmark_circle_fill,
+                color: theme.colorScheme.onSurfaceVariant, size: 28),
           ),
           centerTitle: true,
           title: Text(
@@ -177,7 +188,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                 // Header Badge & Hero
                 Center(
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [Color(0xFF007AFF), Color(0xFF7C3AED)],
@@ -187,12 +199,16 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(CupertinoIcons.sparkles, color: Colors.white, size: 16),
+                        Icon(CupertinoIcons.sparkles,
+                            color: Colors.white, size: 16),
                         SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             'مساعد أذكى • صوت ومكالمات',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -231,11 +247,14 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     color: theme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF2E333D) : const Color(0xFFE5E7EB),
+                      color: isDark
+                          ? const Color(0xFF2E333D)
+                          : const Color(0xFFE5E7EB),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
+                        color:
+                            Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
                         blurRadius: 14,
                         offset: const Offset(0, 4),
                       ),
@@ -247,28 +266,32 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         icon: CupertinoIcons.waveform,
                         color: Color(0xFF007AFF),
                         title: 'المساعد الذكي: 500 رسالة في الشهر',
-                        subtitle: 'الباقة المجانية فيها 60 رسالة في الشهر، وPro بتوصلها لـ500',
+                        subtitle:
+                            'الباقة المجانية فيها 60 رسالة في الشهر، وPro بتوصلها لـ500',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.speaker_2_fill,
                         color: Color(0xFF5856D6),
                         title: 'ردود صوتية',
-                        subtitle: 'المساعد بيرد عليك بصوته، مش بنص على الشاشة بس',
+                        subtitle:
+                            'المساعد بيرد عليك بصوته، مش بنص على الشاشة بس',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.phone_fill,
                         color: Color(0xFF34C759),
                         title: 'مكالمات تذكير',
-                        subtitle: 'شاشة رنين كاملة بتنطق اسم الميعاد والجلسة حتى لو الموبايل مقفول',
+                        subtitle:
+                            'شاشة رنين كاملة بتنطق اسم الميعاد والجلسة حتى لو الموبايل مقفول',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
                         icon: CupertinoIcons.map_fill,
                         color: Color(0xFF8B5CF6),
                         title: 'خارطة المهارات بالذكاء الاصطناعي',
-                        subtitle: 'خطة مذاكرة مفصّلة لكل مهارة، بدل الخطة الجاهزة',
+                        subtitle:
+                            'خطة مذاكرة مفصّلة لكل مهارة، بدل الخطة الجاهزة',
                       ),
                     ],
                   ),
@@ -287,13 +310,16 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: _selectedPlan == 'annual'
-                                ? const Color(0xFF007AFF).withValues(alpha: isDark ? 0.15 : 0.08)
+                                ? const Color(0xFF007AFF)
+                                    .withValues(alpha: isDark ? 0.15 : 0.08)
                                 : theme.colorScheme.surface,
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: _selectedPlan == 'annual'
                                   ? const Color(0xFF007AFF)
-                                  : (isDark ? const Color(0xFF2E333D) : const Color(0xFFE5E7EB)),
+                                  : (isDark
+                                      ? const Color(0xFF2E333D)
+                                      : const Color(0xFFE5E7EB)),
                               width: _selectedPlan == 'annual' ? 2 : 1,
                             ),
                           ),
@@ -301,18 +327,25 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFF10B981),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: const Text(
                                   'توفير 32%',
-                                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              const Text('اشتراك سنوي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              const Text('اشتراك سنوي',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15)),
                               const SizedBox(height: 4),
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -320,14 +353,21 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                 children: [
                                   Text(
                                     '${AppConfig.annualPriceEgp}',
-                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 24, color: Color(0xFF007AFF)),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 24,
+                                        color: Color(0xFF007AFF)),
                                   ),
                                   const SizedBox(width: 4),
-                                  const Text('ج.م / سنة', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                                  const Text('ج.م / سنة',
+                                      style: TextStyle(
+                                          fontSize: 12, color: Colors.grey)),
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              const Text('ما يعادل 33 ج.م / شهر فقط', style: TextStyle(fontSize: 11, color: Color(0xFF10B981))),
+                              const Text('ما يعادل 33 ج.م / شهر فقط',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Color(0xFF10B981))),
                             ],
                           ),
                         ),
@@ -343,13 +383,16 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: _selectedPlan == 'monthly'
-                                ? const Color(0xFF007AFF).withValues(alpha: isDark ? 0.15 : 0.08)
+                                ? const Color(0xFF007AFF)
+                                    .withValues(alpha: isDark ? 0.15 : 0.08)
                                 : theme.colorScheme.surface,
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: _selectedPlan == 'monthly'
                                   ? const Color(0xFF007AFF)
-                                  : (isDark ? const Color(0xFF2E333D) : const Color(0xFFE5E7EB)),
+                                  : (isDark
+                                      ? const Color(0xFF2E333D)
+                                      : const Color(0xFFE5E7EB)),
                               width: _selectedPlan == 'monthly' ? 2 : 1,
                             ),
                           ),
@@ -357,18 +400,24 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: Colors.grey.withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: const Text(
                                   'مرن شهرياً',
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              const Text('اشتراك شهري', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              const Text('اشتراك شهري',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15)),
                               const SizedBox(height: 4),
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -383,11 +432,15 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 4),
-                                  const Text('ج.م / شهر', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                                  const Text('ج.م / شهر',
+                                      style: TextStyle(
+                                          fontSize: 12, color: Colors.grey)),
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              const Text('تجديد اختياري كل شهر', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                              const Text('تجديد اختياري كل شهر',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Colors.grey)),
                             ],
                           ),
                         ),
@@ -402,7 +455,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                   CupertinoButton(
                     color: const Color(0xFF007AFF),
                     borderRadius: BorderRadius.circular(18),
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 14, horizontal: 12),
                     onPressed: _buying ? null : _subscribe,
                     child: _buying
                         ? const CupertinoActivityIndicator(color: Colors.white)
@@ -410,19 +464,26 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                             _selectedPlan == 'annual'
                                 ? 'اشترك سنوياً عبر Google Play'
                                 : 'اشترك شهرياً عبر Google Play',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, fontFamily: 'Cairo'),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                fontFamily: 'Cairo'),
                           ),
                   ),
                   CupertinoButton(
                     padding: const EdgeInsets.only(top: 8),
                     onPressed: _billing.restore,
-                    child: const Text('استعادة المشتريات', style: TextStyle(fontSize: 13, fontFamily: 'Cairo')),
+                    child: const Text('استعادة المشتريات',
+                        style: TextStyle(fontSize: 13, fontFamily: 'Cairo')),
                   ),
                 ] else
                   Text(
                     'الاشتراك متاح من تطبيق الأندرويد عبر Google Play.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurfaceVariant),
                   ),
                 const SizedBox(height: 24),
 
@@ -433,7 +494,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     color: theme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF2E333D) : const Color(0xFFE5E7EB),
+                      color: isDark
+                          ? const Color(0xFF2E333D)
+                          : const Color(0xFFE5E7EB),
                     ),
                   ),
                   child: Column(
@@ -441,12 +504,16 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(CupertinoIcons.ticket_fill, color: Color(0xFF007AFF), size: 20),
+                          const Icon(CupertinoIcons.ticket_fill,
+                              color: Color(0xFF007AFF), size: 20),
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
                               'لديك كود تفعيل؟ (Activation Code)',
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: theme.colorScheme.onSurface),
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                  color: theme.colorScheme.onSurface),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -455,7 +522,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                       const SizedBox(height: 8),
                       Text(
                         'إذا وصلك كود التفعيل بعد التحويل، أدخله هنا لتفعيل حسابك فوراً:',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: theme.colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -466,10 +535,13 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                               textCapitalization: TextCapitalization.characters,
                               decoration: InputDecoration(
                                 hintText: 'مثال: FEKRA-8492',
-                                hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
+                                hintStyle: TextStyle(
+                                    fontSize: 13, color: Colors.grey.shade400),
                                 filled: true,
-                                fillColor: theme.colorScheme.surfaceContainerHighest,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                fillColor:
+                                    theme.colorScheme.surfaceContainerHighest,
+                                contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(14),
                                   borderSide: BorderSide.none,
@@ -481,11 +553,18 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                           CupertinoButton(
                             color: const Color(0xFF007AFF),
                             borderRadius: BorderRadius.circular(14),
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 12),
                             onPressed: _isRedeeming ? null : _redeemCode,
                             child: _isRedeeming
-                                ? const CupertinoActivityIndicator(color: Colors.white)
-                                : const Text('تفعيل الآن', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13, fontFamily: 'Cairo')),
+                                ? const CupertinoActivityIndicator(
+                                    color: Colors.white)
+                                : const Text('تفعيل الآن',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        fontFamily: 'Cairo')),
                           ),
                         ],
                       ),
@@ -493,7 +572,10 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                         const SizedBox(height: 8),
                         Text(
                           _redeemError!,
-                          style: const TextStyle(color: Color(0xFFEF4444), fontSize: 12, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                              color: Color(0xFFEF4444),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600),
                         ),
                       ],
                     ],
@@ -543,17 +625,85 @@ class _FeatureRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: theme.colorScheme.onSurface),
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13.5,
+                    color: theme.colorScheme.onSurface),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                style: TextStyle(
+                    fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// اللي بيشوفه حساب Pro لو فتح شاشة الخطط بأي طريق.
+class _ProActiveScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: theme.scaffoldBackgroundColor,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => Navigator.pop(context),
+            child: Icon(CupertinoIcons.xmark_circle_fill,
+                color: theme.colorScheme.onSurfaceVariant, size: 28),
+          ),
+          centerTitle: true,
+          title: Text(
+            'باقة فكرة Pro',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(CupertinoIcons.checkmark_seal_fill,
+                    size: 56, color: const Color(0xFF34C759)),
+                const SizedBox(height: 14),
+                Text(
+                  'اشتراكك في فكرة Pro شغال',
+                  style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: theme.colorScheme.onSurface),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '500 رسالة مساعد في الشهر، ومكالمات تذكير. كل حاجة تانية (المصاريف والمواعيد والموجز والخزنة والمزامنة) متاحة لكل الحسابات.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13,
+                      height: 1.6,
+                      color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
