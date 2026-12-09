@@ -22,14 +22,13 @@ import '../core/services/data_export.dart';
 import '../core/utils/platform_settings.dart';
 import '../core/utils/time_format.dart';
 import '../widgets/time_picker_12h.dart';
-import '../features/notifications/widgets/notification_health_card.dart';
 import '../features/wallet/widgets/bank_tx_confirm_sheet.dart';
 import '../features/support/report_issue_sheet.dart';
 import '../features/support/support_contact.dart';
 
 /// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
 const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.25';
+const String kBuildLabel = '2026-12-09.26';
 
 /// سطر واحد تحت «باقة Pro مفعّلة»: بتنتهي امتى، وهل بتتجدد.
 String _proRenewalLine(String? expiresIso) {
@@ -82,25 +81,43 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     _lastTapTime = now;
 
-    if (_versionTapCount >= 5) {
+    if (_versionTapCount >= 7) {
       _versionTapCount = 0;
-      _openAdmin(context);
+      _openHiddenTools(context);
     }
   }
 
-  /// The owner entry is checked on the server (admin_users). No PIN in the app.
-  Future<void> _openAdmin(BuildContext context) async {
+  /// باب المالك: السيرفر هو اللي بيقول مين مالك (admin_users)، ومفيش أي PIN في
+  /// التطبيق. اللي مش مالك مش بيشوف حاجة خالص — مفيش شيت ومفيش رسالة.
+  Future<void> _openHiddenTools(BuildContext context) async {
+    var isOwner = false;
     try {
-      final ok = await Supabase.instance.client.rpc('admin_is_admin');
-      if (!context.mounted) return;
-      if (ok == true) {
-        context.push('/admin');
-        return;
-      }
-    } catch (_) {}
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('الحساب ده مش أدمن.')));
+      final res = await Supabase.instance.client.rpc('admin_is_admin');
+      isOwner = res == true;
+    } catch (_) {
+      isOwner = false;
+    }
+    if (!isOwner || !context.mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => HiddenToolsSheet(
+        onNotificationDiagnostics: () {
+          Navigator.pop(ctx);
+          context.push('/notif-diagnostics');
+        },
+        onReaderDiagnostics: () {
+          Navigator.pop(ctx);
+          _smsDiagnosticsDialog(context, ref);
+        },
+        onOwnerPanel: () {
+          Navigator.pop(ctx);
+          context.push('/admin');
+        },
+      ),
+    );
   }
 
   @override
@@ -226,13 +243,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   if (FloatingAvatarService.supported)
                     const _FloatingAvatarSwitch(),
                   _SettingsTile(
-                    icon: CupertinoIcons.checkmark_shield_fill,
-                    iconBg: const Color(0xFF34C759),
-                    title: 'تشخيص قارئ الإشعارات',
-                    subtitle: 'فحص إذن الوصول للإشعارات وتجربة التحليل بلصق نص',
-                    onTap: () => _smsDiagnosticsDialog(context, ref),
-                  ),
-                  _SettingsTile(
                     icon: CupertinoIcons.rectangle_split_3x1_fill,
                     iconBg: const Color(0xFF5856D6),
                     title: 'تقريب تقسيم الفواتير',
@@ -306,14 +316,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _SectionTitle('4. الإشعارات والتنبيهات'),
               _SettingsGroup(
                 children: [
-                  const NotificationHealthCard(),
-                  _SettingsTile(
-                    icon: CupertinoIcons.bell_fill,
-                    iconBg: const Color(0xFF8E8E93),
-                    title: 'تشخيص التنبيهات',
-                    subtitle: 'ليه التنبيهات مش بتوصل؟ كل حاجة على شاشة واحدة',
-                    onTap: () => context.push('/notif-diagnostics'),
-                  ),
                   _SwitchTile(
                     icon: CupertinoIcons.moon_zzz_fill,
                     iconBg: const Color(0xFF5856D6),
@@ -450,13 +452,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         notifier.updateVault(vault.copyWith(enabled: v)),
                     onTap: () => _configureVaultDialog(context, ref),
                   ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.doc_text_viewfinder,
-                    iconBg: const Color(0xFF34C759),
-                    title: 'اختبار التقرير المشفر',
-                    subtitle: 'معاينة التقرير الذي سيصل للشخص الموثوق',
-                    onTap: () => _previewEncryptedReport(context, ref),
-                  ),
                 ],
               ),
 
@@ -579,7 +574,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.info_circle_fill,
                     iconBg: const Color(0xFF007AFF),
                     title: 'حول تطبيق فكرة وسياسة الخصوصية',
-                    subtitle: 'الإصدار $kAppVersion • البيانات مشفرة محلياً',
+                    subtitle: 'الإصدار $kAppVersion',
                     onTap: () {
                       _handleVersionTap(context);
                       _aboutDialog(context);
@@ -659,7 +654,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     padding:
                         const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                     child: Text(
-                      'فكرة v$kAppVersion (Build $kBuildLabel)',
+                      'الإصدار $kAppVersion',
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context)
@@ -1597,31 +1592,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _previewEncryptedReport(BuildContext context, WidgetRef ref) {
-    final state = ref.read(fekraProvider);
-    final cur = state.profile.currency;
-    showCupertinoDialog(
-      context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('معاينة التقرير المشفر'),
-        content: Text(
-          'المستلم: ${state.vault.trustedName} (${state.vault.trustedPhone})\n\n'
-          '• الديون والمستحقات (${state.people.length} أشخاص): صافي ${state.peopleNetTotal.toStringAsFixed(0)} $cur\n'
-          '• الأقساط والجمعيات (${state.commitments.length}): ${state.totalCommitments.toStringAsFixed(0)} $cur/شهر\n'
-          '• الأهداف المحجوزة: ${state.totalGoalReserved.toStringAsFixed(0)} $cur',
-          textAlign: TextAlign.right,
-        ),
-        actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إغلاق'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _manageLinkedAccountsDialog(BuildContext context, WidgetRef ref) {
     showCupertinoDialog(
       context: context,
@@ -1813,7 +1783,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: const Padding(
                   padding: EdgeInsets.all(4.0),
                   child: Text(
-                    'الإصدار $kAppVersion (Build $kBuildLabel)',
+                    'الإصدار $kAppVersion',
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
@@ -2305,6 +2275,73 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
       value: _on,
       onChanged: _toggle,
       onTap: _on ? _batteryHelp : null,
+    );
+  }
+}
+
+/// الشيت المخفي اللي بيفتح بـ7 ضغطات على سطر الإصدار، وللمالك بس.
+class HiddenToolsSheet extends StatelessWidget {
+  const HiddenToolsSheet({
+    super.key,
+    required this.onNotificationDiagnostics,
+    required this.onReaderDiagnostics,
+    required this.onOwnerPanel,
+  });
+
+  final VoidCallback onNotificationDiagnostics;
+  final VoidCallback onReaderDiagnostics;
+  final VoidCallback onOwnerPanel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 10),
+            child: Text(
+              'أدوات المالك',
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: 'Cairo'),
+            ),
+          ),
+          _SettingsTile(
+            icon: CupertinoIcons.bell_fill,
+            iconBg: const Color(0xFF8E8E93),
+            title: 'تشخيص التنبيهات',
+            subtitle: 'ليه التنبيهات مش بتوصل؟ كل حاجة على شاشة واحدة',
+            onTap: onNotificationDiagnostics,
+          ),
+          _SettingsTile(
+            icon: CupertinoIcons.checkmark_shield_fill,
+            iconBg: const Color(0xFF34C759),
+            title: 'تشخيص قارئ الإشعارات',
+            subtitle: 'فحص إذن الوصول للإشعارات وتجربة التحليل بلصق نص',
+            onTap: onReaderDiagnostics,
+          ),
+          _SettingsTile(
+            icon: CupertinoIcons.person_badge_plus,
+            iconBg: const Color(0xFF5856D6),
+            title: 'لوحة المالك',
+            subtitle: 'المستخدمين والاشتراكات وتذاكر الدعم',
+            onTap: onOwnerPanel,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'الإصدار $kAppVersion (Build $kBuildLabel)',
+            style: TextStyle(
+              fontSize: 11,
+              fontFamily: 'Cairo',
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
     );
   }
 }

@@ -27,6 +27,13 @@ class CloudSync {
   static const _backupKey = 'fekra_app_state_v1_prebackup';
   static const _localAtKey = 'fekra_state_local_at';
 
+  /// عدّاد بيزيد مع كل حفظ محلي، وعلامة بقيمته أول ما التطبيق يفتح.
+  ///
+  /// الساعة على الموبايل مش دليل: جهاز ساعته متأخرة كان ممكن يخسر تعديل لسه
+  /// حاصله لنسخة أقدم على السيرفر. المقارنة بقت بالعدّاد مش بالوقت.
+  static const String localSeqKey = 'fekra_state_local_seq';
+  static const String sessionStartSeqKey = 'fekra_state_session_start_seq';
+
   static Timer? _debounce;
   static bool _applying = false;
   static bool _pulled = false;
@@ -268,6 +275,9 @@ class CloudSync {
 
       final localAt = DateTime.tryParse(prefs.getString(_localAtKey) ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+      final localSeq = prefs.getInt(localSeqKey) ?? 0;
+      final sessionStartSeq = prefs.getInt(sessionStartSeqKey) ?? 0;
+      final localWrittenThisSession = localSeq > sessionStartSeq;
 
       if (row == null) {
         return _Pulled(
@@ -296,6 +306,7 @@ class CloudSync {
         base: base,
         localAt: localAt,
         remoteAt: remoteAt,
+        localWrittenThisSession: localWrittenThisSession,
       );
       return _Pulled(
         merged: merged,

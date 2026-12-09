@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/config/app_config.dart';
 
 class AdminPanelScreen extends ConsumerStatefulWidget {
   const AdminPanelScreen({Key? key}) : super(key: key);
@@ -71,7 +70,6 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
     try {
       final res = await Supabase.instance.client.rpc(
         'admin_get_dashboard_data',
-        params: {'admin_pin': AppConfig.adminPin},
       );
 
       if (res is Map && res['success'] == true) {
@@ -109,7 +107,6 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
       final res = await Supabase.instance.client.rpc(
         'admin_generate_promo_code',
         params: {
-          'admin_pin': AppConfig.adminPin,
           'p_duration_days': _selectedDurationDays,
           'p_note': note.isNotEmpty ? note : null,
         },
@@ -155,7 +152,6 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
       final res = await Supabase.instance.client.rpc(
         'admin_search_and_manage_users',
         params: {
-          'admin_pin': AppConfig.adminPin,
           'search_query': query,
           'action': 'search',
         },
@@ -179,7 +175,6 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
       await Supabase.instance.client.rpc(
         'admin_search_and_manage_users',
         params: {
-          'admin_pin': AppConfig.adminPin,
           'search_query': '',
           'action': 'grant_pro',
           'target_user_id': userId,

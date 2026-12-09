@@ -580,6 +580,7 @@ Map<String, dynamic> mergeSnapshots({
   Map<String, dynamic>? base,
   required DateTime localAt,
   required DateTime remoteAt,
+  bool localWrittenThisSession = false,
 }) {
   final remoteIsNewer = remoteAt.isAfter(localAt);
   final localHasData = hasUserData(local);
@@ -592,8 +593,15 @@ Map<String, dynamic> mergeSnapshots({
   // using the app before signing in owns the local data on this phone, and so
   // does a device whose own real data is newer than the account copy. A
   // device with nothing of its own never gets this: that was the bug.
+  //
+  // [localWrittenThisSession] comes from a counter that goes up with every
+  // save, not from the phone clock: a device whose clock runs behind used to
+  // lose an edit it had just made to an older account copy. A snapshot
+  // written after the app started is newer than anything the account holds.
   final localFirst = base == null &&
-      (local['isGuest'] == true || (localHasData && localAt.isAfter(remoteAt)));
+      (local['isGuest'] == true ||
+          (localHasData &&
+              (localWrittenThisSession || localAt.isAfter(remoteAt))));
 
   final out = <String, dynamic>{};
   out.addAll(remote);

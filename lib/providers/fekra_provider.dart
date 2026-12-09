@@ -296,6 +296,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
     try {
       final prefs = await SharedPreferences.getInstance();
       _prefs = prefs;
+      _localSeq = prefs.getInt(CloudSync.localSeqKey) ?? 0;
+      // علامة أول التشغيل: أي حفظ بعد النقطة دي يبقى أحدث من أي نسخة سيرفر،
+      // مهما كانت ساعة الموبايل.
+      unawaited(prefs.setInt(CloudSync.sessionStartSeqKey, _localSeq));
       final rawJson = prefs.getString(_storageKey);
       if (rawJson != null && rawJson.isNotEmpty) {
         final map = jsonDecode(rawJson) as Map<String, dynamic>;
@@ -739,7 +743,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// هو دايمًا اللي بيفضل. الطابور بيمسك بس الحالة اللي لسه محصلش لها hydrate.
   Future<void> _writeQueue = Future<void>.value();
 
+  /// بيزيد مع كل حفظ محلي. المزامنة بتقارن بيه بدل ساعة الموبايل.
+  int _localSeq = 0;
+
   void _writeLocalState(String payload, String atIso) {
+    _localSeq++;
+    final seq = _localSeq;
     final prefs = _prefs;
     if (prefs == null) {
       _writeQueue = _writeQueue.then((_) async {
@@ -748,6 +757,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           _prefs = late;
           await late.setString(_storageKey, payload);
           await late.setString('fekra_state_local_at', atIso);
+          await late.setInt(CloudSync.localSeqKey, seq);
         } catch (e) {
           debugPrint('State persist failed: $e');
         }
@@ -757,6 +767,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     try {
       unawaited(prefs.setString(_storageKey, payload));
       unawaited(prefs.setString('fekra_state_local_at', atIso));
+      unawaited(prefs.setInt(CloudSync.localSeqKey, seq));
     } catch (e) {
       // Safe no-op in pure unit tests without widget binding. We log it: a
       // silent failure here is a change the user made and lost.
