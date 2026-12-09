@@ -133,6 +133,7 @@ object NotificationDiagnosticsSnapshot {
             "lastError" to adhan["lastError"],
             "lastNotifiedAt" to adhan["lastNotifiedAt"],
             "lastNotifiedName" to adhan["lastNotifiedName"],
+            "lastPlayMode" to adhan["lastPlayMode"],
         )
     }
 }

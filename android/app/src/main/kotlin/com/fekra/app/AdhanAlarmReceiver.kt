@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -20,9 +22,26 @@ import androidx.core.content.ContextCompat
  * الإشعار الأول مقصود: أندرويد ١٢+ بيمنع تشغيل خدمة من الخلفية في حالات
  * كتير، ولما الخدمة تترفض قبل كده كان المستخدم بياخد ولا حاجة خالص. الإشعار
  * مش محتاج خدمة ولا التطبيق حي، فأسوأ حالة بقت تنبيه عادي بدل صمت.
+ *
+ * وده اللي حصل فعلاً على موبايل حقيقي: الإشعار وصل من غير صوت، لأن المنبه
+ * كان غير دقيق (إذن المنبهات الدقيقة مقفول) والنظام رفض الخدمة. عشان كده
+ * بقى فيه مسار تاني: لو الخدمة اترفضت، أو مااشتغلتش في أول ثانيتين، الأذان
+ * بيتشغّل جوه عملية التطبيق نفسها من غير خدمة (شوف AdhanPlayer).
  */
 class AdhanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // زرار «وقف الأذان» في إشعار التشغيل اللي من غير خدمة.
+        if (intent.action == AdhanPlayer.ACTION_STOP) {
+            AdhanPlayer.stop()
+            try {
+                context.startService(Intent(context, AdhanService::class.java).apply {
+                    action = AdhanService.ACTION_STOP
+                })
+            } catch (_: Exception) {
+            }
+            return
+        }
+
         val name = intent.getStringExtra("name") ?: "الصلاة"
         val key = intent.getStringExtra("key") ?: "prayer"
 
@@ -33,12 +52,22 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             putExtra("key", key)
             putExtra("name", name)
         }
+        var serviceStarted = false
         try {
             ContextCompat.startForegroundService(context, service)
+            serviceStarted = true
         } catch (e: Exception) {
             // الموبايل رفض يشغّل الخدمة من الخلفية: بنسجّل السبب عشان يبان
             // للمستخدم في كارت حالة الأذان بدل ما يفضل ساكت.
             AdhanScheduler.noteError(context, "service start refused: ${e.javaClass.simpleName}")
+        }
+
+        if (serviceStarted) {
+            // الخدمة اتبدأت، بس ده مش دليل إن الصوت طلع. بنتأكد بعد شوية
+            // ونشغّل من التطبيق نفسه لو مفيش حاجة شغالة.
+            verifyPlaybackSoon(context.applicationContext, name)
+        } else {
+            playInProcess(context.applicationContext, name, "in-process")
         }
 
         if (notified) AdhanScheduler.noteNotified(context, name)
@@ -47,6 +76,25 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             AdhanScheduler.armAll(context)
         } catch (_: Exception) {
         }
+    }
+
+    /** بعد ما الخدمة تبدأ، بنتأكد إن فيه صوت فعلاً. لو لأ، بنشغّله هنا. */
+    private fun verifyPlaybackSoon(context: Context, name: String) {
+        try {
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (AdhanService.isPlaying || AdhanPlayer.isPlaying) {
+                    AdhanScheduler.notePlayback(context, "service")
+                } else {
+                    playInProcess(context, name, "in-process-after-service")
+                }
+            }, 2500L)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun playInProcess(context: Context, name: String, mode: String) {
+        val ok = AdhanPlayer.start(context, name)
+        AdhanScheduler.notePlayback(context, if (ok) mode else "in-process-failed")
     }
 
     /** بينشر تنبيه الأذان من غير أي اعتماد على Flutter أو على خدمة. */
