@@ -2194,6 +2194,39 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
+  /// حساب تاني على نفس الموبايل: بنفضّي بيانات الحساب القديم من على الجهاز
+  /// قبل أول مزامنة، وإلا الدمج بيخلّي بروفايل الشخص القديم هو اللي يظهر
+  /// للحساب الجديد (الدمج بيفضّل المحلي لو مش فاضي).
+  /// مش بنمسح حاجة من السيرفر: الحساب القديم زي ما هو.
+  Future<void> switchAccountIfNeeded(String uid) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final previous = prefs.getString('fekra_active_uid');
+      if (previous != null && previous != uid) {
+        state = FekraState(
+          profile: const UserProfile(
+            fullName: '',
+            profession: '',
+            currency: 'ج.م',
+            monthlySalary: 0,
+            salaryDay: 1,
+            workDays: [],
+            workStartHour: 9,
+            workEndHour: 17,
+            targetSkill: '',
+            vacationStudyMinutes: 60,
+          ),
+          settings: AppSettings(lastSyncTime: DateTime.now()),
+          vault: const EmergencyVaultConfig(),
+        );
+        _persistState(state);
+      }
+      await prefs.setString('fekra_active_uid', uid);
+    } catch (e) {
+      debugPrint('switchAccountIfNeeded warning: $e');
+    }
+  }
+
   Future<bool> syncFromCloud() async {
     if (!kEnableCloudSync) return true;
     unawaited(ChatSync.pull());

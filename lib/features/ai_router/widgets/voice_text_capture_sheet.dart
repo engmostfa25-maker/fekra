@@ -27,6 +27,7 @@ import '../../ai_companion/widgets/voice_recording_bar.dart';
 
 class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
   final String? initialText;
+
   /// Parse on-device only (no server/model call). Used by the scripted layer.
   final bool localOnly;
 
@@ -60,11 +61,14 @@ class VoiceTextCaptureSheet extends ConsumerStatefulWidget {
   }
 
   @override
-  ConsumerState<VoiceTextCaptureSheet> createState() => _VoiceTextCaptureSheetState();
+  ConsumerState<VoiceTextCaptureSheet> createState() =>
+      _VoiceTextCaptureSheetState();
 }
 
-class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> with SingleTickerProviderStateMixin {
-  static const MethodChannel _micChannel = MethodChannel('com.fekra.app/mic_permission');
+class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
+    with SingleTickerProviderStateMixin {
+  static const MethodChannel _micChannel =
+      MethodChannel('com.fekra.app/mic_permission');
 
   late final AudioRecorder _audioRecorder;
   final stt.SpeechToText _speechToText = stt.SpeechToText();
@@ -73,13 +77,19 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   bool _isSpeechInitialized = false;
   Future<bool>? _initSpeechFuture;
   bool _isListening = false;
+
+  /// المحرك بياخد جزء من الثانية بعد ما نطلب التشغيل قبل ما يسمع فعلاً.
+  /// أول كلمة كانت بتضيع في الفترة دي، فبنقول للمستخدم يستنى لحد ما نعلّم
+  /// إن المايك بقى شغال بدل ما يتكلم في الهوا.
+  bool _engineReady = false;
   DateTime? _recordStartedAt;
   bool _isLoading = false;
   bool _isProcessing = false;
   bool _isStoppingForResult = false;
   bool _needsSettingsPermission = false;
   String? _lastSttError;
-  String _statusMessage = 'اضغط على الميكروفون للتحدث بالصوت، أو اسأل "هي فكرة..."';
+  String _statusMessage =
+      'اضغط على الميكروفون للتحدث بالصوت، أو اسأل "هي فكرة..."';
   ParsedCommandResponse? _activeReply;
 
   late AnimationController _pulseController;
@@ -109,7 +119,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Future<void> _preInitIfAlreadyGranted() async {
     try {
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        final status = await _micChannel.invokeMethod<String>('checkMicPermission');
+        final status =
+            await _micChannel.invokeMethod<String>('checkMicPermission');
         if (status == 'granted') {
           await _initSpeechRecognizer();
         }
@@ -137,7 +148,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Future<bool> _ensureMicPermission() async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
-        final res = await _micChannel.invokeMethod<String>('requestMicPermission');
+        final res =
+            await _micChannel.invokeMethod<String>('requestMicPermission');
         if (res == 'granted') {
           if (mounted && _needsSettingsPermission) {
             setState(() => _needsSettingsPermission = false);
@@ -149,7 +161,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
             setState(() {
               _isListening = false;
               _needsSettingsPermission = true;
-              _statusMessage = '⚠️ إذن الميكروفون مرفوض. اضغط "تفعيل إذن الميكروفون" بالأسفل للسماح للتطبيق بسماعك.';
+              _statusMessage =
+                  '⚠️ إذن الميكروفون مرفوض. اضغط "تفعيل إذن الميكروفون" بالأسفل للسماح للتطبيق بسماعك.';
             });
           }
           return false;
@@ -160,7 +173,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         if (mounted) {
           setState(() {
             _isListening = false;
-            _statusMessage = '⚠️ يرجى السماح للتطبيق بإذن الميكروفون عند ظهوره ليتمكن من سماعك.';
+            _statusMessage =
+                '⚠️ يرجى السماح للتطبيق بإذن الميكروفون عند ظهوره ليتمكن من سماعك.';
           });
         }
         return false;
@@ -175,7 +189,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       if (!hasPerm && mounted) {
         setState(() {
           _isListening = false;
-          _statusMessage = '⚠️ يرجى السماح للمتصفح أو التطبيق بإذن الميكروفون للتعرف على صوتك.';
+          _statusMessage =
+              '⚠️ يرجى السماح للمتصفح أو التطبيق بإذن الميكروفون للتعرف على صوتك.';
         });
       }
       return hasPerm;
@@ -192,7 +207,24 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
 
   void _handleSttStatus(String status) {
     debugPrint('STT status: $status');
-    if ((status == 'notListening' || status == 'done') && mounted && _isListening && !_isProcessing) {
+    if (!mounted) return;
+    if (status == 'listening' && _isListening && !_engineReady) {
+      setState(() {
+        _engineReady = true;
+        if (_textCtrl.text.trim().isEmpty) {
+          _statusMessage = 'اتفضل اتكلم';
+        }
+      });
+      HapticFeedback.selectionClick();
+      return;
+    }
+    if ((status == 'notListening' || status == 'done') && _engineReady) {
+      setState(() => _engineReady = false);
+    }
+    if ((status == 'notListening' || status == 'done') &&
+        mounted &&
+        _isListening &&
+        !_isProcessing) {
       if (_textCtrl.text.trim().isNotEmpty) {
         _stopListeningAndProcess();
       }
@@ -212,11 +244,13 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         String msg = 'تعذر التعرف على الصوت. اضغط مجدداً أو اكتب أمرك بالأسفل';
         if (errorMsg.contains('permission')) {
           _needsSettingsPermission = true;
-          msg = '⚠️ التطبيق لا يملك إذن الميكروفون. فعّل الإذن من الزر بالأسفل.';
+          msg =
+              '⚠️ التطبيق لا يملك إذن الميكروفون. فعّل الإذن من الزر بالأسفل.';
         } else if (errorMsg.contains('network')) {
           msg = '⚠️ التعرف الصوتي يحتاج اتصالاً بالإنترنت على جهازك.';
         } else if (errorMsg.contains('language')) {
-          msg = '⚠️ حزمة اللغة العربية غير مفعلة في خدمة Google الصوتية بجهازك.';
+          msg =
+              '⚠️ حزمة اللغة العربية غير مفعلة في خدمة Google الصوتية بجهازك.';
         }
         setState(() {
           _isListening = false;
@@ -247,7 +281,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       );
 
       // Some Android ROMs require explicit RecognitionService intent lookup if default returns false
-      if (!available && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      if (!available &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android) {
         available = await _speechToText.initialize(
           options: [
             stt.SpeechToText.androidNoBluetooth,
@@ -298,8 +334,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     if (!mounted) return;
     setState(() {
       _isListening = true;
+      _engineReady = false;
       _recordStartedAt = DateTime.now();
-      _statusMessage = '';
+      _statusMessage = 'بجهّز المايك... استنى ثانية';
     });
     _pulseController.repeat(reverse: true);
 
@@ -344,11 +381,14 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
               if (result.recognizedWords.isNotEmpty) {
                 setState(() {
                   _textCtrl.text = result.recognizedWords;
-                  _statusMessage = 'سمعت: "${result.recognizedWords}" (اضغط للإنهاء)';
+                  _statusMessage =
+                      'سمعت: "${result.recognizedWords}" (اضغط للإنهاء)';
                 });
               }
 
-              if (result.finalResult && result.recognizedWords.trim().isNotEmpty && !_isProcessing) {
+              if (result.finalResult &&
+                  result.recognizedWords.trim().isNotEmpty &&
+                  !_isProcessing) {
                 _stopListeningAndProcess();
               }
             }
@@ -372,7 +412,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         await _audioRecorder.start(config, path: '');
       } else {
         final tempDir = await getTemporaryDirectory();
-        final path = '${tempDir.path}/fekra_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+        final path =
+            '${tempDir.path}/fekra_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
         const config = RecordConfig(
           encoder: AudioEncoder.aacLc,
           sampleRate: 16000,
@@ -382,7 +423,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       }
       if (mounted) {
         setState(() {
-          _statusMessage = '🎙️ جاري تسجيل الصوت... تحدث واضغط على الميكروفون عند الانتهاء';
+          _statusMessage =
+              '🎙️ جاري تسجيل الصوت... تحدث واضغط على الميكروفون عند الانتهاء';
         });
       }
     } catch (e) {
@@ -391,7 +433,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
         setState(() {
           _isListening = false;
           _pulseController.stop();
-          _statusMessage = 'تعذر تشغيل الميكروفون. يرجى كتابة الأمر يدوياً بالأسفل';
+          _statusMessage =
+              'تعذر تشغيل الميكروفون. يرجى كتابة الأمر يدوياً بالأسفل';
         });
       }
     }
@@ -419,6 +462,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   }
 
   Future<void> _stopListeningAndProcess() async {
+    _engineReady = false;
     if (_isProcessing) return;
     _isProcessing = true;
     _isStoppingForResult = true;
@@ -469,7 +513,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       _isProcessing = false;
       if (mounted) {
         setState(() {
-          _statusMessage = _lastSttError != null && _lastSttError!.contains('permission')
+          _statusMessage = _lastSttError != null &&
+                  _lastSttError!.contains('permission')
               ? '⚠️ التطبيق لا يملك إذن الميكروفون. فعّل الإذن من الزر بالأسفل.'
               : 'لم يتم التقاط صوت واضح. تحدث مجدداً أو اختر أحد الأمثلة السريعة بالأسفل';
         });
@@ -486,7 +531,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     if (mounted) {
       setState(() {
         _isLoading = true;
-        _statusMessage = 'جاري تحليل النص واستخراج النوايا بالذكاء الاصطناعي...';
+        _statusMessage =
+            'جاري تحليل النص واستخراج النوايا بالذكاء الاصطناعي...';
       });
     }
 
@@ -537,7 +583,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       setState(() => _isLoading = false);
 
       // Handle conversational query/briefing response directly in the sheet
-      if (parsedResponse.isQuerySummary || (parsedResponse.hasReply && !parsedResponse.hasAnyItems)) {
+      if (parsedResponse.isQuerySummary ||
+          (parsedResponse.hasReply && !parsedResponse.hasAnyItems)) {
         _isProcessing = false;
         final replyText = parsedResponse.replyMessage?.trim().isNotEmpty == true
             ? parsedResponse.replyMessage!.trim()
@@ -555,10 +602,12 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       }
 
       // Check if nothing was extracted
-      if (!parsedResponse.hasAnyItems && parsedResponse.skillPlanRequest == null) {
+      if (!parsedResponse.hasAnyItems &&
+          parsedResponse.skillPlanRequest == null) {
         _isProcessing = false;
         setState(() {
-          _statusMessage = 'لم يتم العثور على مواعيد أو مصاريف في هذا الأمر. جرب مثلاً: "عندي حصة كيمياء بكرة الساعة 5" أو "هي فكرة عندي إيه النهاردة؟"';
+          _statusMessage =
+              'لم يتم العثور على مواعيد أو مصاريف في هذا الأمر. جرب مثلاً: "عندي حصة كيمياء بكرة الساعة 5" أو "هي فكرة عندي إيه النهاردة؟"';
         });
         return;
       }
@@ -569,7 +618,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       Navigator.of(context).pop();
 
       // Route directly to Skill Roadmap Wizard if requested
-      if (parsedResponse.intentType == 'skill_plan_request' || parsedResponse.skillPlanRequest != null) {
+      if (parsedResponse.intentType == 'skill_plan_request' ||
+          parsedResponse.skillPlanRequest != null) {
         final req = parsedResponse.skillPlanRequest;
         await SkillSetupWizardSheet.show(
           rootContext,
@@ -593,7 +643,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
             );
 
             // Reflect immediately in Riverpod fekraProvider without using disposed ref
-            _syncToFekraNotifier(fekraNotifier, finalResponse, receipt: receipt);
+            _syncToFekraNotifier(fekraNotifier, finalResponse,
+                receipt: receipt);
 
             final scContext = rootNavigatorKey.currentContext ?? rootContext;
             if (scContext.mounted) {
@@ -613,7 +664,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                       if (scContext.mounted) {
                         ScaffoldMessenger.of(scContext).showSnackBar(
                           const SnackBar(
-                            content: Text('تم التراجع عن كافة العمليات المحفوظة بنجاح', style: TextStyle(fontFamily: 'Cairo')),
+                            content: Text(
+                                'تم التراجع عن كافة العمليات المحفوظة بنجاح',
+                                style: TextStyle(fontFamily: 'Cairo')),
                             backgroundColor: Color(0xFFEF4444),
                           ),
                         );
@@ -629,7 +682,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
             if (scContext.mounted) {
               ScaffoldMessenger.of(scContext).showSnackBar(
                 SnackBar(
-                  content: Text('حدث خطأ أثناء الحفظ: $e', style: const TextStyle(fontFamily: 'Cairo')),
+                  content: Text('حدث خطأ أثناء الحفظ: $e',
+                      style: const TextStyle(fontFamily: 'Cairo')),
                   backgroundColor: const Color(0xFFEF4444),
                 ),
               );
@@ -674,7 +728,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       final savedId = txIndex < txIds.length ? txIds[txIndex] : null;
       txIndex++;
       notifier.addTransaction(
-        type: tx.type == 'income' ? TransactionType.income : TransactionType.expense,
+        type: tx.type == 'income'
+            ? TransactionType.income
+            : TransactionType.expense,
         amount: tx.amount,
         category: tx.category,
         description: tx.note,
@@ -682,7 +738,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
             ? null
             : FekraTransaction(
                 id: savedId,
-                type: tx.type == 'income' ? TransactionType.income : TransactionType.expense,
+                type: tx.type == 'income'
+                    ? TransactionType.income
+                    : TransactionType.expense,
                 amount: tx.amount,
                 category: tx.category,
                 description: tx.note,
@@ -738,8 +796,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final voiceHaptic = ref.watch(
-        fekraProvider.select((s) => s.settings.voiceHaptic));
+    final voiceHaptic =
+        ref.watch(fekraProvider.select((s) => s.settings.voiceHaptic));
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -774,7 +832,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFF4E5),
                     borderRadius: BorderRadius.circular(12),
@@ -783,7 +842,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                   child: const Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(CupertinoIcons.lightbulb, size: 16, color: Color(0xFF8A5300)),
+                      Icon(CupertinoIcons.lightbulb,
+                          size: 16, color: Color(0xFF8A5300)),
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -808,10 +868,12 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)]),
+                      gradient: const LinearGradient(
+                          colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)]),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(CupertinoIcons.waveform_path_badge_plus, color: Colors.white, size: 20),
+                    child: const Icon(CupertinoIcons.waveform_path_badge_plus,
+                        color: Colors.white, size: 20),
                   ),
                   const SizedBox(width: 10),
                   Flexible(
@@ -832,25 +894,33 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
               Text(
                 'تحدث أو اكتب بالعامية، الفصحى، أو الفرانكو وسيتم استخراج كل المواعيد والمصاريف والديون دفعة واحدة',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFamily: 'Cairo'),
               ),
               const SizedBox(height: 20),
 
               // Status Banner
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: _isListening
                       ? const Color(0xFFFEF2F2)
                       : (_isLoading
                           ? const Color(0xFFEEF2FF)
-                          : theme.colorScheme.surfaceContainerHighest.withOpacity(0.5)),
+                          : theme.colorScheme.surfaceContainerHighest
+                              .withOpacity(0.5)),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: _isListening
                         ? const Color(0xFFFCA5A5)
-                        : (_isLoading ? const Color(0xFFC7D2FE) : theme.colorScheme.outlineVariant.withOpacity(0.5)),
+                        : (_isLoading
+                            ? const Color(0xFFC7D2FE)
+                            : theme.colorScheme.outlineVariant
+                                .withOpacity(0.5)),
                   ),
                 ),
                 child: Row(
@@ -858,11 +928,15 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                     Icon(
                       _isListening
                           ? CupertinoIcons.waveform
-                          : (_isLoading ? CupertinoIcons.sparkles : CupertinoIcons.info_circle_fill),
+                          : (_isLoading
+                              ? CupertinoIcons.sparkles
+                              : CupertinoIcons.info_circle_fill),
                       size: 16,
                       color: _isListening
                           ? const Color(0xFFEF4444)
-                          : (_isLoading ? const Color(0xFF4F46E5) : theme.colorScheme.onSurfaceVariant),
+                          : (_isLoading
+                              ? const Color(0xFF4F46E5)
+                              : theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -874,7 +948,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                           fontWeight: FontWeight.w600,
                           color: _isListening
                               ? const Color(0xFFB91C1C)
-                              : (_isLoading ? const Color(0xFF4338CA) : theme.colorScheme.onSurface),
+                              : (_isLoading
+                                  ? const Color(0xFF4338CA)
+                                  : theme.colorScheme.onSurface),
                         ),
                       ),
                     ),
@@ -886,14 +962,16 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 SizedBox(
                   width: double.infinity,
                   child: CupertinoButton(
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 10, horizontal: 14),
                     color: const Color(0xFFF59E0B),
                     borderRadius: BorderRadius.circular(12),
                     onPressed: _openAppMicSettings,
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(CupertinoIcons.lock_open_fill, size: 16, color: Colors.white),
+                        Icon(CupertinoIcons.lock_open_fill,
+                            size: 16, color: Colors.white),
                         SizedBox(width: 8),
                         Text(
                           'تفعيل إذن الميكروفون من إعدادات الهاتف',
@@ -941,7 +1019,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                       child: AnimatedBuilder(
                         animation: _pulseController,
                         builder: (context, child) {
-                          final scale = _isListening ? (1.0 + _pulseController.value * 0.16) : 1.0;
+                          final scale = _isListening
+                              ? (1.0 + _pulseController.value * 0.16)
+                              : 1.0;
                           return Transform.scale(
                             scale: scale,
                             child: Container(
@@ -951,19 +1031,30 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                                 shape: BoxShape.circle,
                                 gradient: LinearGradient(
                                   colors: _isListening
-                                      ? [const Color(0xFFEF4444), const Color(0xFFDC2626)]
-                                      : [const Color(0xFF4F46E5), const Color(0xFF7C3AED)],
+                                      ? [
+                                          const Color(0xFFEF4444),
+                                          const Color(0xFFDC2626)
+                                        ]
+                                      : [
+                                          const Color(0xFF4F46E5),
+                                          const Color(0xFF7C3AED)
+                                        ],
                                 ),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: (_isListening ? const Color(0xFFEF4444) : const Color(0xFF4F46E5)).withOpacity(0.35),
+                                    color: (_isListening
+                                            ? const Color(0xFFEF4444)
+                                            : const Color(0xFF4F46E5))
+                                        .withOpacity(0.35),
                                     blurRadius: _isListening ? 24 : 14,
                                     spreadRadius: _isListening ? 4 : 0,
                                   ),
                                 ],
                               ),
                               child: Icon(
-                                _isListening ? CupertinoIcons.stop_fill : CupertinoIcons.mic_fill,
+                                _isListening
+                                    ? CupertinoIcons.stop_fill
+                                    : CupertinoIcons.mic_fill,
                                 color: Colors.white,
                                 size: 36,
                               ),
@@ -974,12 +1065,16 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _isListening ? 'اضغط للإيقاف وبدء التحليل' : 'اضغط للتحدث بالصوت',
+                      _isListening
+                          ? 'اضغط للإيقاف وبدء التحليل'
+                          : 'اضغط للتحدث بالصوت',
                       style: TextStyle(
                         fontFamily: 'Cairo',
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
-                        color: _isListening ? const Color(0xFFEF4444) : theme.colorScheme.onSurfaceVariant,
+                        color: _isListening
+                            ? const Color(0xFFEF4444)
+                            : theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -999,10 +1094,18 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                   Expanded(
                     child: CupertinoTextField(
                       controller: _textCtrl,
-                      placeholder: 'اسأل "هي فكرة عندي إيه؟" أو اكتب أمرك هنا...',
-                      placeholderStyle: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
-                      style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface, fontFamily: 'Cairo'),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      placeholder:
+                          'اسأل "هي فكرة عندي إيه؟" أو اكتب أمرك هنا...',
+                      placeholderStyle: TextStyle(
+                          fontSize: 12.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontFamily: 'Cairo'),
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurface,
+                          fontFamily: 'Cairo'),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
                         color: theme.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(14),
@@ -1012,11 +1115,13 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                   ),
                   const SizedBox(width: 8),
                   CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                     color: const Color(0xFF4F46E5),
                     borderRadius: BorderRadius.circular(14),
                     onPressed: _isLoading ? null : _processText,
-                    child: const Icon(CupertinoIcons.paperplane_fill, size: 18, color: Colors.white),
+                    child: const Icon(CupertinoIcons.paperplane_fill,
+                        size: 18, color: Colors.white),
                   ),
                 ],
               ),
@@ -1028,7 +1133,11 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 alignment: Alignment.centerRight,
                 child: Text(
                   'أمثلة مقترحة للتجربة السريعة:',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFamily: 'Cairo'),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1042,17 +1151,25 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                       _processText();
                     },
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: isDark ? const Color(0xFF1E2238) : const Color(0xFFEEF2FF),
+                        color: isDark
+                            ? const Color(0xFF1E2238)
+                            : const Color(0xFFEEF2FF),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: isDark ? const Color(0xFF373E68) : const Color(0xFFC7D2FE)),
+                        border: Border.all(
+                            color: isDark
+                                ? const Color(0xFF373E68)
+                                : const Color(0xFFC7D2FE)),
                       ),
                       child: Text(
                         prompt,
                         style: TextStyle(
                           fontSize: 11,
-                          color: isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4338CA),
+                          color: isDark
+                              ? const Color(0xFFA5B4FC)
+                              : const Color(0xFF4338CA),
                           fontFamily: 'Cairo',
                         ),
                       ),
@@ -1067,7 +1184,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
     );
   }
 
-  Widget _buildReplyCard(ThemeData theme, bool isDark, ParsedCommandResponse reply) {
+  Widget _buildReplyCard(
+      ThemeData theme, bool isDark, ParsedCommandResponse reply) {
     final actions = _quickActionsForScope(reply.queryScope);
     final replyText = reply.replyMessage ?? '';
 
@@ -1100,7 +1218,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                   color: const Color(0xFF4F46E5),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(CupertinoIcons.sparkles, color: Colors.white, size: 13),
+                child: const Icon(CupertinoIcons.sparkles,
+                    color: Colors.white, size: 13),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1112,7 +1231,9 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                     fontFamily: 'Cairo',
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
-                    color: isDark ? const Color(0xFFC7D2FE) : const Color(0xFF3730A3),
+                    color: isDark
+                        ? const Color(0xFFC7D2FE)
+                        : const Color(0xFF3730A3),
                   ),
                 ),
               ),
@@ -1120,11 +1241,14 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 padding: EdgeInsets.zero,
                 tooltip: 'استماع للرد',
-                onPressed: () => VoiceCallReminderService.speakAssistantReply(replyText),
+                onPressed: () =>
+                    VoiceCallReminderService.speakAssistantReply(replyText),
                 icon: Icon(
                   CupertinoIcons.speaker_2_fill,
                   size: 16,
-                  color: isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4F46E5),
+                  color: isDark
+                      ? const Color(0xFFA5B4FC)
+                      : const Color(0xFF4F46E5),
                 ),
               ),
               IconButton(
@@ -1161,7 +1285,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
               runSpacing: 6,
               children: actions.map((action) {
                 return ActionChip(
-                  avatar: Icon(action.icon, size: 14, color: const Color(0xFF4F46E5)),
+                  avatar: Icon(action.icon,
+                      size: 14, color: const Color(0xFF4F46E5)),
                   label: Text(
                     action.label,
                     style: const TextStyle(
@@ -1171,12 +1296,18 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
                       color: Color(0xFF4338CA),
                     ),
                   ),
-                  backgroundColor: isDark ? const Color(0xFF252B45) : Colors.white,
-                  side: BorderSide(color: isDark ? const Color(0xFF4F46E5) : const Color(0xFFC7D2FE)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  backgroundColor:
+                      isDark ? const Color(0xFF252B45) : Colors.white,
+                  side: BorderSide(
+                      color: isDark
+                          ? const Color(0xFF4F46E5)
+                          : const Color(0xFFC7D2FE)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                   onPressed: () {
                     VoiceCallReminderService.stopAssistantReply();
-                    final rootContext = rootNavigatorKey.currentContext ?? context;
+                    final rootContext =
+                        rootNavigatorKey.currentContext ?? context;
                     Navigator.of(context).pop();
                     final router = GoRouter.maybeOf(rootContext);
                     router?.go(action.route);
@@ -1196,16 +1327,19 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       case 'this_week':
         return const [
           _QuickReplyAction('عرض الجدول', '/calendar', CupertinoIcons.calendar),
-          _QuickReplyAction('منظم الطلاب', '/student-hub', CupertinoIcons.book_fill),
+          _QuickReplyAction(
+              'منظم الطلاب', '/student-hub', CupertinoIcons.book_fill),
         ];
       case 'budget':
         return const [
-          _QuickReplyAction('عرض المصاريف', '/wallet', CupertinoIcons.creditcard_fill),
+          _QuickReplyAction(
+              'عرض المصاريف', '/wallet', CupertinoIcons.creditcard_fill),
           _QuickReplyAction('عرض الأهداف', '/goals', CupertinoIcons.flag_fill),
         ];
       case 'debts':
         return const [
-          _QuickReplyAction('دفتر الديون', '/people', CupertinoIcons.person_2_fill),
+          _QuickReplyAction(
+              'دفتر الديون', '/people', CupertinoIcons.person_2_fill),
         ];
       case 'skills':
         return const [
@@ -1214,8 +1348,10 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       default:
         return const [
           _QuickReplyAction('عرض الجدول', '/calendar', CupertinoIcons.calendar),
-          _QuickReplyAction('عرض المصاريف', '/wallet', CupertinoIcons.creditcard_fill),
-          _QuickReplyAction('دفتر الديون', '/people', CupertinoIcons.person_2_fill),
+          _QuickReplyAction(
+              'عرض المصاريف', '/wallet', CupertinoIcons.creditcard_fill),
+          _QuickReplyAction(
+              'دفتر الديون', '/people', CupertinoIcons.person_2_fill),
         ];
     }
   }

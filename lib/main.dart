@@ -190,6 +190,10 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         } else {
           var ok = false;
           try {
+            // حساب جديد على الجهاز ده: بنفضّي بيانات أي حساب قديم الأول.
+            await ref
+                .read(fekraProvider.notifier)
+                .switchAccountIfNeeded(session.user.id);
             // مهلة: السبينر ما يفضلش يلف للأبد.
             ok = await ref
                 .read(fekraProvider.notifier)
