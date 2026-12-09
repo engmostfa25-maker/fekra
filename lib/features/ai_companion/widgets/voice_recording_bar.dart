@@ -1,0 +1,215 @@
+/// شريط التسجيل: بيتحط مكان مربع الكتابة وقت التسجيل.
+/// نقرة بدأت التسجيل، ومفيش حاجة بتتفضل مضغوطة: السلة بترمي، والبعت بيبعت،
+/// والسحب على الجنب بيلغي.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+class VoiceRecordingBar extends StatefulWidget {
+  const VoiceRecordingBar({
+    super.key,
+    required this.startedAt,
+    required this.onDiscard,
+    required this.onSend,
+    required this.onCancel,
+    this.caption = 'سامعك...',
+    this.sendLabel,
+    this.cancelDistance = 96,
+    this.accent = const Color(0xFFDC2626),
+    this.brand = const Color(0xFF2563EB),
+  });
+
+  /// وقت ما بدأ التسجيل، والعدّاد بيتحسب منه.
+  final DateTime startedAt;
+  final VoidCallback onDiscard;
+  final VoidCallback onSend;
+  final VoidCallback onCancel;
+  final String caption;
+
+  /// لو مش فاضي، بيظهر جوه زرار البعت بدل الأيقونة.
+  final String? sendLabel;
+  final double cancelDistance;
+  final Color accent;
+  final Color brand;
+
+  @override
+  State<VoiceRecordingBar> createState() => _VoiceRecordingBarState();
+}
+
+class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
+  Timer? _ticker;
+  double _drag = 0;
+  bool _finished = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  String get _elapsed {
+    var seconds = DateTime.now().difference(widget.startedAt).inSeconds;
+    if (seconds < 0) seconds = 0;
+    final m = (seconds ~/ 60).toString().padLeft(2, '0');
+    final s = (seconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  bool get _pastThreshold => _drag.abs() >= widget.cancelDistance;
+
+  void _endDrag() {
+    if (_finished) return;
+    if (_pastThreshold) {
+      _finished = true;
+      widget.onCancel();
+      return;
+    }
+    setState(() => _drag = 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final pulling = _pastThreshold;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (details) {
+        if (_finished) return;
+        setState(() => _drag += details.delta.dx);
+      },
+      onHorizontalDragEnd: (_) => _endDrag(),
+      onHorizontalDragCancel: () {
+        if (!_finished) setState(() => _drag = 0);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          border: Border(
+            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Semantics(
+              button: true,
+              label: 'مسح التسجيل',
+              child: GestureDetector(
+                onTap: _finished ? null : widget.onDiscard,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: pulling
+                        ? widget.accent
+                        : widget.accent.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.delete_outline,
+                    size: 21,
+                    color: pulling ? Colors.white : widget.accent,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: pulling ? widget.accent : Colors.transparent,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: widget.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pulling ? 'سيب عشان تلغي' : widget.caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: pulling ? widget.accent : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _elapsed,
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Semantics(
+              button: true,
+              label: 'بعت التسجيل',
+              child: GestureDetector(
+                onTap: _finished ? null : widget.onSend,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [widget.brand, widget.brand.withValues(alpha: 0.8)],
+                    ),
+                  ),
+                  child: widget.sendLabel == null
+                      ? const Icon(Icons.arrow_upward, size: 20, color: Colors.white)
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            widget.sendLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Cairo',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
