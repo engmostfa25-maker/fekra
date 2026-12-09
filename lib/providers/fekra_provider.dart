@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
+import '../features/meals/meal_time_planner.dart';
 import '../models/fekra_models.dart';
 import '../models/kids_models.dart';
 import '../features/ai_router/services/utterance_classifier.dart';
@@ -486,6 +487,105 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// moved to another time zone.
   void resyncReminders() => _syncReminders(state);
 
+  static String _mealDayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// مواعيد الأكل: بتتحسب من اللي التطبيق عارفه، وبتتحفظ كمواعيد عادية
+  /// (source = user) عشان تتسحب وتتأجل وتتعدل زي أي ميعاد. بتتولد مرة في
+  /// اليوم، فلو المستخدم مسح وجبة مش بترجع تاني نفس اليوم.
+  Future<void> syncMealPlan({bool force = false}) async {
+    final s = state;
+    if (!s.settings.mealsEnabled) return;
+    final now = DateTime.now();
+    final dayKey = _mealDayKey(now);
+    if (!force && s.settings.mealsMaterializedFor == dayKey) return;
+
+    final plan = planMealTimes(
+      profile: s.profile,
+      settings: s.settings,
+      transactions: s.transactions,
+      day: now,
+      now: now,
+    );
+
+    final events = [...s.events];
+    final toSchedule = <FekraEvent>[];
+    for (final slot in plan.slots) {
+      final id = 'meal-${slot.key}-$dayKey';
+      final custom = s.settings.mealCustomMinutes[slot.key];
+      final start = custom == null
+          ? slot.start
+          : DateTime(now.year, now.month, now.day, (custom ~/ 60) % 24, custom % 60);
+      final end = start.add(const Duration(minutes: 30));
+      final idx = events.indexWhere((e) => e.id == id);
+      if (idx >= 0) {
+        final prev = events[idx];
+        // الوقت اتغيّر (المستخدم عدّله في الشيت) والوجبة لسه ما جاتش.
+        if (!prev.isCompleted && prev.startTime != start) {
+          final moved = FekraEvent(
+            id: id,
+            title: slot.name,
+            type: EventType.personal,
+            startTime: start,
+            endTime: end,
+            isCompleted: prev.isCompleted,
+          );
+          events[idx] = moved;
+          toSchedule.add(moved);
+        }
+        continue;
+      }
+      final ev = FekraEvent(
+        id: id,
+        title: slot.name,
+        type: EventType.personal,
+        startTime: start,
+        endTime: end,
+      );
+      events.add(ev);
+      toSchedule.add(ev);
+    }
+
+    _setStateAndPersist(state.copyWith(
+      events: events,
+      settings: s.settings.copyWith(mealsMaterializedFor: dayKey),
+    ));
+
+    for (final ev in toSchedule) {
+      try {
+        await SmartReminderService.scheduleEventNotifications(ParsedEventItem(
+          id: ev.id,
+          title: ev.title,
+          category: 'meal',
+          startTime: ev.startTime,
+          durationMinutes: 30,
+          reminderType: 'notification',
+        ));
+      } catch (e) {
+        debugPrint('meal reminder schedule failed: $e');
+      }
+    }
+  }
+
+  /// تأجيل وجبة: بيحرّك الميعاد نفسه (مش التنبيه بس) وبيعيد ضبط تذكيره.
+  void postponeMeal(String eventId, int minutes) {
+    final match = state.events.where((e) => e.id == eventId);
+    if (match.isEmpty) return;
+    final ev = match.first;
+    rescheduleEvent(eventId, ev.startTime.add(Duration(minutes: minutes)));
+    final moved = state.events.where((e) => e.id == eventId);
+    if (moved.isEmpty) return;
+    final m = moved.first;
+    SmartReminderService.scheduleEventNotifications(ParsedEventItem(
+      id: m.id,
+      title: m.title,
+      category: 'meal',
+      startTime: m.startTime,
+      durationMinutes: 30,
+      reminderType: 'notification',
+    )).catchError((Object e) => debugPrint('meal postpone reminder failed: $e'));
+  }
+
   /// Store the muslim-mode settings in the synced state.
   void setMuslim(Map<String, dynamic> json) {
     if (jsonEncode(state.muslim) == jsonEncode(json)) return;
@@ -697,6 +797,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'profileIntroSeen': s.settings.profileIntroSeen,
           'dailyBriefEnabled': s.settings.dailyBriefEnabled,
           'dailyBriefMinuteOfDay': s.settings.dailyBriefMinuteOfDay,
+          'mealsEnabled': s.settings.mealsEnabled,
+          'mealsMaterializedFor': s.settings.mealsMaterializedFor,
+          'mealCustomMinutes': s.settings.mealCustomMinutes,
         },
         'vault': {
           'enabled': s.vault.enabled,
@@ -865,6 +968,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
         profileIntroSeen: setMap['profileIntroSeen'] as bool? ?? false,
         dailyBriefEnabled: setMap['dailyBriefEnabled'] as bool? ?? true,
         dailyBriefMinuteOfDay: (setMap['dailyBriefMinuteOfDay'] as num?)?.toInt() ?? 420,
+        mealsEnabled: setMap['mealsEnabled'] as bool? ?? false,
+        mealsMaterializedFor: setMap['mealsMaterializedFor'] as String?,
+        mealCustomMinutes: (setMap['mealCustomMinutes'] as Map?)?.map(
+              (k, v) => MapEntry(k.toString(), (v as num).toInt()),
+            ) ??
+            const {},
       ),
       vault: EmergencyVaultConfig(
         enabled: vaultMap['enabled'] as bool? ?? false,

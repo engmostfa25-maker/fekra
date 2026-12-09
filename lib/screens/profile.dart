@@ -53,7 +53,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final p = ref.read(fekraProvider).profile;
     _nameCtrl = TextEditingController(text: p.fullName);
     _profCtrl = TextEditingController(text: p.profession);
-    _salaryCtrl = TextEditingController(text: p.monthlySalary.toStringAsFixed(0));
+    _salaryCtrl =
+        TextEditingController(text: p.monthlySalary.toStringAsFixed(0));
     _skillCtrl = TextEditingController(text: p.targetSkill);
     _specCtrl = TextEditingController(text: p.specialization);
     _gradCtrl = TextEditingController(text: p.graduationYear?.toString() ?? '');
@@ -77,10 +78,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final current = ref.read(fekraProvider).profile;
     ref.read(fekraProvider.notifier).updateProfile(
           current.copyWith(
-            fullName: _nameCtrl.text.trim().isEmpty ? current.fullName : _nameCtrl.text.trim(),
-            profession: _profCtrl.text.trim().isEmpty ? current.profession : _profCtrl.text.trim(),
-            monthlySalary: double.tryParse(_salaryCtrl.text) ?? current.monthlySalary,
-            targetSkill: _skillCtrl.text.trim().isEmpty ? current.targetSkill : _skillCtrl.text.trim(),
+            fullName: _nameCtrl.text.trim().isEmpty
+                ? current.fullName
+                : _nameCtrl.text.trim(),
+            profession: _profCtrl.text.trim().isEmpty
+                ? current.profession
+                : _profCtrl.text.trim(),
+            monthlySalary:
+                double.tryParse(_salaryCtrl.text) ?? current.monthlySalary,
+            targetSkill: _skillCtrl.text.trim().isEmpty
+                ? current.targetSkill
+                : _skillCtrl.text.trim(),
             // فاضي معناها «سيب اللي عندك»: الشاشة ممكن تكون اتبنت قبل ما
             // بيانات الحساب توصل، والحفظ وقتها كان بيمسح التخصص.
             specialization: _specCtrl.text.trim().isEmpty
@@ -181,7 +189,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         await dir.create(recursive: true);
         final file = File('${dir.path}/avatar.jpg')..writeAsBytesSync(square);
         ref.read(fekraProvider.notifier).patchProfile(avatarUrl: file.path);
-        _toast('اتحفظت على الجهاز. سجّل الدخول عشان ترجع على أي موبايل.', ok: true);
+        _toast('اتحفظت على الجهاز. سجّل الدخول عشان ترجع على أي موبايل.',
+            ok: true);
         return;
       }
 
@@ -248,7 +257,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       setState(() => _isUploading = true);
       final url = await ProfileMediaService(supabase: Supabase.instance.client)
           .signedCvUrl(path);
-      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final opened =
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (!opened) _toast('مش قادر يفتح الـ CV على الجهاز ده.');
     } on ProfileMediaException catch (e) {
       _toast(e.message);
@@ -275,13 +285,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _refreshAvatarLink());
     }
 
-    final weeklyWorkHours = p.workDays.length * (p.workEndHour - p.workStartHour).clamp(0, 24);
+    final weeklyWorkHours =
+        p.workDays.length * (p.workEndHour - p.workStartHour).clamp(0, 24);
     final budgetPct = s.monthlyBudgetLimit > 0
-        ? ((1 - (state.totalExpenses / s.monthlyBudgetLimit)) * 100).clamp(0, 100).round()
+        ? ((1 - (state.totalExpenses / s.monthlyBudgetLimit)) * 100)
+            .clamp(0, 100)
+            .round()
         : 100;
     final skillEventsHours = state.events
         .where((e) => e.type == EventType.skill)
-        .fold<double>(0, (sum, e) => sum + e.endTime.difference(e.startTime).inMinutes / 60.0);
+        .fold<double>(
+            0,
+            (sum, e) =>
+                sum + e.endTime.difference(e.startTime).inMinutes / 60.0);
 
     final accountBadge = state.isGuest
         ? 'وضع الضيف'
@@ -312,7 +328,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   'رجوع',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: Color(0xFF007AFF), fontSize: 14, fontFamily: 'Cairo'),
+                  style: TextStyle(
+                      color: Color(0xFF007AFF),
+                      fontSize: 14,
+                      fontFamily: 'Cairo'),
                 ),
               ),
             ],
@@ -324,7 +343,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onPressed: _saveProfileChanges,
             child: const Text(
               'حفظ',
-              style: TextStyle(color: Color(0xFF007AFF), fontWeight: FontWeight.w700, fontFamily: 'Cairo'),
+              style: TextStyle(
+                  color: Color(0xFF007AFF),
+                  fontWeight: FontWeight.w700,
+                  fontFamily: 'Cairo'),
             ),
           ),
         ],
@@ -350,45 +372,52 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         GestureDetector(
                           onTap: _isUploading ? null : _pickAvatar,
                           child: Stack(
-                          children: [
-                            CircleAvatar(
-                              radius: 32,
-                              backgroundColor: theme.brightness == Brightness.dark ? const Color(0xFF1E3A5F) : const Color(0xFFE5F1FF),
-                              backgroundImage: _avatarSrc(p) != null
-                                  ? NetworkImage(_avatarSrc(p)!)
-                                  : null,
-                              onBackgroundImageError: _avatarSrc(p) != null
-                                  ? (_, __) {
-                                      // الرابط انتهى أو الصورة اتشالت: نرجع للحرف
-                                      // من غير ما نمسح المسار المتخزن.
-                                      if (mounted) setState(() => _avatarDisplay = null);
-                                    }
-                                  : null,
-                              child: _avatarSrc(p) != null
-                                  ? null
-                                  : Text(
-                                p.fullName.isNotEmpty ? p.fullName[0] : 'ف',
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF007AFF),
+                            children: [
+                              CircleAvatar(
+                                radius: 32,
+                                backgroundColor:
+                                    theme.brightness == Brightness.dark
+                                        ? const Color(0xFF1E3A5F)
+                                        : const Color(0xFFE5F1FF),
+                                backgroundImage: _avatarSrc(p) != null
+                                    ? NetworkImage(_avatarSrc(p)!)
+                                    : null,
+                                onBackgroundImageError: _avatarSrc(p) != null
+                                    ? (_, __) {
+                                        // الرابط انتهى أو الصورة اتشالت: نرجع للحرف
+                                        // من غير ما نمسح المسار المتخزن.
+                                        if (mounted)
+                                          setState(() => _avatarDisplay = null);
+                                      }
+                                    : null,
+                                child: _avatarSrc(p) != null
+                                    ? null
+                                    : Text(
+                                        p.fullName.isNotEmpty
+                                            ? p.fullName[0]
+                                            : 'ف',
+                                        style: const TextStyle(
+                                          fontSize: 24,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF007AFF),
+                                        ),
+                                      ),
+                              ),
+                              Positioned(
+                                bottom: 0,
+                                right: 0,
+                                child: Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF1C1C1E),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(CupertinoIcons.camera_fill,
+                                      color: Colors.white, size: 12),
                                 ),
                               ),
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              right: 0,
-                              child: Container(
-                                width: 24,
-                                height: 24,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFF1C1C1E),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(CupertinoIcons.camera_fill, color: Colors.white, size: 12),
-                              ),
-                            ),
-                          ],
+                            ],
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -398,14 +427,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               CupertinoTextField(
                                 controller: _nameCtrl,
                                 placeholder: 'الاسم بالكامل',
-                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: theme.colorScheme.onSurface),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
+                                    color: theme.colorScheme.onSurface),
                                 decoration: null,
                               ),
-                              Divider(height: 8, color: theme.colorScheme.outlineVariant),
+                              Divider(
+                                  height: 8,
+                                  color: theme.colorScheme.outlineVariant),
                               CupertinoTextField(
                                 controller: _profCtrl,
                                 placeholder: 'المسمى الوظيفي',
-                                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
+                                style: TextStyle(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontSize: 13),
                                 decoration: null,
                               ),
                             ],
@@ -419,11 +455,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       children: [
                         Flexible(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 5),
                             decoration: BoxDecoration(
                               color: s.isPro
-                                  ? (theme.brightness == Brightness.dark ? const Color(0xFF3D2810) : const Color(0xFFFFF4E5))
-                                  : (theme.brightness == Brightness.dark ? const Color(0xFF1E3A5F) : const Color(0xFFE5F1FF)),
+                                  ? (theme.brightness == Brightness.dark
+                                      ? const Color(0xFF3D2810)
+                                      : const Color(0xFFFFF4E5))
+                                  : (theme.brightness == Brightness.dark
+                                      ? const Color(0xFF1E3A5F)
+                                      : const Color(0xFFE5F1FF)),
                               borderRadius: BorderRadius.circular(14),
                             ),
                             child: Text(
@@ -433,7 +474,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: s.isPro ? const Color(0xFFB45309) : const Color(0xFF007AFF),
+                                color: s.isPro
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF007AFF),
                               ),
                             ),
                           ),
@@ -445,10 +488,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             minSize: 0,
                             onPressed: () => context.push('/settings'),
                             child: Text(
-                              state.isGuest ? 'ربط الحساب الآن' : 'إدارة الباقة',
+                              state.isGuest
+                                  ? 'ربط الحساب الآن'
+                                  : 'إدارة الباقة',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 12.5, fontFamily: 'Cairo'),
+                              style: const TextStyle(
+                                  fontSize: 12.5, fontFamily: 'Cairo'),
                             ),
                           ),
                         ),
@@ -475,7 +521,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         Expanded(
                           child: _QuickStatBox(
                             label: 'تطوير الذات',
-                            value: '${skillEventsHours.toStringAsFixed(1)} س/شهر',
+                            value:
+                                '${skillEventsHours.toStringAsFixed(1)} س/شهر',
                           ),
                         ),
                       ],
@@ -513,26 +560,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 4),
                     Text(
                       'المساعد بيستخدم الجزء ده عشان يخصّص كلامه وخطط المهارات.',
-                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 12),
                     CupertinoTextField(
                       controller: _specCtrl,
                       placeholder: 'التخصص (هندسة حاسبات، طب، محاسبة...)',
-                      placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
-                      style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
+                      placeholderStyle: TextStyle(
+                          fontSize: 13,
+                          color: theme.colorScheme.onSurfaceVariant),
+                      style: TextStyle(
+                          fontSize: 13.5, color: theme.colorScheme.onSurface),
                       decoration: null,
                     ),
-                    Divider(height: 12, color: theme.colorScheme.outlineVariant),
+                    Divider(
+                        height: 12, color: theme.colorScheme.outlineVariant),
                     Row(
                       children: [
                         Expanded(
                           child: CupertinoTextField(
                             controller: _gradCtrl,
                             placeholder: 'سنة التخرج',
-                            placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                            placeholderStyle: TextStyle(
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurfaceVariant),
                             keyboardType: TextInputType.number,
-                            style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
+                            style: TextStyle(
+                                fontSize: 13.5,
+                                color: theme.colorScheme.onSurface),
                             decoration: null,
                           ),
                         ),
@@ -541,9 +598,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           child: CupertinoTextField(
                             controller: _expCtrl,
                             placeholder: 'سنين الخبرة',
-                            placeholderStyle: TextStyle(fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                            placeholderStyle: TextStyle(
+                                fontSize: 13,
+                                color: theme.colorScheme.onSurfaceVariant),
                             keyboardType: TextInputType.number,
-                            style: TextStyle(fontSize: 13.5, color: theme.colorScheme.onSurface),
+                            style: TextStyle(
+                                fontSize: 13.5,
+                                color: theme.colorScheme.onSurface),
                             decoration: null,
                           ),
                         ),
@@ -551,9 +612,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                        color:
+                            theme.colorScheme.onSurface.withValues(alpha: 0.05),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
@@ -577,17 +640,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   : 'ارفع الـ CV بتاعك (PDF)',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurface),
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: theme.colorScheme.onSurface),
                             ),
                           ),
                           if (p.cvPath != null && p.cvPath!.isNotEmpty)
                             CupertinoButton(
-                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
                               minSize: 0,
                               onPressed: _isUploading ? null : _openCv,
                               child: const Text(
                                 'فتح',
-                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700),
                               ),
                             ),
                           CupertinoButton(
@@ -595,8 +663,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             minSize: 0,
                             onPressed: _isUploading ? null : _pickCv,
                             child: Text(
-                              p.cvPath != null && p.cvPath!.isNotEmpty ? 'استبدال' : 'رفع',
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                              p.cvPath != null && p.cvPath!.isNotEmpty
+                                  ? 'استبدال'
+                                  : 'رفع',
+                              style: const TextStyle(
+                                  fontSize: 12.5, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
@@ -616,7 +687,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const _CardHeader('الدخل والالتزامات الثابتة (BR-06)'),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -628,7 +701,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             'العملة الأساسية',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -639,42 +714,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             'ر.س': Text('SAR'),
                             '\$': Text('USD'),
                           },
-                          onValueChanged: (v) => notifier.updateProfile(p.copyWith(currency: v ?? 'ج.م')),
+                          onValueChanged: (v) => notifier
+                              .updateProfile(p.copyWith(currency: v ?? 'ج.م')),
                         ),
                       ],
                     ),
-                    Divider(height: 22, color: theme.colorScheme.outlineVariant),
+                    Divider(
+                        height: 22, color: theme.colorScheme.outlineVariant),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
                           child: Text(
                             'عمل حر / دخل متغير',
-                            style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurface),
                           ),
                         ),
                         CupertinoSwitch(
                           value: p.isFreelance,
                           activeTrackColor: const Color(0xFF34C759),
-                          onChanged: (v) => notifier.updateProfile(p.copyWith(isFreelance: v)),
+                          onChanged: (v) => notifier
+                              .updateProfile(p.copyWith(isFreelance: v)),
                         ),
                       ],
                     ),
                     if (!p.isFreelance) ...[
-                      Divider(height: 22, color: theme.colorScheme.outlineVariant),
+                      Divider(
+                          height: 22, color: theme.colorScheme.outlineVariant),
                       Row(
                         children: [
-                          Expanded(child: Text('الراتب الشهري الصافي', style: TextStyle(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface))),
+                          Expanded(
+                              child: Text('الراتب الشهري الصافي',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.colorScheme.onSurface))),
                           SizedBox(
                             width: 120,
                             child: CupertinoTextField(
                               controller: _salaryCtrl,
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.end,
-                              style: TextStyle(color: theme.colorScheme.onSurface),
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                              style:
+                                  TextStyle(color: theme.colorScheme.onSurface),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 8),
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.surfaceContainerHighest,
+                                color:
+                                    theme.colorScheme.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
@@ -688,16 +776,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           Expanded(
                             child: Text(
                               'يوم النزول: ${p.salaryDay} (متبقي ${state.daysUntilNextSalary} يوم)',
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF007AFF), fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF007AFF),
+                                  fontWeight: FontWeight.w600),
                             ),
                           ),
                           const SizedBox(width: 8),
                           DropdownButton<int>(
                             value: p.salaryDay,
                             items: List.generate(31, (i) => i + 1)
-                                .map((d) => DropdownMenuItem(value: d, child: Text('يوم $d')))
+                                .map((d) => DropdownMenuItem(
+                                    value: d, child: Text('يوم $d')))
                                 .toList(),
-                            onChanged: (v) => notifier.updateProfile(p.copyWith(salaryDay: v ?? 28)),
+                            onChanged: (v) => notifier
+                                .updateProfile(p.copyWith(salaryDay: v ?? 28)),
                           ),
                         ],
                       ),
@@ -707,13 +800,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           Expanded(
                             child: Text(
                               'إضافة الراتب تلقائياً في موعده (BR-03)',
-                              style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface),
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: theme.colorScheme.onSurface),
                             ),
                           ),
                           CupertinoSwitch(
                             value: s.autoSalaryEnabled,
                             activeTrackColor: const Color(0xFF34C759),
-                            onChanged: (v) => notifier.updateSettings(s.copyWith(autoSalaryEnabled: v)),
+                            onChanged: (v) => notifier.updateSettings(
+                                s.copyWith(autoSalaryEnabled: v)),
                           ),
                         ],
                       ),
@@ -727,12 +823,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const _CardHeader('الروتين الوظيفي ودرع الحماية (BR-04 / BR-05)'),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('أيام العمل الرسمية (الأيام غير المحددة = إجازة أسبوعية)',
-                        style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant)),
+                    Text(
+                        'أيام العمل الرسمية (الأيام غير المحددة = إجازة أسبوعية)',
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            color: theme.colorScheme.onSurfaceVariant)),
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
@@ -747,14 +848,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             } else {
                               updated.add(day);
                             }
-                            notifier.updateProfile(p.copyWith(workDays: updated));
+                            notifier
+                                .updateProfile(p.copyWith(workDays: updated));
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
                               color: isWorkDay
                                   ? const Color(0xFF5856D6)
-                                  : (theme.brightness == Brightness.dark ? theme.colorScheme.surfaceContainerHighest : const Color(0xFFE8F8EE)),
+                                  : (theme.brightness == Brightness.dark
+                                      ? theme
+                                          .colorScheme.surfaceContainerHighest
+                                      : const Color(0xFFE8F8EE)),
                               borderRadius: BorderRadius.circular(18),
                             ),
                             child: Text(
@@ -764,14 +870,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 fontWeight: FontWeight.w600,
                                 color: isWorkDay
                                     ? Colors.white
-                                    : (theme.brightness == Brightness.dark ? theme.colorScheme.onSurface : const Color(0xFF166534)),
+                                    : (theme.brightness == Brightness.dark
+                                        ? theme.colorScheme.onSurface
+                                        : const Color(0xFF166534)),
                               ),
                             ),
                           ),
                         );
                       }).toList(),
                     ),
-                    Divider(height: 22, color: theme.colorScheme.outlineVariant),
+                    Divider(
+                        height: 22, color: theme.colorScheme.outlineVariant),
                     Row(
                       children: [
                         Expanded(
@@ -783,15 +892,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   'البداية:',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface),
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: theme.colorScheme.onSurface),
                                 ),
                               ),
                               Time12Field(
                                 hour24: p.workStartHour,
+                                requireExplicitPeriod: true,
                                 showMinutes: false,
-                                onChanged: (h, _) => notifier.updateProfile(p.copyWith(
-                                    workStartHour: h,
-                                    workEndHour: p.workEndHour <= h ? (h + 1).clamp(1, 23) : p.workEndHour)),
+                                onChanged: (h, _) => notifier.updateProfile(
+                                    p.copyWith(
+                                        workStartHour: h,
+                                        workEndHour: p.workEndHour <= h
+                                            ? (h + 1).clamp(1, 23)
+                                            : p.workEndHour)),
                               ),
                             ],
                           ),
@@ -806,11 +921,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   'النهاية:',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 13, color: theme.colorScheme.onSurface),
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      color: theme.colorScheme.onSurface),
                                 ),
                               ),
                               Time12Field(
                                 hour24: p.workEndHour,
+                                requireExplicitPeriod: true,
                                 showMinutes: false,
                                 onChanged: (h, _) {
                                   // نفس قاعدة شاشة الإعدادات: الاختيار
@@ -818,7 +936,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   final end = h > p.workStartHour
                                       ? h
                                       : (p.workStartHour + 1).clamp(1, 23);
-                                  notifier.updateProfile(p.copyWith(workEndHour: end));
+                                  notifier.updateProfile(
+                                      p.copyWith(workEndHour: end));
                                 },
                               ),
                             ],
@@ -835,7 +954,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       child: Text(
                         'درع الحماية نشط من ${fmtHour12(p.workStartHour)} إلى ${fmtHour12(p.workEndHour)}: كتم الإشعارات غير العاجلة تلقائياً وتنبيه تعارض المواعيد.',
-                        style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant),
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
                   ],
@@ -847,7 +968,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const _CardHeader('الطموح المهني وتطوير الذات (BR-08)'),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -864,14 +987,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 12),
                     Text(
                       'وقت التعلم في يوم الإجازة: ${p.vacationStudyMinutes} دقيقة (بحد أقصى 25% Anti-Burnout)',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w600),
                     ),
                     CupertinoSlider(
                       value: p.vacationStudyMinutes.toDouble().clamp(30, 240),
                       min: 30,
                       max: 240,
                       divisions: 7,
-                      onChanged: (v) => notifier.updateProfile(p.copyWith(vacationStudyMinutes: v.round())),
+                      onChanged: (v) => notifier.updateProfile(
+                          p.copyWith(vacationStudyMinutes: v.round())),
                     ),
                     const SizedBox(height: 8),
                     CupertinoButton(
@@ -881,21 +1006,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onPressed: () {
                         // Next day off, then the free-gap finder: work hours,
                         // appointments, quiet hours and prayer times all count.
-                        final day = GapSuggestionService.nextDayOff(p, DateTime.now());
-                        final gap = day == null ? null : ref.read(fekraProvider).bestGapFor(day);
+                        final day =
+                            GapSuggestionService.nextDayOff(p, DateTime.now());
+                        final gap = day == null
+                            ? null
+                            : ref.read(fekraProvider).bestGapFor(day);
                         if (day == null || gap == null) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('مفيش يوم إجازة فيه فراغ في الأسبوعين الجايين. عدّل مواعيدك وجرب تاني'),
+                              content: Text(
+                                  'مفيش يوم إجازة فيه فراغ في الأسبوعين الجايين. عدّل مواعيدك وجرب تاني'),
                             ),
                           );
                           return;
                         }
-                        final wanted = Duration(minutes: p.vacationStudyMinutes);
-                        final session = gap.length >= wanted ? wanted : sessionLengthFor(gap);
+                        final wanted =
+                            Duration(minutes: p.vacationStudyMinutes);
+                        final session = gap.length >= wanted
+                            ? wanted
+                            : sessionLengthFor(gap);
                         final skill = p.targetSkill.trim();
                         notifier.addEvent(
-                          title: skill.isEmpty ? 'تطوير ذات' : 'تطوير ذات: $skill',
+                          title:
+                              skill.isEmpty ? 'تطوير ذات' : 'تطوير ذات: $skill',
                           type: EventType.skill,
                           startTime: gap.start,
                           endTime: gap.start.add(session),
@@ -912,7 +1045,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       },
                       child: const Text(
                         'وزّع جلسات التعلم على إجازتي القادمة',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontFamily: 'Cairo'),
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontFamily: 'Cairo'),
                       ),
                     ),
                   ],
@@ -923,7 +1059,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               // 5. إدارة الحساب والأمان السريع
               const _CardHeader('إدارة الحساب والأمان السريع'),
               Container(
-                decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(20)),
                 child: Column(
                   children: [
                     Padding(
@@ -932,31 +1070,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: [
                           _ProviderChip('Google', false),
-                          _ProviderChip('Apple', state.authProviderName == 'apple'),
+                          _ProviderChip(
+                              'Apple', state.authProviderName == 'apple'),
                           _ProviderChip('Facebook', false),
-                          _ProviderChip('الموبايل', _currentUserPhone.isNotEmpty),
+                          _ProviderChip(
+                              'الموبايل', _currentUserPhone.isNotEmpty),
                         ],
                       ),
                     ),
                     Divider(height: 1, color: theme.colorScheme.outlineVariant),
                     ListTile(
-                      leading: const Icon(CupertinoIcons.shield_lefthalf_fill, color: Color(0xFF007AFF)),
-                      title: Text('الخزنة السرية والورثة الرقميين', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-                      trailing: const Icon(CupertinoIcons.chevron_back, size: 16),
+                      leading: const Icon(CupertinoIcons.shield_lefthalf_fill,
+                          color: Color(0xFF007AFF)),
+                      title: Text('الخزنة السرية والورثة الرقميين',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
+                      trailing:
+                          const Icon(CupertinoIcons.chevron_back, size: 16),
                       onTap: () => context.push('/settings'),
                     ),
                     Divider(height: 1, color: theme.colorScheme.outlineVariant),
                     ListTile(
-                      leading: const Icon(CupertinoIcons.gear_solid, color: Color(0xFF5856D6)),
-                      title: Text('الإعدادات الكاملة', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface)),
-                      trailing: const Icon(CupertinoIcons.chevron_back, size: 16),
+                      leading: const Icon(CupertinoIcons.gear_solid,
+                          color: Color(0xFF5856D6)),
+                      title: Text('الإعدادات الكاملة',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurface)),
+                      trailing:
+                          const Icon(CupertinoIcons.chevron_back, size: 16),
                       onTap: () => context.push('/settings'),
                     ),
                     Divider(height: 1, color: theme.colorScheme.outlineVariant),
                     ListTile(
-                      leading: const Icon(CupertinoIcons.square_arrow_left, color: Color(0xFFFF3B30)),
-                      title: const Text('تسجيل الخروج', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFFF3B30))),
-                      subtitle: Text('بياناتك المحلية محفوظة بأمان على الجهاز', style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
+                      leading: const Icon(CupertinoIcons.square_arrow_left,
+                          color: Color(0xFFFF3B30)),
+                      title: const Text('تسجيل الخروج',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFFF3B30))),
+                      subtitle: Text('بياناتك المحلية محفوظة بأمان على الجهاز',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: theme.colorScheme.onSurfaceVariant)),
                       onTap: () {
                         notifier.signOut();
                         context.go('/login');
@@ -973,7 +1133,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 onPressed: _saveProfileChanges,
                 child: const Text(
                   'حفظ جميع التعديلات',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontFamily: 'Cairo'),
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontFamily: 'Cairo'),
                 ),
               ),
             ],
@@ -995,7 +1158,10 @@ class _CardHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
       child: Text(
         title,
-        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: theme.colorScheme.onSurfaceVariant),
+        style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -1017,9 +1183,16 @@ class _QuickStatBox extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Text(value, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: theme.colorScheme.onSurface)),
+          Text(value,
+              style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurface)),
           const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant), textAlign: TextAlign.center),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
+              textAlign: TextAlign.center),
         ],
       ),
     );
@@ -1038,7 +1211,9 @@ class _ProviderChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: linked ? (isDark ? const Color(0xFF143D2D) : const Color(0xFFE8F8EE)) : theme.colorScheme.surfaceContainerHighest,
+        color: linked
+            ? (isDark ? const Color(0xFF143D2D) : const Color(0xFFE8F8EE))
+            : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Text(
@@ -1046,7 +1221,9 @@ class _ProviderChip extends StatelessWidget {
         style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: linked ? (isDark ? const Color(0xFF34D399) : const Color(0xFF166534)) : theme.colorScheme.onSurfaceVariant,
+          color: linked
+              ? (isDark ? const Color(0xFF34D399) : const Color(0xFF166534))
+              : theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );

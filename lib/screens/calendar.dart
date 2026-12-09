@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../features/agenda/agenda_common.dart';
 import '../widgets/time_picker_12h.dart';
 import '../features/agenda/views/agenda_view_switcher.dart';
@@ -26,7 +27,8 @@ class CalendarScreen extends ConsumerStatefulWidget {
   /// الشكل اللي الأجندة تفتح بيه: قائمة، كالندر، كانبان، تايم لاين.
   final AgendaViewMode initialMode;
 
-  const CalendarScreen({Key? key, this.initialMode = AgendaViewMode.calendar}) : super(key: key);
+  const CalendarScreen({Key? key, this.initialMode = AgendaViewMode.calendar})
+      : super(key: key);
 
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
@@ -65,7 +67,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
     final target = agendaTargetDateForBucket(bucket, DateTime.now());
     if (target == null) return;
-    final start = DateTime(target.year, target.month, target.day, event.startTime.hour, event.startTime.minute);
+    final start = DateTime(target.year, target.month, target.day,
+        event.startTime.hour, event.startTime.minute);
     notifier.rescheduleEvent(event.id, start);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -102,7 +105,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               if (gap == null) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('مفيش فراغ مناسب بكرة. عدّل مواعيدك أو ساعات شغلك وجرب تاني'),
+                    content: Text(
+                        'مفيش فراغ مناسب بكرة. عدّل مواعيدك أو ساعات شغلك وجرب تاني'),
                   ),
                 );
                 return;
@@ -125,9 +129,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             },
             child: const Row(
               children: [
-                Icon(CupertinoIcons.sparkles, color: Color(0xFFFF9500), size: 18),
+                Icon(CupertinoIcons.sparkles,
+                    color: Color(0xFFFF9500), size: 18),
                 SizedBox(width: 4),
-                Text('قناص الفراغات', style: TextStyle(fontSize: 13, fontFamily: 'Cairo')),
+                Text('قناص الفراغات',
+                    style: TextStyle(fontSize: 13, fontFamily: 'Cairo')),
               ],
             ),
           ),
@@ -151,10 +157,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   child: Text(
                     hint,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
+                    style: TextStyle(
+                        fontSize: 10.5,
+                        color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ),
-              Expanded(child: _buildModeBody(state, notifier, muslimSettings, todayPrayers, now)),
+              Expanded(
+                  child: _buildModeBody(
+                      state, notifier, muslimSettings, todayPrayers, now)),
             ],
           ),
         ),
@@ -172,14 +182,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   ) {
     switch (_mode) {
       case AgendaViewMode.list:
-        return _buildListView(state, notifier, muslimSettings, todayPrayers, now);
+        return _buildListView(
+            state, notifier, muslimSettings, todayPrayers, now);
       case AgendaViewMode.calendar:
         return CalendarMonthView(
           events: [
             ...state.events,
             ...workHoursEntriesForDays(
               List.generate(
-                DateUtils.getDaysInMonth(_visibleMonth.year, _visibleMonth.month),
+                DateUtils.getDaysInMonth(
+                    _visibleMonth.year, _visibleMonth.month),
                 (i) => DateTime(_visibleMonth.year, _visibleMonth.month, i + 1),
               ),
               state.profile,
@@ -200,14 +212,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           onSelectDay: (day) => setState(() => _selectedDay = day),
           onShiftMonth: (month) => setState(() => _visibleMonth = month),
           onToggleComplete: (event) => _toggleIfUser(event, notifier),
-          onAddEvent: () => _showAddEventDialog(context, ref, day: _selectedDay),
+          onAddEvent: () =>
+              _showAddEventDialog(context, ref, day: _selectedDay),
         );
       case AgendaViewMode.kanban:
         return KanbanBoardView(
           events: [
             ...state.events,
             ...[workHoursEntryFor(now, state.profile)].whereType<FekraEvent>(),
-            ...prayerEntriesFor(day: now, times: todayPrayers, muslimSettings: muslimSettings),
+            ...prayerEntriesFor(
+                day: now, times: todayPrayers, muslimSettings: muslimSettings),
           ],
           currency: state.profile.currency,
           now: now,
@@ -218,13 +232,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         return TimelineAgendaView(
           events: [
             ...state.events,
-            ...prayerEntriesFor(day: now, times: todayPrayers, muslimSettings: muslimSettings),
+            ...prayerEntriesFor(
+                day: now, times: todayPrayers, muslimSettings: muslimSettings),
           ],
           profile: state.profile,
           windowStart: _timelineStart,
           days: 7,
           now: now,
-          onShiftDays: (delta) => setState(() => _timelineStart = _timelineStart.add(Duration(days: delta))),
+          onShiftDays: (delta) => setState(
+              () => _timelineStart = _timelineStart.add(Duration(days: delta))),
           onToggleComplete: (event) => _toggleIfUser(event, notifier),
         );
     }
@@ -254,98 +270,117 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     timelineEntries.sort((a, b) => a.time.compareTo(b.time));
 
     return ListView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            const _LegendChip('عمل رسمي', Color(0xFF5856D6)),
+            const _LegendChip('شخصي', Color(0xFF007AFF)),
+            const _LegendChip('تطوير مهارة', Color(0xFFFF9500)),
+            const _LegendChip('التزام مالي', Color(0xFFFF3B30)),
+            if (muslimSettings.isEnabled)
+              const _LegendChip(
+                  'الصلوات الخمس (فواصل إيمانية)', Color(0xFF10B981)),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  const _LegendChip('عمل رسمي', Color(0xFF5856D6)),
-                  const _LegendChip('شخصي', Color(0xFF007AFF)),
-                  const _LegendChip('تطوير مهارة', Color(0xFFFF9500)),
-                  const _LegendChip('التزام مالي', Color(0xFFFF3B30)),
-                  if (muslimSettings.isEnabled)
-                    const _LegendChip('الصلوات الخمس (فواصل إيمانية)', Color(0xFF10B981)),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(18),
+              if (workHours != null)
+                WorkHoursTile(window: workHours)
+              else if (workHoursNeedSetup(now, state.profile))
+                WorkHoursSetupHint(
+                  onTap: () => GoRouter.of(context).push('/profile'),
                 ),
-                child: Column(
-                  children: [
-                    if (workHours != null) WorkHoursTile(window: workHours),
-                    if (timelineEntries.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
-                        child: Center(
-                          child: Column(
-                            children: [
-                              Icon(
-                                CupertinoIcons.calendar_badge_plus,
-                                size: 40,
-                                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'مفيش مواعيد النهاردة',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'دوس على زرار "ضيف ميعاد" تحت، أو قولها للمساعد الصوتي',
-                                style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
+              if (timelineEntries.isEmpty)
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        Icon(
+                          CupertinoIcons.calendar_badge_plus,
+                          size: 40,
+                          color: theme.colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.5),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'مفيش مواعيد النهاردة',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: theme.colorScheme.onSurface,
                           ),
                         ),
-                      )
-                    else
-                      for (int i = 0; i < timelineEntries.length; i++) ...[
-                        if (i > 0) Divider(height: 1, indent: 48, color: theme.colorScheme.outlineVariant),
-                        if (timelineEntries[i].isPrayer)
-                          _buildPrayerAnchorTile(context, timelineEntries[i].prayer!)
-                        else
-                          _buildEventTile(context, timelineEntries[i].event!, state.profile.currency, notifier),
+                        const SizedBox(height: 4),
+                        Text(
+                          'دوس على زرار "ضيف ميعاد" تحت، أو قولها للمساعد الصوتي',
+                          style: TextStyle(
+                              fontSize: 12,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          textAlign: TextAlign.center,
+                        ),
                       ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              CupertinoButton(
-                color: const Color(0xFF007AFF),
-                borderRadius: BorderRadius.circular(14),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                onPressed: () => _showAddEventDialog(context, ref),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(CupertinoIcons.add_circled_solid, color: Colors.white),
-                    SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'ضيف ميعاد جديد',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white, fontFamily: 'Cairo', fontWeight: FontWeight.w600),
-                      ),
                     ),
-                  ],
+                  ),
+                )
+              else
+                for (int i = 0; i < timelineEntries.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                        height: 1,
+                        indent: 48,
+                        color: theme.colorScheme.outlineVariant),
+                  if (timelineEntries[i].isPrayer)
+                    _buildPrayerAnchorTile(context, timelineEntries[i].prayer!)
+                  else
+                    _buildEventTile(context, timelineEntries[i].event!,
+                        state.profile.currency, notifier),
+                ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        CupertinoButton(
+          color: const Color(0xFF007AFF),
+          borderRadius: BorderRadius.circular(14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          onPressed: () => _showAddEventDialog(context, ref),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(CupertinoIcons.add_circled_solid, color: Colors.white),
+              SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'ضيف ميعاد جديد',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontFamily: 'Cairo',
+                      fontWeight: FontWeight.w600),
                 ),
               ),
             ],
-          );
+          ),
+        ),
+      ],
+    );
   }
 
-  Widget _buildEventTile(BuildContext context, FekraEvent ev, String cur, FekraNotifier notifier) {
+  Widget _buildEventTile(
+      BuildContext context, FekraEvent ev, String cur, FekraNotifier notifier) {
     final theme = Theme.of(context);
     final color = _colorFor(ev.type);
     return Padding(
@@ -357,7 +392,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             minSize: 0,
             onPressed: () => notifier.toggleEventCompleted(ev.id),
             child: Icon(
-              ev.isCompleted ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
+              ev.isCompleted
+                  ? CupertinoIcons.checkmark_circle_fill
+                  : CupertinoIcons.circle,
               color: ev.isCompleted ? color : const Color(0xFFC7C7CC),
               size: 24,
             ),
@@ -366,7 +403,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           Container(
             width: 5,
             height: 38,
-            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+            decoration: BoxDecoration(
+                color: color, borderRadius: BorderRadius.circular(3)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -379,12 +417,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     fontWeight: FontWeight.w600,
                     fontSize: 15,
                     color: theme.colorScheme.onSurface,
-                    decoration: ev.isCompleted ? TextDecoration.lineThrough : null,
+                    decoration:
+                        ev.isCompleted ? TextDecoration.lineThrough : null,
                   ),
                 ),
                 Text(
                   '${ev.startTime.day}/${ev.startTime.month} • ${agendaTimeRange(ev)}',
-                  style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                  style: TextStyle(
+                      fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                 ),
               ],
             ),
@@ -393,12 +433,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: theme.brightness == Brightness.dark ? const Color(0xFF3B1D1D) : const Color(0xFFFFECEB),
+                color: theme.brightness == Brightness.dark
+                    ? const Color(0xFF3B1D1D)
+                    : const Color(0xFFFFECEB),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 '${ev.linkedAmount!.toStringAsFixed(0)} $cur',
-                style: const TextStyle(fontSize: 12, color: Color(0xFFFF3B30), fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFFF3B30),
+                    fontWeight: FontWeight.w600),
               ),
             ),
         ],
@@ -423,7 +468,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     }
   }
 
-  void _showAddEventDialog(BuildContext context, WidgetRef ref, {DateTime? day}) {
+  void _showAddEventDialog(BuildContext context, WidgetRef ref,
+      {DateTime? day}) {
     final titleCtrl = TextEditingController();
     final amountCtrl = TextEditingController();
     EventType selectedType = EventType.personal;
@@ -435,10 +481,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
           final base = day ?? DateTime.now();
-          final start = DateTime(base.year, base.month, base.day, selectedHour, selectedMinute);
+          final start = DateTime(
+              base.year, base.month, base.day, selectedHour, selectedMinute);
           final end = start.add(const Duration(hours: 1));
-          final conflict = ref.read(fekraProvider.notifier).isDuringWorkHours(start) &&
-              selectedType != EventType.work;
+          final conflict =
+              ref.read(fekraProvider.notifier).isDuringWorkHours(start) &&
+                  selectedType != EventType.work;
           final muslimSettings = ref.read(muslimSettingsProvider);
           final prayerConflict = PrayerTimeService.checkPrayerConflict(
             startTime: start,
@@ -454,13 +502,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const SizedBox(height: 10),
-                  CupertinoTextField(controller: titleCtrl, placeholder: 'اسم الميعاد'),
+                  CupertinoTextField(
+                      controller: titleCtrl, placeholder: 'اسم الميعاد'),
                   TemplatesRow(
                     kind: TemplateKind.event,
                     onPick: (t) {
                       final v = t.values;
-                      amountCtrl.text =
-                          templateAmountText(v[EventTemplateValues.linkedAmount]);
+                      amountCtrl.text = templateAmountText(
+                          v[EventTemplateValues.linkedAmount]);
                       setState(() {
                         titleCtrl.text =
                             (v[EventTemplateValues.title] as String?) ?? '';
@@ -479,11 +528,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   CupertinoSlidingSegmentedControl<EventType>(
                     groupValue: selectedType,
                     children: const {
-                      EventType.personal: Text('شخصي', style: TextStyle(fontSize: 12)),
-                      EventType.skill: Text('مهارة', style: TextStyle(fontSize: 12)),
-                      EventType.finance: Text('مالي', style: TextStyle(fontSize: 12)),
+                      EventType.personal:
+                          Text('شخصي', style: TextStyle(fontSize: 12)),
+                      EventType.skill:
+                          Text('مهارة', style: TextStyle(fontSize: 12)),
+                      EventType.finance:
+                          Text('مالي', style: TextStyle(fontSize: 12)),
                     },
-                    onValueChanged: (v) => setState(() => selectedType = v ?? EventType.personal),
+                    onValueChanged: (v) =>
+                        setState(() => selectedType = v ?? EventType.personal),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -509,7 +562,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ),
                       child: const Text(
                         'خد بالك: الميعاد ده جوه ساعات شغلك!',
-                        style: TextStyle(fontSize: 11, color: Color(0xFFB45309)),
+                        style:
+                            TextStyle(fontSize: 11, color: Color(0xFFB45309)),
                       ),
                     ),
                   if (prayerConflict != null)
@@ -523,12 +577,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(CupertinoIcons.moon_fill, color: Color(0xFF2E7D32), size: 14),
+                          const Icon(CupertinoIcons.moon_fill,
+                              color: Color(0xFF2E7D32), size: 14),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               prayerConflict.message,
-                              style: const TextStyle(fontSize: 11, color: Color(0xFF1B5E20), fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF1B5E20),
+                                  fontWeight: FontWeight.bold),
                             ),
                           ),
                         ],
@@ -559,7 +617,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                               name: name,
                               values: {
                                 EventTemplateValues.title: title,
-                                EventTemplateValues.eventType: selectedType.name,
+                                EventTemplateValues.eventType:
+                                    selectedType.name,
                                 EventTemplateValues.hour: selectedHour,
                                 EventTemplateValues.minute: selectedMinute,
                                 EventTemplateValues.linkedAmount: linked,
@@ -585,7 +644,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
             ),
             actions: [
-              CupertinoDialogAction(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+              CupertinoDialogAction(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('إلغاء')),
               CupertinoDialogAction(
                 isDefaultAction: true,
                 onPressed: () {
@@ -597,7 +658,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         startTime: start,
                         endTime: start.add(const Duration(hours: 1)),
                         linkedAmount: amt,
-                        linkedTxType: amt != null ? TransactionType.expense : null,
+                        linkedTxType:
+                            amt != null ? TransactionType.expense : null,
                         scheduleReminders: true,
                       );
                   Navigator.pop(ctx);
@@ -610,6 +672,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
     );
   }
+
   Widget _buildPrayerAnchorTile(BuildContext context, PrayerItem prayer) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -618,7 +681,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF142921) : const Color(0xFFE8F3EE),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: isDark ? const Color(0xFF1F4436) : const Color(0xFFC6E7D9)),
+        border: Border.all(
+            color: isDark ? const Color(0xFF1F4436) : const Color(0xFFC6E7D9)),
       ),
       child: Row(
         children: [
@@ -628,7 +692,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               color: isDark ? const Color(0xFF1F4436) : const Color(0xFFC6E7D9),
               shape: BoxShape.circle,
             ),
-            child: Icon(CupertinoIcons.moon_fill, color: isDark ? const Color(0xFF34D399) : const Color(0xFF2E6F56), size: 16),
+            child: Icon(CupertinoIcons.moon_fill,
+                color:
+                    isDark ? const Color(0xFF34D399) : const Color(0xFF2E6F56),
+                size: 16),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -646,16 +713,21 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           fontFamily: 'Cairo',
                           fontWeight: FontWeight.w800,
                           fontSize: 14,
-                          color: isDark ? const Color(0xFF34D399) : const Color(0xFF2E6F56),
+                          color: isDark
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFF2E6F56),
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 1.5),
                         decoration: BoxDecoration(
-                          color: isDark ? const Color(0xFF1F4436) : const Color(0xFFC6E7D9),
+                          color: isDark
+                              ? const Color(0xFF1F4436)
+                              : const Color(0xFFC6E7D9),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -665,7 +737,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.bold,
-                            color: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF1E513F),
+                            color: isDark
+                                ? const Color(0xFF6EE7B7)
+                                : const Color(0xFF1E513F),
                           ),
                         ),
                       ),
@@ -675,7 +749,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 const SizedBox(height: 1),
                 Text(
                   'وقفة للصلاة والراحة',
-                  style: TextStyle(fontSize: 11, color: isDark ? const Color(0xFFA7F3D0) : const Color(0xFF4A7C6A)),
+                  style: TextStyle(
+                      fontSize: 11,
+                      color: isDark
+                          ? const Color(0xFFA7F3D0)
+                          : const Color(0xFF4A7C6A)),
                 ),
               ],
             ),
@@ -704,13 +782,17 @@ class _LegendChip extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(14)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           CircleAvatar(radius: 4.5, backgroundColor: color),
           const SizedBox(width: 6),
-          Text(label, style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface)),
+          Text(label,
+              style:
+                  TextStyle(fontSize: 12, color: theme.colorScheme.onSurface)),
         ],
       ),
     );
@@ -732,4 +814,3 @@ class _TimelineEntry {
 
   bool get isPrayer => prayer != null;
 }
-
