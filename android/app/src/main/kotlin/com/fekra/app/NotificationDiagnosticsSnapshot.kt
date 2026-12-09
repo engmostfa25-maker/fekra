@@ -28,13 +28,18 @@ object NotificationDiagnosticsSnapshot {
         ChannelSpec("fekra_adhan_playing_v1", "الأذان شغال"),
     )
 
+    // -1 هي علامة «القناة مش موجودة» اللي بنحطها فوق. أي قيمة تانية غريبة
+    // بتتعرض برقمها، ومينفعش تتقال عليها «لسه مش موجودة» وهي موجودة.
     private fun importanceLabel(importance: Int): String = when (importance) {
+        -1, NotificationManager.IMPORTANCE_UNSPECIFIED -> "لسه مش موجودة"
         NotificationManager.IMPORTANCE_NONE -> "مقفولة"
         NotificationManager.IMPORTANCE_MIN -> "صامتة تماماً"
         NotificationManager.IMPORTANCE_LOW -> "من غير صوت"
         NotificationManager.IMPORTANCE_DEFAULT -> "عادية"
         NotificationManager.IMPORTANCE_HIGH -> "عالية"
-        else -> "لسه مش موجودة"
+        // Importance.max في flutter_local_notifications بيتبعت 5.
+        NotificationManager.IMPORTANCE_MAX -> "عالية (أقصى)"
+        else -> "أهمية $importance"
     }
 
     fun snapshot(context: Context): Map<String, Any?> {
@@ -126,6 +131,8 @@ object NotificationDiagnosticsSnapshot {
             "pendingCount" to adhan["pendingCount"],
             "nextAlarmAt" to adhan["nextAlarmAt"],
             "lastError" to adhan["lastError"],
+            "lastNotifiedAt" to adhan["lastNotifiedAt"],
+            "lastNotifiedName" to adhan["lastNotifiedName"],
         )
     }
 }
