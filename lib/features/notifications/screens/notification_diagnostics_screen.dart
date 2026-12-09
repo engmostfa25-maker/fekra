@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/platform_settings.dart';
 import '../../ai_router/services/smart_reminder_service.dart';
 import '../services/notification_diagnostics.dart';
+import '../services/notification_ledger.dart';
 
 /// شاشة «تشخيص التنبيهات».
 ///
@@ -24,6 +25,8 @@ class _NotificationDiagnosticsScreenState
   static const String _packageId = 'com.fekra.app';
 
   NotificationDiagnostics? _data;
+  List<LedgerEntry> _history = const <LedgerEntry>[];
+  Set<int> _pending = <int>{};
   bool _loading = true;
   bool _busy = false;
 
@@ -54,9 +57,19 @@ class _NotificationDiagnosticsScreenState
       debugPrint('notification diagnostics failed: $e');
       data = null;
     }
+    List<LedgerEntry> history = const <LedgerEntry>[];
+    Set<int> pending = <int>{};
+    try {
+      history = await NotificationLedger.history();
+      pending = await NotificationDiagnostics.pendingIds();
+    } catch (e) {
+      debugPrint('notification ledger read failed: $e');
+    }
     if (!mounted) return;
     setState(() {
       _data = data;
+      _history = history;
+      _pending = pending;
       _loading = false;
     });
   }
@@ -174,6 +187,8 @@ class _NotificationDiagnosticsScreenState
                   _reasonsCard(theme, data),
                   const SizedBox(height: 12),
                   _armedCard(theme, data),
+                  const SizedBox(height: 12),
+                  _ledgerCard(theme, data),
                   const SizedBox(height: 12),
                   _adhanCard(theme, data),
                   const SizedBox(height: 12),
@@ -447,6 +462,71 @@ class _NotificationDiagnosticsScreenState
           style: TextStyle(fontFamily: 'Cairo', fontSize: 11.5, height: 1.5),
         ),
       ],
+    ]);
+  }
+
+  /// كل تنبيه عدّى معاده: اتنفّذ ولا لسه في الطابور. أندرويد مش بيبعت
+  /// إشعار للتطبيق لما ينفّذ، فده أدق دليل عندنا من غير تخمين.
+  Widget _ledgerCard(ThemeData theme, NotificationDiagnostics data) {
+    final now = DateTime.now();
+    final rows = <Widget>[];
+    final recent = _history.take(8).toList();
+    if (recent.isEmpty) {
+      rows.add(_row(
+        theme,
+        ok: true,
+        neutral: true,
+        label: 'مفيش تنبيه عدّى معاده لسه',
+        value: 'أول ما تنبيه يعدّي، هيتسجل هنا بنتيجته',
+      ));
+    }
+    for (final entry in recent) {
+      final outcome = alertOutcome(
+        at: entry.at,
+        stillPending: _pending.contains(entry.id),
+        now: now,
+      );
+      final title = entry.title.isEmpty ? 'تنبيه' : entry.title;
+      final when = '${_clock(entry.at)} ${entry.at.day}/${entry.at.month}';
+      if (outcome == AlertOutcome.stuck) {
+        final reason = data.lastError?.message ?? data.blockedReason;
+        rows.add(_row(
+          theme,
+          ok: false,
+          label: '$title • $when',
+          value: reason == null || reason.isEmpty
+              ? 'عدّى معاده ولسه في طابور النظام'
+              : 'عدّى معاده ولسه في طابور النظام • آخر سبب متسجل: $reason',
+        ));
+      } else if (outcome == AlertOutcome.fired) {
+        rows.add(_row(
+          theme,
+          ok: true,
+          label: '$title • $when',
+          value: 'خرج من طابور النظام بعد معاده',
+        ));
+      } else {
+        rows.add(_row(
+          theme,
+          ok: true,
+          neutral: true,
+          label: '$title • $when',
+          value: 'لسه في الطابور، معاده مجاش',
+        ));
+      }
+    }
+    return _card(theme, [
+      _cardTitle(theme, 'اللي عدّى من التنبيهات'),
+      ...rows,
+      const SizedBox(height: 6),
+      Text(
+        'أندرويد مش بيقول للتطبيق إن التنبيه ضرب. اللي بنقدر نقراه بدقة: التنبيه لسه شايله النظام في طابوره، ولا خرج منه بعد معاده.',
+        style: TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 11.5,
+            height: 1.5,
+            color: theme.colorScheme.onSurfaceVariant),
+      ),
     ]);
   }
 

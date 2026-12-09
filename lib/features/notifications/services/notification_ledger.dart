@@ -32,6 +32,7 @@ class NotificationLedger {
   static const String _scheduledKey = 'notif_ledger_v1';
   static const String _errorKey = 'notif_last_error_v1';
   static const String _blockedKey = 'notif_blocked_reason_v1';
+  static const String _historyKey = 'notif_history_v1';
 
   static Map<String, dynamic> _read(SharedPreferences prefs) {
     final raw = prefs.getString(_scheduledKey);
@@ -91,6 +92,7 @@ class NotificationLedger {
       final map = _read(prefs);
       final now = DateTime.now().millisecondsSinceEpoch;
       final kept = <String, dynamic>{};
+      final past = <Map<String, dynamic>>[];
       final out = <LedgerEntry>[];
       var changed = false;
       map.forEach((key, value) {
@@ -106,13 +108,67 @@ class NotificationLedger {
             return;
           }
         }
+        if (value is Map) {
+          past.add(<String, dynamic>{
+            'id': int.tryParse(key) ?? -1,
+            't': value['t']?.toString() ?? '',
+            'at': (value['at'] as num?)?.toInt() ?? 0,
+          });
+        }
         changed = true;
       });
-      if (changed) await prefs.setString(_scheduledKey, jsonEncode(kept));
+      if (changed) {
+        await prefs.setString(_scheduledKey, jsonEncode(kept));
+        if (past.isNotEmpty) await _appendHistory(prefs, past);
+      }
       out.sort((a, b) => a.at.compareTo(b.at));
       return out;
     } catch (e) {
       debugPrint('NotificationLedger.upcoming failed: $e');
+      return const <LedgerEntry>[];
+    }
+  }
+
+  /// بنحفظ اللي عدّى معاده في سجل صغير بدل ما نمسحه: الشاشة لازم تقدر
+  /// تقول «التنبيه ده عدّى معاده وخرج من الطابور» ولا «لسه في الطابور».
+  static Future<void> _appendHistory(
+      SharedPreferences prefs, List<Map<String, dynamic>> fresh) async {
+    try {
+      final raw = prefs.getString(_historyKey);
+      final list = <dynamic>[];
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) list.addAll(decoded);
+      }
+      list.addAll(fresh);
+      final trimmed = list.length > 30 ? list.sublist(list.length - 30) : list;
+      await prefs.setString(_historyKey, jsonEncode(trimmed));
+    } catch (e) {
+      debugPrint('NotificationLedger history failed: $e');
+    }
+  }
+
+  /// آخر التنبيهات اللي عدّى معادها، الأحدث الأول.
+  static Future<List<LedgerEntry>> history() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyKey);
+      if (raw == null || raw.isEmpty) return const <LedgerEntry>[];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const <LedgerEntry>[];
+      final out = <LedgerEntry>[];
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        out.add(LedgerEntry(
+          id: (item['id'] as num?)?.toInt() ?? -1,
+          title: item['t']?.toString() ?? '',
+          at: DateTime.fromMillisecondsSinceEpoch((item['at'] as num?)?.toInt() ?? 0),
+        ));
+      }
+      out.sort((a, b) => b.at.compareTo(a.at));
+      return out;
+    } catch (e) {
+      debugPrint('NotificationLedger.history failed: $e');
       return const <LedgerEntry>[];
     }
   }
@@ -184,4 +240,20 @@ class NotificationLedger {
       return null;
     }
   }
+}
+
+/// حالة تنبيه واحد زي ما نقدر نعرفها من بره: النظام مش بيقولنا «ضربت»،
+/// بس بيفضل شايلها في طابوره لحد ما ينفّذها. فالتفريق كده:
+/// - لسه معادها مجاش -> upcoming
+/// - عدّى معادها ومش في الطابور -> fired (النظام نفّذها أو شالها)
+/// - عدّى معادها ولسه في الطابور -> stuck، ودي الحالة اللي بتوجع المستخدم
+enum AlertOutcome { upcoming, fired, stuck }
+
+AlertOutcome alertOutcome({
+  required DateTime at,
+  required bool stillPending,
+  required DateTime now,
+}) {
+  if (at.isAfter(now)) return AlertOutcome.upcoming;
+  return stillPending ? AlertOutcome.stuck : AlertOutcome.fired;
 }

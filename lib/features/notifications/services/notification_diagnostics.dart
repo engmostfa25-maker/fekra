@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../../../core/services/device_timezone.dart';
 import '../../ai_router/services/smart_reminder_service.dart';
@@ -174,6 +175,19 @@ class NotificationDiagnostics {
     if (first != null) out.add(first);
     out.addAll(warnings);
     return out;
+  }
+
+  /// أيديهات التنبيهات اللي لسه في طابور النظام. دي أفضل إشارة عندنا على
+  /// «ضربت ولا لأ»: النظام بيفضل شايلها لحد ما ينفّذها.
+  static Future<Set<int>> pendingIds() async {
+    try {
+      final plugin = FlutterLocalNotificationsPlugin();
+      final pending = await plugin.pendingNotificationRequests();
+      return pending.map((p) => p.id).toSet();
+    } catch (e) {
+      debugPrint('pendingIds failed: $e');
+      return <int>{};
+    }
   }
 
   static Future<NotificationDiagnostics> collect() async {
