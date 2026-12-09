@@ -109,6 +109,29 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       );
       return;
     }
+    final missingAmount = _transactions.where((t) => t.amountNeedsConfirm).toList();
+    if (missingAmount.isNotEmpty) {
+      // مبلغ مخترع أوحش من مبلغ ناقص: مفيش حفظ ومعاملة من غير رقم.
+      showCupertinoDialog<void>(
+        context: context,
+        builder: (c) => CupertinoAlertDialog(
+          title: const Text('ناقص مبلغ', style: TextStyle(fontFamily: 'Cairo')),
+          content: Text(
+            'اكتب مبلغ ${missingAmount.map((t) => t.note.isNotEmpty ? t.note : 'المعاملة').join(' و ')} الأول.',
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(c),
+              child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final missingTxDate = _transactions.where((t) => t.dateNeedsConfirm).toList();
     if (missingTxDate.isNotEmpty) {
       // تاريخ الفلوس بالسكوت أوحش من تاريخ ناقص: بنسأل قبل الحفظ.
@@ -195,6 +218,68 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     if (picked == null || !mounted) return;
     setState(() {
       _events[index] = event.copyWith(durationMinutes: picked, durationNeedsConfirm: false);
+    });
+  }
+
+  /// اللي ناقص في المعاملة: المبلغ الأول (لو مش معروف)، وبعدين التاريخ.
+  Future<void> _fixTransaction(int index) async {
+    if (_transactions[index].amountNeedsConfirm) {
+      await _pickTransactionAmount(index);
+      if (!mounted) return;
+      if (_transactions[index].amountNeedsConfirm) return;
+    }
+    if (index < _transactions.length && _transactions[index].dateNeedsConfirm) {
+      await _pickTransactionDate(index);
+    }
+  }
+
+  /// المبلغ اللي محدش قاله: بنسأله، ومش بنحط صفر مكانه.
+  Future<void> _pickTransactionAmount(int index) async {
+    final tx = _transactions[index];
+    final controller = TextEditingController(
+        text: tx.amountNeedsConfirm || tx.amount <= 0 ? '' : tx.amount.toStringAsFixed(0));
+    final value = await showCupertinoDialog<double>(
+      context: context,
+      builder: (c) => CupertinoAlertDialog(
+        title: const Text('مبلغ المعاملة', style: TextStyle(fontFamily: 'Cairo')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: CupertinoTextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            placeholder: 'اكتب المبلغ',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontFamily: 'Cairo'),
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              // أرقام عربية أو ٢٠٠.٥ لازم تتقرا زي 200.5.
+              var raw = controller.text
+                  .replaceAllMapped(RegExp('[٠-٩]'),
+                      (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0x0660 + 0x30))
+                  .replaceAllMapped(RegExp('[۰-۹]'),
+                      (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0x06F0 + 0x30))
+                  .replaceAll(',', '.')
+                  .trim();
+              Navigator.pop(c, double.tryParse(raw));
+            },
+            child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
+    if (value == null || value <= 0 || !mounted) return;
+    setState(() {
+      _transactions[index] =
+          tx.copyWith(amount: value, amountNeedsConfirm: false);
     });
   }
 
@@ -684,73 +769,82 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     final theme = Theme.of(context);
     final isIncome = tx.type == 'income';
     final color = isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+    final needsFix = tx.amountNeedsConfirm || tx.dateNeedsConfirm;
+    final dateLabel = tx.dateNeedsConfirm
+        ? 'التاريخ: مش محدد'
+        : '${tx.transactionDate.day}/${tx.transactionDate.month}';
+    final parts = <String>[
+      'التصنيف: ${tx.category}',
+      dateLabel,
+      if (tx.amountNeedsConfirm) 'المبلغ: مش محدد',
+    ];
 
     return GestureDetector(
-      onTap: tx.dateNeedsConfirm ? () => _pickTransactionDate(index) : null,
+      onTap: needsFix ? () => _fixTransaction(index) : null,
       child: Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.2 : 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: color.withOpacity(0.12),
-            child: Icon(
-              isIncome ? CupertinoIcons.arrow_down_left : CupertinoIcons.arrow_up_right,
-              color: color,
-              size: 16,
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(theme.brightness == Brightness.dark ? 0.2 : 0.02),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tx.note.isNotEmpty ? tx.note : (isIncome ? 'إيراد مالي' : 'مصروف شخصي'),
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface),
-                ),
-                Text(
-                  tx.dateNeedsConfirm
-                      ? 'التصنيف: ${tx.category} • التاريخ: مش محدد'
-                      : 'التصنيف: ${tx.category} • ${tx.transactionDate.day}/${tx.transactionDate.month}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: tx.dateNeedsConfirm ? const Color(0xFFEF4444) : theme.colorScheme.onSurfaceVariant,
-                    fontWeight: tx.dateNeedsConfirm ? FontWeight.w700 : FontWeight.normal,
-                    fontFamily: 'Cairo',
+          ],
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: color.withOpacity(0.12),
+              child: Icon(
+                isIncome ? CupertinoIcons.arrow_down_left : CupertinoIcons.arrow_up_right,
+                color: color,
+                size: 16,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tx.note.isNotEmpty ? tx.note : (isIncome ? 'إيراد مالي' : 'مصروف شخصي'),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface),
                   ),
-                ),
-              ],
+                  Text(
+                    parts.join(' • '),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: needsFix ? const Color(0xFFEF4444) : theme.colorScheme.onSurfaceVariant,
+                      fontWeight: needsFix ? FontWeight.w700 : FontWeight.normal,
+                      fontFamily: 'Cairo',
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Text(
-            '${isIncome ? "+" : "-"}${tx.amount.toStringAsFixed(0)} ${tx.currency}',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 14.5,
-              color: color,
-              fontFamily: 'Cairo',
+            Text(
+              tx.amountNeedsConfirm
+                  ? '—'
+                  : '${isIncome ? "+" : "-"}${tx.amount.toStringAsFixed(0)} ${tx.currency}',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 14.5,
+                color: color,
+                fontFamily: 'Cairo',
+              ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
-            onPressed: () => setState(() => _transactions.removeAt(index)),
-          ),
-        ],
-      ),
+            IconButton(
+              icon: const Icon(CupertinoIcons.trash, size: 17, color: Color(0xFFEF4444)),
+              onPressed: () => setState(() => _transactions.removeAt(index)),
+            ),
+          ],
+        ),
       ),
     );
   }

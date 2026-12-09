@@ -141,6 +141,10 @@ class ParsedTransactionItem {
   /// مجاش فيه تاريخ. بنسأل بدل ما نحسب النهاردة بالسكوت.
   final bool dateNeedsConfirm;
 
+  /// المبلغ مش معروف: رد الموديل مجاش فيه رقم، أو جا صفر. صفر مخترع أوحش
+  /// من رقم ناقص، وبنسأل بدل ما نحفظ معاملة بمبلغ محدش قاله.
+  final bool amountNeedsConfirm;
+
   ParsedTransactionItem({
     String? id,
     required this.type,
@@ -150,21 +154,26 @@ class ParsedTransactionItem {
     required this.note,
     DateTime? transactionDate,
     this.dateNeedsConfirm = false,
+    this.amountNeedsConfirm = false,
   })  : id = id ?? _uuid.v4(),
         transactionDate = transactionDate ?? DateTime.now();
 
   factory ParsedTransactionItem.fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final txDate = parseIsoLocal(json['transaction_date']);
+    final rawAmount = json['amount'];
+    final amount = (rawAmount is num) ? rawAmount.toDouble() : 0.0;
 
     return ParsedTransactionItem(
       type: json['type']?.toString().toLowerCase() == 'income' ? 'income' : 'expense',
-      amount: (json['amount'] is num) ? (json['amount'] as num).toDouble() : 0.0,
+      amount: amount,
       currency: json['currency']?.toString() ?? 'EGP',
       category: json['category']?.toString() ?? 'عام',
       note: json['note']?.toString() ?? '',
       transactionDate: txDate ?? now,
       // مفيش تاريخ في الرد = مش عارفين اليوم، وهنسأل.
       dateNeedsConfirm: json['date_needs_confirm'] == true || txDate == null,
+      amountNeedsConfirm:
+          json['amount_needs_confirm'] == true || !(rawAmount is num) || amount <= 0,
     );
   }
 
@@ -189,6 +198,7 @@ class ParsedTransactionItem {
         'note': note,
         'transaction_date': transactionDate.toIso8601String(),
         'date_needs_confirm': dateNeedsConfirm,
+        'amount_needs_confirm': amountNeedsConfirm,
       };
 
   TransactionsTableCompanion toCompanion({String? userId}) {
@@ -213,6 +223,7 @@ class ParsedTransactionItem {
     String? note,
     DateTime? transactionDate,
     bool? dateNeedsConfirm,
+    bool? amountNeedsConfirm,
   }) {
     return ParsedTransactionItem(
       id: id,
@@ -223,6 +234,7 @@ class ParsedTransactionItem {
       note: note ?? this.note,
       transactionDate: transactionDate ?? this.transactionDate,
       dateNeedsConfirm: dateNeedsConfirm ?? this.dateNeedsConfirm,
+      amountNeedsConfirm: amountNeedsConfirm ?? this.amountNeedsConfirm,
     );
   }
 }

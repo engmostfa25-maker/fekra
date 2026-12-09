@@ -91,6 +91,37 @@ void main() {
       expect(r.transactions.single.dateNeedsConfirm, isTrue);
     });
 
+    test('مفيش مبلغ في الرد: بنسأل مش بنحفظ صفر', () {
+      final r = ParsedCommandResponse.fromJson({
+        'transcribed_text': 'صرفت قهوة امبارح',
+        'transactions': [
+          {'type': 'expense', 'category': 'طعام', 'note': 'قهوة'}
+        ],
+      }, now: now);
+      expect(r.transactions.single.amountNeedsConfirm, isTrue);
+    });
+
+    test('مبلغ صفر جا من الموديل برضه مش مبلغ', () {
+      final r = ParsedCommandResponse.fromJson({
+        'transcribed_text': 'صرفت قهوة امبارح',
+        'transactions': [
+          {'type': 'expense', 'amount': 0, 'category': 'طعام', 'note': 'قهوة'}
+        ],
+      }, now: now);
+      expect(r.transactions.single.amountNeedsConfirm, isTrue);
+    });
+
+    test('مبلغ جا صح مش محتاج سؤال', () {
+      final r = ParsedCommandResponse.fromJson({
+        'transcribed_text': 'صرفت 200 قهوة امبارح',
+        'transactions': [
+          {'type': 'expense', 'amount': 200, 'category': 'طعام', 'note': 'قهوة'}
+        ],
+      }, now: now);
+      expect(r.transactions.single.amountNeedsConfirm, isFalse);
+      expect(r.transactions.single.amount, 200);
+    });
+
     test('علامة السؤال بتفضل معاها لو اتحفظت واتقرت تاني', () {
       final tx = ParsedTransactionItem(
         type: 'expense',
@@ -101,6 +132,18 @@ void main() {
       );
       final back = ParsedTransactionItem.fromJson(tx.toJson(), now: now);
       expect(back.dateNeedsConfirm, isTrue);
+    });
+
+    test('علامة المبلغ الناقص بتفضل معاها في الرحلة', () {
+      final tx = ParsedTransactionItem(
+        type: 'expense',
+        amount: 0,
+        category: 'طعام',
+        note: 'قهوة',
+        amountNeedsConfirm: true,
+      );
+      final back = ParsedTransactionItem.fromJson(tx.toJson(), now: now);
+      expect(back.amountNeedsConfirm, isTrue);
     });
   });
 
