@@ -119,6 +119,64 @@ String? directionFromArabic(String clause) {
   return null;
 }
 
+/// بدايات الكلام اللي بيوصف الوضع اللي حصلت فيه العملية، مش العملية نفسها.
+/// محافظة بقصد: كلمة زي «مع» ما دخلتش لأنها بتيجي مع اسم الشخص كتير
+/// («سلفت أحمد»)، فمش عايزين نقطع الجملة غلط.
+const List<String> _situationOpeners = [
+  'قاعدين',
+  'قاعدين مع',
+  'واعدين',
+  'واقفين',
+  'ونحن',
+  'واحنا',
+  'وإحنا',
+  'قدام',
+  'جنب',
+  'في الشغل',
+  'في البيت',
+  'في القهوه',
+  'في القهوة',
+  'في الكافيه',
+  'في السوبر ماركت',
+  'في الجامعه',
+  'في الجامعة',
+  'في المدرسه',
+  'في المدرسة',
+  'في الطريق',
+  'في المواصلات',
+  'في السوق',
+  'في المطعم',
+];
+
+/// نفس الحروف بشكل ثابت الطول، عشان نقلب بيه ونعرف مكان القطع في الأصل.
+String _normalizeSameLength(String s) => s
+    .replaceAll('أ', 'ا')
+    .replaceAll('إ', 'ا')
+    .replaceAll('آ', 'ا')
+    .replaceAll('ة', 'ه')
+    .replaceAll('ى', 'ي');
+
+/// يقسم جملة اتقالت بالصوت لوصف العملية وعلامة الموقف.
+///
+/// القاعدة: العلامة بتبدأ عند أول بداية وضع واضحة («قاعدين»، «قدام»، «في
+/// الشغل»…)، واللي قبلها هو الوصف. لو مفيش بداية واضحة، العلامة بتفضل فاضية
+/// والوصف زي ما هو — مفيش اختراع كلام مش متقال.
+({String note, String? mark}) splitSpokenSituation(String spoken) {
+  final text = spoken.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return (note: text, mark: null);
+  final flat = _normalizeSameLength(text);
+  int? cut;
+  for (final opener in _situationOpeners) {
+    final i = flat.indexOf(' ${_normalizeSameLength(opener)}');
+    if (i > 0 && (cut == null || i < cut)) cut = i;
+  }
+  if (cut == null) return (note: text, mark: null);
+  final note = text.substring(0, cut).trim();
+  final mark = text.substring(cut).trim();
+  if (note.isEmpty || mark.length < 4) return (note: text, mark: null);
+  return (note: note, mark: mark);
+}
+
 /// Builds the running ledger for one person from their transactions.
 PersonLedger buildPersonLedger({
   required PersonAccount person,
