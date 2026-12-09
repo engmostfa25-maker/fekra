@@ -186,6 +186,54 @@ class GeminiTtsService {
   /// بتقراها وتعرض الترقية بدل ما تفضل ساكتة.
   static bool blockedByPlan = false;
 
+  /// بيقسّم الرد لجمل، عشان أول جملة تتقال قبل ما باقي الرد يتولّد.
+  @visibleForTesting
+  static List<String> splitSentences(String text, {int minChars = 18}) {
+    // تقسيم يدوي على علامات آخر الجملة: مضمون ومش معتمد على lookbehind.
+    final raw = <String>[];
+    final buf = StringBuffer();
+    for (final ch in text.split('')) {
+      buf.write(ch);
+      if (ch == '.' || ch == '!' || ch == '?' || ch == '؟' || ch == '…') {
+        final piece = buf.toString().trim();
+        if (piece.isNotEmpty) raw.add(piece);
+        buf.clear();
+      }
+    }
+    final tail = buf.toString().trim();
+    if (tail.isNotEmpty) raw.add(tail);
+    final out = <String>[];
+    for (final piece in raw) {
+      if (out.isNotEmpty && (piece.length < minChars || out.last.length < minChars)) {
+        out[out.length - 1] = '${out.last} $piece';
+      } else {
+        out.add(piece);
+      }
+    }
+    return out.isEmpty ? [text] : out;
+  }
+
+  /// صوت جملة واحدة: من الكاش لو موجودة، وإلا من السيرفر.
+  static Future<Uint8List?> _audioFor(String sentence) async {
+    final cached = _cache[sentence];
+    if (cached != null) return cached;
+    final res = await Supabase.instance.client.functions
+        .invoke('companion-tts', body: {'text': sentence})
+        .timeout(const Duration(seconds: 14));
+    dynamic data = res.data;
+    if (data is String) data = jsonDecode(data);
+    if (res.status < 200 || res.status >= 300 || data is! Map || data['audio'] is! String) {
+      if (res.status == 402) blockedByPlan = true;
+      return null;
+    }
+    final raw = base64Decode(data['audio'] as String);
+    if (raw.length < 1000) return null;
+    _cache[sentence] = raw;
+    _order.add(sentence);
+    if (_order.length > 12) _cache.remove(_order.removeAt(0));
+    return raw;
+  }
+
   /// Plays [text]. [onStart]/[onEnd] drive the speaking indicator.
   /// Returns true if Gemini audio started playing.
   static Future<bool> speak(String text,
@@ -200,65 +248,66 @@ class GeminiTtsService {
     final token = ++_token;
     blockedByPlan = false;
     var announced = false;
+    AudioPlayer? player;
+    Future<Uint8List?>? pending; // الجملة اللي بعدها بتتولد وهي شغالة
     try {
-      var bytes = _cache[spoken];
-      var mimeType = 'audio/wav';
-      if (bytes == null) {
-        final res = await Supabase.instance.client.functions.invoke(
-            'companion-tts',
-            body: {'text': spoken}).timeout(const Duration(seconds: 14));
-        dynamic data = res.data;
-        if (data is String) data = jsonDecode(data);
-        if (res.status < 200 ||
-            res.status >= 300 ||
-            data is! Map ||
-            data['audio'] is! String) {
-          if (res.status == 402) blockedByPlan = true;
-          return false;
+      final sentences = splitSentences(spoken);
+      for (var i = 0; i < sentences.length; i++) {
+        final sentence = sentences[i];
+        Uint8List? raw;
+        if (pending != null) {
+          raw = await pending;
+          pending = null;
         }
-        final raw = base64Decode(data['audio'] as String);
-        if (raw.length < 1000) return false;
-        mimeType = (data['mime_type'] as String?) ?? mimeType;
-        // Silence first, so a route or focus change at the start of playback
-        // eats the lead-in and not the first word.
-        bytes = withLeadIn(raw);
-        _cache[spoken] = bytes;
-        _order.add(spoken);
-        if (_order.length > 12) _cache.remove(_order.removeAt(0));
-      }
-      if (token != _token) return true; // a newer request or stop() took over
-      final player = _player ??= AudioPlayer();
-      if (!_contextApplied) {
-        // Before any source exists: the native player keeps the attributes and
-        // the audio mode the microphone left behind until it is told.
+        raw ??= await _audioFor(sentence);
+        if (token != _token) return true; // a newer request or stop() took over
+        if (raw == null) {
+          if (i == 0) return false; // الجملة الأولى فشلت: الصوت البديل
+          break;
+        }
+        // أول جملة بس بتاخد صمت في أولها: الصمت بيغطي تحويل مسار الصوت
+        // بعد المايك، والجمل اللي بعدها بتوصل على طول عشان مفيش فجوة.
+        final bytes = i == 0 ? withLeadIn(raw) : raw;
+        player ??= _player ??= AudioPlayer();
+        if (!_contextApplied) {
+          try {
+            await player.setAudioContext(_speechContext);
+            _contextApplied = true;
+          } catch (e) {
+            debugPrint('Gemini TTS audio context skipped: $e');
+          }
+        }
+        if (i == 0) {
+          if (player.state == PlayerState.playing ||
+              player.state == PlayerState.paused) {
+            await player.stop();
+          }
+          onStart?.call();
+          announced = true;
+        }
+        await player.setSource(BytesSource(bytes, mimeType: 'audio/wav'));
+        if (token != _token) return true;
+        final done = player.onPlayerComplete.first;
+        await player.resume();
+        _startLevels(envelope(bytes));
+        // التوليد بيمشي في نفس وقت التشغيل: أول صوت بيطلع بعد جملة واحدة
+        // بدل ما يستنى الرد كله.
+        if (i + 1 < sentences.length) pending = _audioFor(sentences[i + 1]);
         try {
-          await player.setAudioContext(_speechContext);
-          _contextApplied = true;
-        } catch (e) {
-          debugPrint('Gemini TTS audio context skipped: $e');
+          await done.timeout(const Duration(seconds: 30));
+        } catch (_) {
+          break; // اتوقف أو الإجابة اتأخرت: منعلّقش التيرن
         }
+        if (token != _token) return true;
       }
-      if (player.state == PlayerState.playing ||
-          player.state == PlayerState.paused) {
-        await player.stop();
+      if (token == _token) {
+        _stopLevels();
+        if (announced) onEnd?.call();
       }
-      player.onPlayerComplete.first.then((_) {
-        if (token == _token) {
-          _stopLevels();
-          onEnd?.call();
-        }
-      });
-      onStart?.call();
-      announced = true;
-      // Prepare, then start: the reply is decoded and the output route is
-      // chosen before the first sample, instead of during it.
-      await player.setSource(BytesSource(bytes, mimeType: mimeType));
-      if (token != _token) return true;
-      await player.resume();
-      if (token == _token) _startLevels(envelope(bytes));
-      return true;
+      return announced;
     } catch (e) {
       debugPrint('Gemini TTS failed, falling back to device voice: $e');
+      _stopLevels();
       if (announced && token == _token) {
         onEnd?.call();
       }

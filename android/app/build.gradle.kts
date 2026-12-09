@@ -29,6 +29,13 @@ android {
         // CI sets GITHUB_RUN_NUMBER so every build has a higher versionCode.
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: flutter.versionCode
         versionName = flutter.versionName
+
+        // السايدلود لموبايلات حقيقية بس: arm64-v8a (كل موبايل حديث) و
+        // armeabi-v7a (الموبايلات القديمة). نسخة x86_64 بتتبني للمحاكي
+        // لوحده لما نحتاجها، ومش بتتحط في الملف اللي بيتركّب على جهاز.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     // Release signing. DEVELOPMENT KEY ONLY: android/ci/fekra-dev.jks is committed to

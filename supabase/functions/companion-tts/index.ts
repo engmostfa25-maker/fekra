@@ -63,10 +63,12 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const ttsStart = Date.now();
     let lastStatus = 0;
     for (const model of MODELS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 12_000);
+      const tModel = Date.now();
       try {
         const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
@@ -107,7 +109,10 @@ Deno.serve(async (req: Request) => {
           console.error("Gemini TTS audio failed sanity check", model, audio.mime, approxBytes);
           continue;
         }
-        await logTtsUsage(supaUrl, serviceKey, userId, model, text.length, approxBytes);
+        await logTtsUsage(
+          supaUrl, serviceKey, userId, model, text.length, approxBytes,
+          Date.now() - tModel, Date.now() - ttsStart,
+        );
         return json({ audio: audio.data, mime_type: audio.mime || "audio/wav", model }, 200);
       } catch (e) {
         console.warn("Gemini TTS request failed", model, e);
@@ -151,11 +156,14 @@ async function logTtsUsage(
   model: string,
   chars: number,
   audioBytes: number,
+  modelMs: number | null = null,
+  serverMs: number | null = null,
 ): Promise<void> {
   const seconds = audioBytes / WAV_BYTES_PER_SECOND;
   const cost = (chars / 1000) * TTS_USD_PER_1K_CHARS_ESTIMATE + seconds * TTS_USD_PER_SECOND_ESTIMATE;
+  // سطر واحد لكل صوت: منه يتعرف الصوت البطيء، وبنفس شكل سطر الدردشة.
   console.log(
-    `companion-tts usage user=${userId ?? "anon"} model=${model} chars=${chars} audio_bytes=${audioBytes} est_seconds=${seconds.toFixed(2)} cost_usd=${cost.toFixed(7)}`,
+    `FekraLatency route=tts model=${model} server_ms=${serverMs ?? "n/a"} model_ms=${modelMs ?? "n/a"} chars=${chars} audio_bytes=${audioBytes} est_seconds=${seconds.toFixed(2)} cost_usd=${cost.toFixed(7)} user=${userId ?? "anon"}`,
   );
   if (!supaUrl || !serviceKey) return;
   try {
@@ -175,7 +183,13 @@ async function logTtsUsage(
         input_tokens: 0,
         output_tokens: 0,
         cost_usd: cost,
-        usage_raw: { chars, audio_bytes: audioBytes, est_seconds: Number(seconds.toFixed(2)) },
+        usage_raw: {
+          chars,
+          audio_bytes: audioBytes,
+          est_seconds: Number(seconds.toFixed(2)),
+          model_ms: modelMs,
+          server_ms: serverMs,
+        },
       }),
     });
   } catch (e) { console.warn("tts usage log failed", e); }
