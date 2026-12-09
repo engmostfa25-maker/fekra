@@ -347,9 +347,12 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                       fontWeight: FontWeight.bold,
                                       fontSize: 15)),
                               const SizedBox(height: 4),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
+                              // سعر + وحدة في سطر واحد بيكسر على الشاشات
+                              // الضيقة (كان بيعمل شرايط حمرا وصفرا)، فبنستخدم
+                              // Wrap: ينزل سطر تاني بدل ما يطلع بره الكارت.
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.end,
+                                spacing: 4,
                                 children: [
                                   Text(
                                     '${AppConfig.annualPriceEgp}',
@@ -358,7 +361,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                         fontSize: 24,
                                         color: Color(0xFF007AFF)),
                                   ),
-                                  const SizedBox(width: 4),
                                   const Text('ج.م / سنة',
                                       style: TextStyle(
                                           fontSize: 12, color: Colors.grey)),
@@ -419,9 +421,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                       fontWeight: FontWeight.bold,
                                       fontSize: 15)),
                               const SizedBox(height: 4),
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
+                              Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.end,
+                                spacing: 4,
                                 children: [
                                   Text(
                                     '${AppConfig.monthlyPriceEgp}',
@@ -431,7 +433,6 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                                       color: theme.colorScheme.onSurface,
                                     ),
                                   ),
-                                  const SizedBox(width: 4),
                                   const Text('ج.م / شهر',
                                       style: TextStyle(
                                           fontSize: 12, color: Colors.grey)),

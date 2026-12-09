@@ -60,11 +60,19 @@ void main() {
       ),
     );
 
-    // Let the async state checks settle.
-    for (var i = 0; i < 6; i++) {
+    // الكارت بيسأل النظام عن حالة الإشعارات بشكل async حقيقي، فلازم وقت
+    // حقيقي يعدّي مش بس pump.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    });
+    for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 300));
     }
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    // مش بنستخدم pumpAndSettle: الكارت بيسأل عن حالة الإشعارات كل شوية،
+    // فمفيش لحظة «سكون» يقف عندها الاختبار. بنمشي وقت محدود وبس.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
 
     expect(find.textContaining('التنبيهات'), findsWidgets);
     expect(find.text('جرّب إشعار بعد دقيقة'), findsOneWidget);

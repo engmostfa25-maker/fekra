@@ -81,7 +81,8 @@ class CommandExecutionRouter {
         'known_people': knownPeople,
         'categories': categories,
         if (prayerTimes != null) 'prayer_times': prayerTimes,
-        if (snapshot != null) 'local_context': snapshot.toCompactPayload(scopeHint),
+        if (snapshot != null)
+          'local_context': snapshot.toCompactPayload(scopeHint),
       };
 
       if (text != null && text.trim().isNotEmpty) {
@@ -96,10 +97,12 @@ class CommandExecutionRouter {
         body['audio_mime_type'] = 'audio/mp4';
       }
 
-      final response = await supabase.functions.invoke(
-        'parse-voice-command',
-        body: body,
-      ).timeout(const Duration(seconds: 20));
+      final response = await supabase.functions
+          .invoke(
+            'parse-voice-command',
+            body: body,
+          )
+          .timeout(const Duration(seconds: 20));
 
       if (response.status == 200 && response.data != null) {
         dynamic data = response.data;
@@ -115,7 +118,9 @@ class CommandExecutionRouter {
               replyMessage: LocalContextBuilder.buildGroundedReply(
                 scope: resolvedScope,
                 snapshot: snapshot,
-                rawQuery: parsed.transcribedText.isNotEmpty ? parsed.transcribedText : (text ?? ''),
+                rawQuery: parsed.transcribedText.isNotEmpty
+                    ? parsed.transcribedText
+                    : (text ?? ''),
               ),
             );
           }
@@ -123,7 +128,8 @@ class CommandExecutionRouter {
         }
       }
     } catch (e) {
-      debugPrint('Supabase Edge Function failed or offline, using robust local fallback: $e');
+      debugPrint(
+          'Supabase Edge Function failed or offline, using robust local fallback: $e');
     }
 
     // Audio-only input has no transcript for the local text parser to use.
@@ -166,7 +172,9 @@ class CommandExecutionRouter {
 
       // B. Insert Transactions
       for (final tx in response.transactions) {
-        await db.into(db.transactionsTable).insert(tx.toCompanion(userId: userId));
+        await db
+            .into(db.transactionsTable)
+            .insert(tx.toCompanion(userId: userId));
         insertedTransactionIds.add(tx.id);
       }
 
@@ -185,7 +193,9 @@ class CommandExecutionRouter {
                   netBalance: const Value(0.0),
                 ),
               );
-          person = await (db.select(db.peopleTable)..where((t) => t.id.equals(newPersonId))).getSingle();
+          person = await (db.select(db.peopleTable)
+                ..where((t) => t.id.equals(newPersonId)))
+              .getSingle();
         }
 
         // Calculate Balance Delta:
@@ -230,7 +240,9 @@ class CommandExecutionRouter {
 
         // Update Person Net Balance
         final newBalance = activePerson.netBalance + balanceDelta;
-        await (db.update(db.peopleTable)..where((t) => t.id.equals(activePerson.id))).write(
+        await (db.update(db.peopleTable)
+              ..where((t) => t.id.equals(activePerson.id)))
+            .write(
           PeopleTableCompanion(netBalance: Value(newBalance)),
         );
       }
@@ -262,19 +274,27 @@ class CommandExecutionRouter {
     await db.transaction(() async {
       // 1. Delete events
       if (receipt.insertedEventIds.isNotEmpty) {
-        await (db.delete(db.eventsTable)..where((t) => t.id.isIn(receipt.insertedEventIds))).go();
+        await (db.delete(db.eventsTable)
+              ..where((t) => t.id.isIn(receipt.insertedEventIds)))
+            .go();
       }
 
       // 2. Delete transactions
       if (receipt.insertedTransactionIds.isNotEmpty) {
-        await (db.delete(db.transactionsTable)..where((t) => t.id.isIn(receipt.insertedTransactionIds))).go();
+        await (db.delete(db.transactionsTable)
+              ..where((t) => t.id.isIn(receipt.insertedTransactionIds)))
+            .go();
       }
 
       // 3. Rollback debts & balances
       for (final debtId in receipt.insertedDebtRecordIds) {
-        final record = await (db.select(db.debtRecordsTable)..where((t) => t.id.equals(debtId))).getSingleOrNull();
+        final record = await (db.select(db.debtRecordsTable)
+              ..where((t) => t.id.equals(debtId)))
+            .getSingleOrNull();
         if (record != null) {
-          final person = await (db.select(db.peopleTable)..where((t) => t.id.equals(record.personId))).getSingleOrNull();
+          final person = await (db.select(db.peopleTable)
+                ..where((t) => t.id.equals(record.personId)))
+              .getSingleOrNull();
           if (person != null) {
             double reverseDelta = 0.0;
             switch (record.direction) {
@@ -291,17 +311,24 @@ class CommandExecutionRouter {
                 reverseDelta = -record.amount;
                 break;
             }
-            await (db.update(db.peopleTable)..where((t) => t.id.equals(person.id))).write(
-              PeopleTableCompanion(netBalance: Value(person.netBalance + reverseDelta)),
+            await (db.update(db.peopleTable)
+                  ..where((t) => t.id.equals(person.id)))
+                .write(
+              PeopleTableCompanion(
+                  netBalance: Value(person.netBalance + reverseDelta)),
             );
           }
-          await (db.delete(db.debtRecordsTable)..where((t) => t.id.equals(debtId))).go();
+          await (db.delete(db.debtRecordsTable)
+                ..where((t) => t.id.equals(debtId)))
+              .go();
         }
       }
 
       // 4. Update log status to undone
       if (receipt.voiceLogId != null) {
-        await (db.update(db.voiceLogsTable)..where((t) => t.id.equals(receipt.voiceLogId!))).write(
+        await (db.update(db.voiceLogsTable)
+              ..where((t) => t.id.equals(receipt.voiceLogId!)))
+            .write(
           const VoiceLogsTableCompanion(status: Value('undone')),
         );
       }
@@ -364,8 +391,11 @@ class CommandExecutionRouter {
     final now = DateTime.now();
 
     // 0. Conversational Wake / Query Intent ("هي فكرة هو أنا النهاردة عندي إيه؟", "صرفت كام النهاردة؟", "مين ليه فلوس عندي؟")
-    if (strippedBody.isEmpty || _isConversationalQuery(strippedBody, normalizedRaw)) {
-      final scope = strippedBody.isEmpty ? 'general' : LocalContextBuilder.detectScope(strippedBody);
+    if (strippedBody.isEmpty ||
+        _isConversationalQuery(strippedBody, normalizedRaw)) {
+      final scope = strippedBody.isEmpty
+          ? 'general'
+          : LocalContextBuilder.detectScope(strippedBody);
       final reply = effectiveSnapshot != null
           ? LocalContextBuilder.buildGroundedReply(
               scope: scope,
@@ -374,7 +404,8 @@ class CommandExecutionRouter {
             )
           : LocalContextBuilder.buildGroundedReply(
               scope: scope,
-              snapshot: LocalAssistantSnapshot(generatedAt: now, prayerTimes: prayerTimes),
+              snapshot: LocalAssistantSnapshot(
+                  generatedAt: now, prayerTimes: prayerTimes),
               rawQuery: strippedBody,
             );
 
@@ -405,14 +436,22 @@ class CommandExecutionRouter {
         caseSensitive: false,
       ).firstMatch(normalizedFull);
       if (match != null) {
-        skill = match.group(1)?.replaceAll(RegExp(r'(?:ساعة|نص ساعة|ساعتين|كل يوم|يوميا).*'), '').trim() ?? skill;
+        skill = match
+                .group(1)
+                ?.replaceAll(
+                    RegExp(r'(?:ساعة|نص ساعة|ساعتين|كل يوم|يوميا).*'), '')
+                .trim() ??
+            skill;
         if (skill.isEmpty) skill = 'مهارة تقنية';
       }
 
       int dailyMin = 60;
-      if (normalizedFull.contains('نص ساعة') || normalizedFull.contains('30 دقيقة') || normalizedFull.contains('30 د')) {
+      if (normalizedFull.contains('نص ساعة') ||
+          normalizedFull.contains('30 دقيقة') ||
+          normalizedFull.contains('30 د')) {
         dailyMin = 30;
-      } else if (normalizedFull.contains('ساعتين') || normalizedFull.contains('120 دقيقة')) {
+      } else if (normalizedFull.contains('ساعتين') ||
+          normalizedFull.contains('120 دقيقة')) {
         dailyMin = 120;
       } else if (normalizedFull.contains('ساعة')) {
         dailyMin = 60;
@@ -421,9 +460,11 @@ class CommandExecutionRouter {
       String? anchor;
       if (normalizedFull.contains('بعد العشاء')) {
         anchor = 'after_isha';
-      } else if (normalizedFull.contains('بعد الفجر') || normalizedFull.contains('الصبح')) {
+      } else if (normalizedFull.contains('بعد الفجر') ||
+          normalizedFull.contains('الصبح')) {
         anchor = 'morning';
-      } else if (normalizedFull.contains('بليل') || normalizedFull.contains('المساء')) {
+      } else if (normalizedFull.contains('بليل') ||
+          normalizedFull.contains('المساء')) {
         anchor = 'evening';
       }
 
@@ -526,10 +567,12 @@ class CommandExecutionRouter {
 
     String reply;
     if (heOwes && !youOwe) {
-      reply = 'تمام،$who عليه فلوس لك. قوللي المبلغ كام وأنا أسجله في دفتر$who، '
+      reply =
+          'تمام،$who عليه فلوس لك. قوللي المبلغ كام وأنا أسجله في دفتر$who، '
           'وتقدر تسجله من تبويب «الناس» لو تحب.';
     } else if (youOwe && !heOwes) {
-      reply = 'تمام، أنت اللي عليك فلوس$who. قوللي المبلغ كام وأنا أسجله في دفتر$who.';
+      reply =
+          'تمام، أنت اللي عليك فلوس$who. قوللي المبلغ كام وأنا أسجله في دفتر$who.';
     } else {
       reply = 'تمام، فلوس بينك وبين$who. السؤال الوحيد اللي يحددها: '
           'هو اللي عليه فلوس لك، ولا أنت اللي عليه؟';
@@ -547,10 +590,45 @@ class CommandExecutionRouter {
   /// كلمة بتدل على العلاقة، من غير كلمات الحشو.
   String _extractDebtPersonName(String text) {
     const stop = {
-      'في', 'حاجه', 'حاجة', 'عندي', 'عند', 'بيني', 'وبين', 'بين', 'مع', 'عليه',
-      'عليا', 'ليا', 'ليه', 'هو', 'انا', 'أنا', 'فلوس', 'جنيه', 'حساب', 'شخص',
-      'واحد', 'حد', 'اللي', 'مش', 'بس', 'عايز', 'اقصد', 'أقصد', 'لا', 'ان', 'إن',
-      'سلفته', 'سلفت', 'استلفت', 'من', 'مني', 'منه', 'خد', 'خدت',
+      'في',
+      'حاجه',
+      'حاجة',
+      'عندي',
+      'عند',
+      'بيني',
+      'وبين',
+      'بين',
+      'مع',
+      'عليه',
+      'عليا',
+      'ليا',
+      'ليه',
+      'هو',
+      'انا',
+      'أنا',
+      'فلوس',
+      'جنيه',
+      'حساب',
+      'شخص',
+      'واحد',
+      'حد',
+      'اللي',
+      'مش',
+      'بس',
+      'عايز',
+      'اقصد',
+      'أقصد',
+      'لا',
+      'ان',
+      'إن',
+      'سلفته',
+      'سلفت',
+      'استلفت',
+      'من',
+      'مني',
+      'منه',
+      'خد',
+      'خدت',
     };
     final words = text.split(RegExp(r'\s+'));
     final tail = <String>[];
@@ -578,9 +656,12 @@ class CommandExecutionRouter {
     String work = text;
     DateTime atTen(DateTime d) => DateTime(d.year, d.month, d.day, 10);
     final nDays = RegExp(r'بعد\s+(\d{1,3})\s*(يوم|ايام|أيام)').firstMatch(text);
-    final nWeeks = RegExp(r'بعد\s+(\d{1,2})\s*(أسبوع|اسبوع|أسابيع|اسابيع)').firstMatch(text);
+    final nWeeks = RegExp(r'بعد\s+(\d{1,2})\s*(أسبوع|اسبوع|أسابيع|اسابيع)')
+        .firstMatch(text);
     final nMonths = RegExp(r'بعد\s+(\d{1,2})\s*(شهر|شهور)').firstMatch(text);
-    final word = RegExp(r'بعد\s+(يومين|يوم|أسبوعين|اسبوعين|أسبوع|اسبوع|شهرين|شهر)').firstMatch(text);
+    final word =
+        RegExp(r'بعد\s+(يومين|يوم|أسبوعين|اسبوعين|أسبوع|اسبوع|شهرين|شهر)')
+            .firstMatch(text);
     final dom = RegExp(r'يوم\s+(\d{1,2})(?!\d)').firstMatch(text);
     if (nDays != null) {
       due = atTen(now.add(Duration(days: int.parse(nDays.group(1)!))));
@@ -589,11 +670,18 @@ class CommandExecutionRouter {
       due = atTen(now.add(Duration(days: 7 * int.parse(nWeeks.group(1)!))));
       work = work.replaceFirst(nWeeks.group(0)!, ' ');
     } else if (nMonths != null) {
-      due = atTen(DateTime(now.year, now.month + int.parse(nMonths.group(1)!), now.day));
+      due = atTen(DateTime(
+          now.year, now.month + int.parse(nMonths.group(1)!), now.day));
       work = work.replaceFirst(nMonths.group(0)!, ' ');
     } else if (word != null) {
       final w = word.group(1)!;
-      final days = w == 'يومين' ? 2 : (w == 'يوم' ? 1 : (w.contains('أسبوعين') || w.contains('اسبوعين') ? 14 : (w.contains('سبوع') ? 7 : (w == 'شهرين' ? 60 : 30))));
+      final days = w == 'يومين'
+          ? 2
+          : (w == 'يوم'
+              ? 1
+              : (w.contains('أسبوعين') || w.contains('اسبوعين')
+                  ? 14
+                  : (w.contains('سبوع') ? 7 : (w == 'شهرين' ? 60 : 30))));
       due = atTen(now.add(Duration(days: days)));
       work = work.replaceFirst(word.group(0)!, ' ');
     } else if (RegExp(r'بعد\s+بكر[ةه]').hasMatch(text)) {
@@ -605,7 +693,8 @@ class CommandExecutionRouter {
       final d = int.parse(dom.group(1)!);
       if (d >= 1 && d <= 31) {
         var cand = DateTime(now.year, now.month, d);
-        if (cand.day != d || cand.isBefore(DateTime(now.year, now.month, now.day))) {
+        if (cand.day != d ||
+            cand.isBefore(DateTime(now.year, now.month, now.day))) {
           cand = DateTime(now.year, now.month + 1, d);
         }
         due = atTen(cand);
@@ -617,28 +706,49 @@ class CommandExecutionRouter {
     // Amounts (the duration number is already removed from [work]).
     double? received;
     double? total;
-    final recM = RegExp(r'(?:استلمت|قبضت|خدت|أخدت|اخدت|دفعلي|دفع\s+لي|عربون|مقدم)\s*(?:عربون|مقدم|مبلغ)?\s*(\d+(?:\.\d+)?)').firstMatch(work);
+    final recM = RegExp(
+            r'(?:استلمت|قبضت|خدت|أخدت|اخدت|دفعلي|دفع\s+لي|عربون|مقدم)\s*(?:عربون|مقدم|مبلغ)?\s*(\d+(?:\.\d+)?)')
+        .firstMatch(work);
     if (recM != null) received = double.tryParse(recM.group(1)!);
-    final totM = RegExp(r'(?:اتفقنا\s+(?:على|ب|بـ)|المبلغ(?:\s+الكلي)?|الإجمالي|اجمالي|السعر|قيمة\s+المشروع|بسعر|بـ|كله)\s*(?:على|الكلي|كله)?\s*(\d+(?:\.\d+)?)').firstMatch(work);
+    final totM = RegExp(
+            r'(?:اتفقنا\s+(?:على|ب|بـ)|المبلغ(?:\s+الكلي)?|الإجمالي|اجمالي|السعر|قيمة\s+المشروع|بسعر|بـ|كله)\s*(?:على|الكلي|كله)?\s*(\d+(?:\.\d+)?)')
+        .firstMatch(work);
     if (totM != null) total = double.tryParse(totM.group(1)!);
     if (received == null && total == null) {
       final any = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(work);
       if (any != null) received = double.tryParse(any.group(1)!);
     }
     if (received != null && total != null && received > total) {
-      final t = received; received = total; total = t;
+      final t = received;
+      received = total;
+      total = t;
     }
 
     // Client and title.
-    const stop = {'عميل', 'العميل', 'النهارده', 'النهاردة', 'بكرة', 'بكره', 'مشروع', 'شغلة', 'شغلانة'};
+    const stop = {
+      'عميل',
+      'العميل',
+      'النهارده',
+      'النهاردة',
+      'بكرة',
+      'بكره',
+      'مشروع',
+      'شغلة',
+      'شغلانة'
+    };
     String client = '';
-    final cM = RegExp(r'(?:العميل|عميل|الأستاذ|الاستاذ|المهندس|دكتور|الدكتور)\s+([\u0621-\u064A]{2,20})').firstMatch(work) ??
-        RegExp(r'(?:^|\s)من\s+([\u0621-\u064A]{2,20})').firstMatch(work);
+    final cM =
+        RegExp(r'(?:العميل|عميل|الأستاذ|الاستاذ|المهندس|دكتور|الدكتور)\s+([\u0621-\u064A]{2,20})')
+                .firstMatch(work) ??
+            RegExp(r'(?:^|\s)من\s+([\u0621-\u064A]{2,20})').firstMatch(work);
     if (cM != null && !stop.contains(cM.group(1))) client = cM.group(1)!;
     String title = '';
-    final tM = RegExp(r'(?:مشروع|شغلة|شغلانة)\s+(?!من\b|عند\b|للعميل|لعميل|مع\b)([\u0621-\u064A ]{2,30}?)(?=\s+(?:من|عند|للعميل|لعميل|لـ|و|هسلم|هسلّم|استلمت|بـ|ب|مع)(?:\s|$)|\s*\d|$)').firstMatch(work);
+    final tM = RegExp(
+            r'(?:مشروع|شغلة|شغلانة)\s+(?!من\b|عند\b|للعميل|لعميل|مع\b)([\u0621-\u064A ]{2,30}?)(?=\s+(?:من|عند|للعميل|لعميل|لـ|و|هسلم|هسلّم|استلمت|بـ|ب|مع)(?:\s|$)|\s*\d|$)')
+        .firstMatch(work);
     if (tM != null) title = tM.group(1)!.trim();
-    if (title.isEmpty) title = client.isNotEmpty ? 'مشروع $client' : 'مشروع فريلانس';
+    if (title.isEmpty)
+      title = client.isNotEmpty ? 'مشروع $client' : 'مشروع فريلانس';
 
     final project = ParsedProjectItem(
       client: client,
@@ -688,13 +798,15 @@ class CommandExecutionRouter {
       String clause, DateTime now, List<ParsedCommitmentItem> out) {
     if (!(clause.contains('جمعية') || clause.contains('جمعيه'))) return false;
     if (clause.contains('دفعت') || clause.contains('صرفت')) return false;
-    final months = RegExp(r'(\d{1,3})\s*(?:شهر|شهور|أشهر|اشهر|شهرا)').firstMatch(clause);
+    final months =
+        RegExp(r'(\d{1,3})\s*(?:شهر|شهور|أشهر|اشهر|شهرا)').firstMatch(clause);
     if (months == null) return false;
     final n = int.parse(months.group(1)!);
     if (n < 1 || n > 120) return false;
     final rest = clause.replaceFirst(months.group(0)!, ' ');
     final dayMatch = RegExp(r'يوم\s*(\d{1,2})').firstMatch(rest);
-    final restNoDay = dayMatch == null ? rest : rest.replaceFirst(dayMatch.group(0)!, ' ');
+    final restNoDay =
+        dayMatch == null ? rest : rest.replaceFirst(dayMatch.group(0)!, ' ');
     final amt = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(restNoDay);
     if (amt == null) return false;
     final amount = double.tryParse(amt.group(1)!) ?? 0;
@@ -741,7 +853,8 @@ class CommandExecutionRouter {
     final hasNumber = RegExp(r'\d').hasMatch(body);
     final hasQuestionWord = body.contains('؟') ||
         body.contains('?') ||
-        RegExp(r'(?:^|\s)(?:كام|مين|إيه|ايه|فين|إمتى|امتى|قد إيه|قد ايه|كم|هل|قولي|قلي|عرفني|وريني|طمني|ملخص|أخبار|اخبار)(?:\s|$)').hasMatch(body);
+        RegExp(r'(?:^|\s)(?:كام|مين|إيه|ايه|فين|إمتى|امتى|قد إيه|قد ايه|كم|هل|قولي|قلي|عرفني|وريني|طمني|ملخص|أخبار|اخبار)(?:\s|$)')
+            .hasMatch(body);
 
     if (hasNumber && !hasQuestionWord) {
       return false;
@@ -788,7 +901,8 @@ class CommandExecutionRouter {
     s = s.replaceAll(RegExp(r'[،,;؛\n+]+'), ' | ');
     // Common STT misrecognition: "هو <number>" instead of "و <number>"
     s = s.replaceAllMapped(
-      RegExp(r'(?:^|\s)هو\s+(?=\d+|عندي|في|صرفت|دفعت|اشتريت|عليا|ليا|ميعاد|موعد)'),
+      RegExp(
+          r'(?:^|\s)هو\s+(?=\d+|عندي|في|صرفت|دفعت|اشتريت|عليا|ليا|ميعاد|موعد)'),
       (m) => ' | ',
     );
     // Split on conjunctions before new intent triggers or numbers
@@ -801,18 +915,37 @@ class CommandExecutionRouter {
     );
     // Also split when "عندي" starts a new mid-sentence event clause
     s = s.replaceAllMapped(
-      RegExp(r'(?<=[^\s|])\s+(?=عندي\s+(?:ميعاد|موعد|درس|حصة|حصه|محاضرة|كشف|دكتور|شغل|اجتماع|مشوار|امتحان))'),
+      RegExp(
+          r'(?<=[^\s|])\s+(?=عندي\s+(?:ميعاد|موعد|درس|حصة|حصه|محاضرة|كشف|دكتور|شغل|اجتماع|مشوار|امتحان))'),
       (m) => ' | ',
     );
 
-    return s.split('|').map((c) => c.trim()).where((c) => c.isNotEmpty).toList();
+    return s
+        .split('|')
+        .map((c) => c.trim())
+        .where((c) => c.isNotEmpty)
+        .toList();
   }
 
   /// كلمات تاريخ لو جت ملزوقة في الرقم تبقى الرقم بتاعها مش بتاع الساعة
   /// («يوم 9» مش الساعة 9). الحشو العادي زي «بالظبط» و«حوالي» مش هنا.
   static const List<String> _clockFillBreakers = <String>[
-    'يوم', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'بعد', 'شهر', 'شهور',
-    'اسبوع', 'أسبوع', 'الاسبوع', 'الأسبوع', 'الجاي', 'الجاية', 'السنة', 'السنه',
+    'يوم',
+    'بكرة',
+    'بكره',
+    'النهاردة',
+    'النهارده',
+    'بعد',
+    'شهر',
+    'شهور',
+    'اسبوع',
+    'أسبوع',
+    'الاسبوع',
+    'الأسبوع',
+    'الجاي',
+    'الجاية',
+    'السنة',
+    'السنه',
   ];
 
   /// بيقرا الساعة وبيسمح بكلمات حشو بين «الساعة» والرقم، عشان «الساعه
@@ -834,7 +967,8 @@ class CommandExecutionRouter {
     // من غير «الساعة» خالص: «موعد دكتور أسنان 12:05». النقطتين بتخلّيه ساعة
     // أكيد، فمش منطقي نرميه ونقول مفيش وقت.
     // مجموعة أولى فاضية عشان نفس ترقيم المجموعات اللي فوق (1 حشو، 2 ساعة، 3 دقايق).
-    final bare = RegExp(r'(?<![\d:])((?:))(\d{1,2}):(\d{2})(?![\d:])').firstMatch(clause);
+    final bare = RegExp(r'(?<![\d:])((?:))(\d{1,2}):(\d{2})(?![\d:])')
+        .firstMatch(clause);
     if (bare != null) return bare;
     return null;
   }
@@ -861,7 +995,8 @@ class CommandExecutionRouter {
       final v = int.tryParse(hours.group(1) ?? '');
       if (v != null && v > 0 && v <= 24) return v * 60;
     }
-    final mins = RegExp(r'(\d{1,3})\s*(?:دقيقة|دقيقه|دقايق|دقائق)').firstMatch(clause);
+    final mins =
+        RegExp(r'(\d{1,3})\s*(?:دقيقة|دقيقه|دقايق|دقائق)').firstMatch(clause);
     if (mins != null) {
       final v = int.tryParse(mins.group(1) ?? '');
       if (v != null && v > 0 && v <= 600) return v;
@@ -875,11 +1010,46 @@ class CommandExecutionRouter {
 
   /// كلمات مش أسماء ناس لو جت بعد «دكتور».
   static const List<String> _nameStopWords = <String>[
-    'عيادة', 'عياده', 'كشف', 'بكرة', 'بكره', 'النهاردة', 'النهارده', 'يوم',
-    'بعد', 'الساعة', 'الساعه', 'الصبح', 'بليل', 'بالظبط', 'بالضبط', 'كمان',
-    'حوالي', 'تقريبا', 'تقريباً', 'تقريبًا', 'في', 'عند', 'مع', 'على', 'علي',
-    'اللي', 'الجاي', 'الجاية', 'اسنان', 'أسنان', 'عيون', 'باطنة', 'باطنه',
-    'عظام', 'جلدية', 'جلديه', 'أطفال', 'اطفال', 'اسه', 'الاسنان',
+    'عيادة',
+    'عياده',
+    'كشف',
+    'بكرة',
+    'بكره',
+    'النهاردة',
+    'النهارده',
+    'يوم',
+    'بعد',
+    'الساعة',
+    'الساعه',
+    'الصبح',
+    'بليل',
+    'بالظبط',
+    'بالضبط',
+    'كمان',
+    'حوالي',
+    'تقريبا',
+    'تقريباً',
+    'تقريبًا',
+    'في',
+    'عند',
+    'مع',
+    'على',
+    'علي',
+    'اللي',
+    'الجاي',
+    'الجاية',
+    'اسنان',
+    'أسنان',
+    'عيون',
+    'باطنة',
+    'باطنه',
+    'عظام',
+    'جلدية',
+    'جلديه',
+    'أطفال',
+    'اطفال',
+    'اسه',
+    'الاسنان',
   ];
 
   /// اسم الدكتور من الجملة نفسها: «الدكتور محمود» -> محمود. التخصصات
@@ -901,12 +1071,19 @@ class CommandExecutionRouter {
 
   /// الوقت اللي طلع من الجملة، وهل هو فعلاً من كلام المستخدم (ساعة قالها أو
   /// وقت صلاة قاله) ولا مجرد مكان فاضي بيتحط في الشاشة عشان يختار.
-  _ClauseTime _resolveClauseDateTime(String clause, DateTime now, Map<String, String>? prayerTimes) {
+  _ClauseTime _resolveClauseDateTime(
+      String clause, DateTime now, Map<String, String>? prayerTimes) {
     // 1. Determine day offset
     var dayOffset = 0;
-    if (clause.contains('بعد بكرة') || clause.contains('بعد بكره') || clause.contains('ba3d bokra')) {
+    if (clause.contains('بعد بكرة') ||
+        clause.contains('بعد بكره') ||
+        clause.contains('ba3d bokra')) {
       dayOffset = 2;
-    } else if (clause.contains('بكرة') || clause.contains('بكره') || clause.contains('غدا') || clause.contains('غداً') || clause.contains('bokra')) {
+    } else if (clause.contains('بكرة') ||
+        clause.contains('بكره') ||
+        clause.contains('غدا') ||
+        clause.contains('غداً') ||
+        clause.contains('bokra')) {
       dayOffset = 1;
     } else {
       // Check explicit Arabic weekday names
@@ -938,7 +1115,8 @@ class CommandExecutionRouter {
       }
     }
 
-    final baseDay = DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
+    final baseDay =
+        DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
 
     // 2. Check Prayer Time Anchor (use defaults if Muslim Mode is off)
     final effectivePrayers = prayerTimes ??
@@ -974,14 +1152,17 @@ class CommandExecutionRouter {
     };
 
     for (final entry in prayerKeywords.entries) {
-      if (clause.contains('قبل ${entry.key}') || clause.contains('بعد ${entry.key}')) {
+      if (clause.contains('قبل ${entry.key}') ||
+          clause.contains('بعد ${entry.key}')) {
         final pTime = parsePrayer(entry.value);
         if (pTime != null) {
           final isBefore = clause.contains('قبل ${entry.key}');
-          var deltaMinutes = entry.value == 'fajr' ? 30 : (entry.value == 'maghrib' ? 15 : 20);
+          var deltaMinutes =
+              entry.value == 'fajr' ? 30 : (entry.value == 'maghrib' ? 15 : 20);
           if (clause.contains('بساعة') || clause.contains('بساعه')) {
             deltaMinutes = 60;
-          } else if (clause.contains('بنص ساعة') || clause.contains('بنصف ساعة')) {
+          } else if (clause.contains('بنص ساعة') ||
+              clause.contains('بنصف ساعة')) {
             deltaMinutes = 30;
           }
           return _ClauseTime(
@@ -1023,13 +1204,19 @@ class CommandExecutionRouter {
           clause.contains('بعد الضحي');
       final hasMeridiem = isMorning || isExplicitNight || isAfterNoon;
 
-      // «الساعة 9» من غير «الصبح» ولا «بالليل»: بنختار أقرب فرصة جاية
-      // (النهاردة الصبح، النهاردة بالليل، ولا بكرة الصبح)، وبنعلّمها تخمين
-      // عشان تطلع في الشاشة بالبرتقالي وتتغيّر بلمسة واحدة.
-      DateTime nearestFuture(int amHour) {
-        final am = DateTime(baseDay.year, baseDay.month, baseDay.day, amHour, minute);
+      // «الساعة 5» من غير «الصبح» ولا «بالليل»: مفيش حد بيقصد 5 الصبح،
+      // فالساعات من 1 لـ 7 معناها بعد الضهر. من 8 لـ 11 بنميل للصبح لو
+      // لسه وقتنا قبل الضهر، وإلا بالليل. وكلها بتتعلّم تخمين عشان تطلع
+      // بالبرتقالي في الشاشة وتتغيّر بلمسة واحدة.
+      DateTime bareHour(int rawHour) {
+        final am =
+            DateTime(baseDay.year, baseDay.month, baseDay.day, rawHour, minute);
         final pm = am.add(const Duration(hours: 12));
-        if (am.isAfter(now)) return am;
+        if (rawHour >= 1 && rawHour <= 7) {
+          if (pm.isAfter(now)) return pm;
+          return pm.add(const Duration(days: 1));
+        }
+        if (now.hour < 12 && am.isAfter(now)) return am;
         if (pm.isAfter(now)) return pm;
         return am.add(const Duration(days: 1));
       }
@@ -1037,13 +1224,18 @@ class CommandExecutionRouter {
       var hour = rawH;
       var guessed = false;
       if (rawH >= 1 && rawH <= 11 && !hasMeridiem) {
-        return _ClauseTime(nearestFuture(rawH), true, guess: true);
+        return _ClauseTime(bareHour(rawH), true, guess: true);
       }
       if (rawH == 12 && !hasMeridiem) {
-        final noon = DateTime(baseDay.year, baseDay.month, baseDay.day, 12, minute);
-        final midnight = DateTime(baseDay.year, baseDay.month, baseDay.day, 0, minute);
-        final nextMidnight = midnight.isAfter(now) ? midnight : midnight.add(const Duration(days: 1));
-        return _ClauseTime(noon.isAfter(now) ? noon : nextMidnight, true, guess: true);
+        final noon =
+            DateTime(baseDay.year, baseDay.month, baseDay.day, 12, minute);
+        final midnight =
+            DateTime(baseDay.year, baseDay.month, baseDay.day, 0, minute);
+        final nextMidnight = midnight.isAfter(now)
+            ? midnight
+            : midnight.add(const Duration(days: 1));
+        return _ClauseTime(noon.isAfter(now) ? noon : nextMidnight, true,
+            guess: true);
       }
       if (rawH >= 1 && rawH <= 11) {
         if (!isMorning || isExplicitNight) {
@@ -1065,14 +1257,16 @@ class CommandExecutionRouter {
       }
 
       return _ClauseTime(
-          DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute), true,
+          DateTime(baseDay.year, baseDay.month, baseDay.day, hour % 24, minute),
+          true,
           guess: guessed);
     }
 
     // 4. مفيش وقت في كلام المستخدم: بنرجّع مكان فاضي (بداية اليوم المستهدف)
     // ومش «وقت» — الشاشة بتقول «مش محدد» والمستخدم هو اللي يختار. مفيش
     // now + ساعتين ولا 18:00 ثابتة تتحسب كأنه قالها.
-    return _ClauseTime(DateTime(baseDay.year, baseDay.month, baseDay.day), false);
+    return _ClauseTime(
+        DateTime(baseDay.year, baseDay.month, baseDay.day), false);
   }
 
   void _parseSingleClause({
@@ -1109,8 +1303,17 @@ class CommandExecutionRouter {
         clause.contains('أسنان') ||
         clause.contains('doctor');
 
-    final isWork = clause.contains('شغل') || clause.contains('شفت') || clause.contains('دوام') || clause.contains('اجتماع') || clause.contains('work');
-    final isStudy = clause.contains('مذاكرة') || clause.contains('مذاكره') || clause.contains('هذاكر') || clause.contains('مراجعة') || clause.contains('مراجعه') || clause.contains('mozakra');
+    final isWork = clause.contains('شغل') ||
+        clause.contains('شفت') ||
+        clause.contains('دوام') ||
+        clause.contains('اجتماع') ||
+        clause.contains('work');
+    final isStudy = clause.contains('مذاكرة') ||
+        clause.contains('مذاكره') ||
+        clause.contains('هذاكر') ||
+        clause.contains('مراجعة') ||
+        clause.contains('مراجعه') ||
+        clause.contains('mozakra');
     final isGeneralAppt = clause.contains('ميعاد') ||
         clause.contains('موعد') ||
         clause.contains('مشوار') ||
@@ -1129,21 +1332,34 @@ class CommandExecutionRouter {
       if (isClass) {
         // مفيش «مادة دراسية» افتراضية: لو مقلش المادة، العنوان يبقى «حصة» بس.
         var subject = '';
-        if (clause.contains('فيزيا') || clause.contains('physics')) subject = 'فيزياء';
-        if (clause.contains('كيميا') || clause.contains('chemistry')) subject = 'كيمياء';
-        if (clause.contains('رياضة') || clause.contains('رياضه') || clause.contains('رياضيات') || clause.contains('math')) subject = 'رياضيات';
-        if (clause.contains('عربي') || clause.contains('arabic')) subject = 'لغة عربية';
-        if (clause.contains('انجليزي') || clause.contains('english')) subject = 'لغة إنجليزية';
-        if (clause.contains('برمجة') || clause.contains('برمجه') || clause.contains('coding')) subject = 'برمجة';
-        if (clause.contains('احياء') || clause.contains('أحياء')) subject = 'أحياء';
+        if (clause.contains('فيزيا') || clause.contains('physics'))
+          subject = 'فيزياء';
+        if (clause.contains('كيميا') || clause.contains('chemistry'))
+          subject = 'كيمياء';
+        if (clause.contains('رياضة') ||
+            clause.contains('رياضه') ||
+            clause.contains('رياضيات') ||
+            clause.contains('math')) subject = 'رياضيات';
+        if (clause.contains('عربي') || clause.contains('arabic'))
+          subject = 'لغة عربية';
+        if (clause.contains('انجليزي') || clause.contains('english'))
+          subject = 'لغة إنجليزية';
+        if (clause.contains('برمجة') ||
+            clause.contains('برمجه') ||
+            clause.contains('coding')) subject = 'برمجة';
+        if (clause.contains('احياء') || clause.contains('أحياء'))
+          subject = 'أحياء';
 
         // كلمة المستخدم بتغلب: لو قال «محاضرة» أو «حصة» بنسيبها زي ما قال.
         // لو مقلش، بنستخدم كلمة مرحلته: محاضرة للجامعة، كورس للخريج، حصة للمدرسة.
         final vocab = StageVocabulary.forStage(stage);
-        final saidLecture = clause.contains('محاضرة') || clause.contains('محاضره');
-        final saidLesson =
-            clause.contains('حصة') || clause.contains('حصه') || clause.contains('درس');
-        final sessionWord = saidLecture ? 'محاضرة' : (saidLesson ? 'حصة' : vocab.session);
+        final saidLecture =
+            clause.contains('محاضرة') || clause.contains('محاضره');
+        final saidLesson = clause.contains('حصة') ||
+            clause.contains('حصه') ||
+            clause.contains('درس');
+        final sessionWord =
+            saidLecture ? 'محاضرة' : (saidLesson ? 'حصة' : vocab.session);
         events.add(ParsedEventItem(
           title: subject.isEmpty ? sessionWord : '$sessionWord $subject',
           category: 'class_lesson',
@@ -1155,12 +1371,18 @@ class CommandExecutionRouter {
         ));
       } else if (isDoctor) {
         String specialty = '';
-        if (clause.contains('اسنان') || clause.contains('أسنان')) specialty = 'أسنان';
-        else if (clause.contains('عيون')) specialty = 'عيون';
-        else if (clause.contains('باطنة') || clause.contains('باطنه')) specialty = 'باطنة';
-        else if (clause.contains('عظام')) specialty = 'عظام';
-        else if (clause.contains('جلدية') || clause.contains('جلديه')) specialty = 'جلدية';
-        else if (clause.contains('أطفال') || clause.contains('اطفال')) specialty = 'أطفال';
+        if (clause.contains('اسنان') || clause.contains('أسنان'))
+          specialty = 'أسنان';
+        else if (clause.contains('عيون'))
+          specialty = 'عيون';
+        else if (clause.contains('باطنة') || clause.contains('باطنه'))
+          specialty = 'باطنة';
+        else if (clause.contains('عظام'))
+          specialty = 'عظام';
+        else if (clause.contains('جلدية') || clause.contains('جلديه'))
+          specialty = 'جلدية';
+        else if (clause.contains('أطفال') || clause.contains('اطفال'))
+          specialty = 'أطفال';
 
         // اسم الدكتور جزء من الميعاد: «الدكتور محمود» مش «موعد كشف طبي».
         // التخصص بيفضل تلميح جنبه، مش بديل عن الاسم.
@@ -1173,7 +1395,8 @@ class CommandExecutionRouter {
         events.add(ParsedEventItem(
           title: title,
           category: 'appointment',
-          instructorOrPlace: doctorName.isNotEmpty ? 'الدكتور $doctorName' : null,
+          instructorOrPlace:
+              doctorName.isNotEmpty ? 'الدكتور $doctorName' : null,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1189,7 +1412,9 @@ class CommandExecutionRouter {
           reminderType: 'voice_call',
         ));
       } else if (isStudy) {
-        final isCall = clause.contains('رن') || clause.contains('كلمني') || clause.contains('مكالمة');
+        final isCall = clause.contains('رن') ||
+            clause.contains('كلمني') ||
+            clause.contains('مكالمة');
         events.add(ParsedEventItem(
           title: 'جلسة مذاكرة وتركيز',
           category: 'study_session',
@@ -1224,7 +1449,8 @@ class CommandExecutionRouter {
       }
 
       // Only continue to check money inside this same clause if it explicitly mentions currency ("جنيه" / "egp")
-      if (!RegExp(r'(?:جنيه|جنية|geneh|egp|ج\.م)', caseSensitive: false).hasMatch(clause)) {
+      if (!RegExp(r'(?:جنيه|جنية|geneh|egp|ج\.م)', caseSensitive: false)
+          .hasMatch(clause)) {
         return;
       }
     }
@@ -1236,8 +1462,13 @@ class CommandExecutionRouter {
     if (amount <= 0) return;
 
     // 1. Repayments: "أحمد رجعلي 300 جنيه" or "سددت لمحمد 200"
-    if (clause.contains('رجعلي') || clause.contains('رجع لي') || clause.contains('سددلي') || clause.contains('سدد لي') || clause.contains('ردلي')) {
-      final name = _extractPersonBeforeOrAfter(clause, ['رجعلي', 'رجع لي', 'سددلي', 'سدد لي', 'ردلي']);
+    if (clause.contains('رجعلي') ||
+        clause.contains('رجع لي') ||
+        clause.contains('سددلي') ||
+        clause.contains('سدد لي') ||
+        clause.contains('ردلي')) {
+      final name = _extractPersonBeforeOrAfter(
+          clause, ['رجعلي', 'رجع لي', 'سددلي', 'سدد لي', 'ردلي']);
       debts.add(ParsedDebtItem(
         personName: name,
         direction: 'repayment_received',
@@ -1248,7 +1479,8 @@ class CommandExecutionRouter {
     }
 
     if (clause.contains('سددت') || clause.contains('رديت')) {
-      final name = _extractPersonName(clause, ['سددت لـ', 'سددت ل', 'رديت لـ', 'رديت ل', 'لـ', 'ل']);
+      final name = _extractPersonName(
+          clause, ['سددت لـ', 'سددت ل', 'رديت لـ', 'رديت ل', 'لـ', 'ل']);
       debts.add(ParsedDebtItem(
         personName: name,
         direction: 'repayment_paid',
@@ -1259,13 +1491,21 @@ class CommandExecutionRouter {
     }
 
     // 2. Borrowed from them: "عليا 500 لمحمد", "محمد ليه 500", "استلفت 500 من كريم", "سلفني"
-    final nameBeforeLeehMatch = RegExp(r'([A-Za-z0-9\u0621-\u064A]+)\s+(?:ليه|leeh)\s+(\d+(?:\.\d+)?)').firstMatch(clause);
-    final debtOweNameFirstMatch = RegExp(r'(?:عليا|3leya|3alaya)\s+(?:لـ|ل|le)\s*([A-Za-z0-9\u0621-\u064A]+)\s+(\d+(?:\.\d+)?)').firstMatch(clause);
+    final nameBeforeLeehMatch =
+        RegExp(r'([A-Za-z0-9\u0621-\u064A]+)\s+(?:ليه|leeh)\s+(\d+(?:\.\d+)?)')
+            .firstMatch(clause);
+    final debtOweNameFirstMatch = RegExp(
+            r'(?:عليا|3leya|3alaya)\s+(?:لـ|ل|le)\s*([A-Za-z0-9\u0621-\u064A]+)\s+(\d+(?:\.\d+)?)')
+        .firstMatch(clause);
 
     if (nameBeforeLeehMatch != null) {
       var rawName = nameBeforeLeehMatch.group(1)!;
-      if (rawName.startsWith('و') && rawName.length > 2) rawName = rawName.substring(1);
-      final name = (rawName == 'عليا' || rawName == '3alaya' || rawName == '3leya') ? 'معارف' : rawName;
+      if (rawName.startsWith('و') && rawName.length > 2)
+        rawName = rawName.substring(1);
+      final name =
+          (rawName == 'عليا' || rawName == '3alaya' || rawName == '3leya')
+              ? 'معارف'
+              : rawName;
       debts.add(ParsedDebtItem(
         personName: name,
         direction: 'borrowed_from_them',
@@ -1277,7 +1517,8 @@ class CommandExecutionRouter {
 
     if (debtOweNameFirstMatch != null) {
       var rawName = debtOweNameFirstMatch.group(1)!;
-      if (rawName.startsWith('و') && rawName.length > 2) rawName = rawName.substring(1);
+      if (rawName.startsWith('و') && rawName.length > 2)
+        rawName = rawName.substring(1);
       debts.add(ParsedDebtItem(
         personName: rawName,
         direction: 'borrowed_from_them',
@@ -1293,7 +1534,20 @@ class CommandExecutionRouter {
         clause.contains('3leya') ||
         clause.contains('3alaya') ||
         clause.contains('3ali leeh')) {
-      final name = _extractPersonName(clause, ['من', 'لمصطفى', 'لمحمد', 'لأحمد', 'لعلي', 'عليا لـ', 'عليا ل', '3ali leeh', '3leya le', 'لـ', 'ل', 'le']);
+      final name = _extractPersonName(clause, [
+        'من',
+        'لمصطفى',
+        'لمحمد',
+        'لأحمد',
+        'لعلي',
+        'عليا لـ',
+        'عليا ل',
+        '3ali leeh',
+        '3leya le',
+        'لـ',
+        'ل',
+        'le'
+      ]);
       debts.add(ParsedDebtItem(
         personName: name,
         direction: 'borrowed_from_them',
@@ -1304,8 +1558,11 @@ class CommandExecutionRouter {
     }
 
     // 3. Lent to them: "سلفت كريم 500", "ليا عنده 500"
-    if (clause.contains('ليا عند') || clause.contains('سلفته') || clause.contains('سلفت')) {
-      final name = _extractPersonName(clause, ['ليا عند', 'سلفته ل', 'سلفته', 'سلفت', 'عند']);
+    if (clause.contains('ليا عند') ||
+        clause.contains('سلفته') ||
+        clause.contains('سلفت')) {
+      final name = _extractPersonName(
+          clause, ['ليا عند', 'سلفته ل', 'سلفته', 'سلفت', 'عند']);
       debts.add(ParsedDebtItem(
         personName: name,
         direction: 'lent_to_them',
@@ -1317,7 +1574,8 @@ class CommandExecutionRouter {
 
     // 4. Income vs Expense Transactions
     // e.g. "500 جنيه من كريم", "قبضت 2000", "جالي 500 من أحمد" -> Income
-    final hasFromPerson = RegExp(r'(?:^|\s)من\s+([A-Za-z\u0621-\u064A]{2,25})').firstMatch(clause);
+    final hasFromPerson = RegExp(r'(?:^|\s)من\s+([A-Za-z\u0621-\u064A]{2,25})')
+        .firstMatch(clause);
     final isExplicitExpense = clause.contains('صرفت') ||
         clause.contains('دفعت') ||
         clause.contains('اشتريت') ||
@@ -1344,7 +1602,9 @@ class CommandExecutionRouter {
 
     if (isExplicitIncome) {
       final fromName = hasFromPerson?.group(1)?.trim();
-      final note = fromName != null && fromName.isNotEmpty ? 'من $fromName' : _cleanClauseNote(clause);
+      final note = fromName != null && fromName.isNotEmpty
+          ? 'من $fromName'
+          : _cleanClauseNote(clause);
       txs.add(ParsedTransactionItem(
         type: 'income',
         amount: amount,
@@ -1365,16 +1625,21 @@ class CommandExecutionRouter {
   }
 
   double _extractClauseAmount(String clause) {
-    final currMatch = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?)\s*(?:جنيه|جنية|geneh|egp|ج\.م|pound)', caseSensitive: false).firstMatch(clause);
+    final currMatch = RegExp(
+            r'(?:^|\s)(\d+(?:\.\d+)?)\s*(?:جنيه|جنية|geneh|egp|ج\.م|pound)',
+            caseSensitive: false)
+        .firstMatch(clause);
     if (currMatch != null) {
       return double.tryParse(currMatch.group(1) ?? '0') ?? 0.0;
     }
     // Remove explicit clock numbers before falling back to bare digits
     final withoutClock = clause.replaceAll(
-      RegExp(r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*\d{1,2}(?:[:.]\d{2})?', caseSensitive: false),
+      RegExp(r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*\d{1,2}(?:[:.]\d{2})?',
+          caseSensitive: false),
       '',
     );
-    final bareMatch = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)').firstMatch(withoutClock);
+    final bareMatch =
+        RegExp(r'(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)').firstMatch(withoutClock);
     if (bareMatch != null) {
       return double.tryParse(bareMatch.group(1) ?? '0') ?? 0.0;
     }
@@ -1382,31 +1647,65 @@ class CommandExecutionRouter {
   }
 
   String _detectTransactionCategory(String clause) {
-    if (clause.contains('جمعية') || clause.contains('جمعيه') || clause.contains('قسط') || clause.contains('إيجار') || clause.contains('ايجار')) {
+    if (clause.contains('جمعية') ||
+        clause.contains('جمعيه') ||
+        clause.contains('قسط') ||
+        clause.contains('إيجار') ||
+        clause.contains('ايجار')) {
       return 'التزامات وجمعية';
     }
-    if (clause.contains('مواصلات') || clause.contains('اوبر') || clause.contains('أوبر') || clause.contains('تاكسي') || clause.contains('بنزين') || clause.contains('مترو')) {
+    if (clause.contains('مواصلات') ||
+        clause.contains('اوبر') ||
+        clause.contains('أوبر') ||
+        clause.contains('تاكسي') ||
+        clause.contains('بنزين') ||
+        clause.contains('مترو')) {
       return 'مواصلات';
     }
-    if (clause.contains('اكل') || clause.contains('أكل') || clause.contains('غدا') || clause.contains('فطار') || clause.contains('عشا') || clause.contains('مطعم') || clause.contains('قهوة')) {
+    if (clause.contains('اكل') ||
+        clause.contains('أكل') ||
+        clause.contains('غدا') ||
+        clause.contains('فطار') ||
+        clause.contains('عشا') ||
+        clause.contains('مطعم') ||
+        clause.contains('قهوة')) {
       return 'طعام وشراب';
     }
-    if (clause.contains('دكتور') || clause.contains('صيدلية') || clause.contains('صيدليه') || clause.contains('دوا') || clause.contains('علاج') || clause.contains('كشف')) {
+    if (clause.contains('دكتور') ||
+        clause.contains('صيدلية') ||
+        clause.contains('صيدليه') ||
+        clause.contains('دوا') ||
+        clause.contains('علاج') ||
+        clause.contains('كشف')) {
       return 'صحة وعلاج';
     }
-    if (clause.contains('درس') || clause.contains('ملزمة') || clause.contains('ملزمه') || clause.contains('كتاب') || clause.contains('كورس') || clause.contains('مكتبة')) {
+    if (clause.contains('درس') ||
+        clause.contains('ملزمة') ||
+        clause.contains('ملزمه') ||
+        clause.contains('كتاب') ||
+        clause.contains('كورس') ||
+        clause.contains('مكتبة')) {
       return 'دراسة وتعليم';
     }
-    if (clause.contains('فاتورة') || clause.contains('فاتوره') || clause.contains('شحن') || clause.contains('نت') || clause.contains('باقة') || clause.contains('كهرباء')) {
+    if (clause.contains('فاتورة') ||
+        clause.contains('فاتوره') ||
+        clause.contains('شحن') ||
+        clause.contains('نت') ||
+        clause.contains('باقة') ||
+        clause.contains('كهرباء')) {
       return 'فواتير واتصالات';
     }
     return 'مصروفات عامة';
   }
 
   String _cleanClauseNote(String clause) {
-    if (clause.contains('جمعية') || clause.contains('جمعيه')) return 'دفع جمعية';
+    if (clause.contains('جمعية') || clause.contains('جمعيه'))
+      return 'دفع جمعية';
     var clean = clause
-        .replaceAll(RegExp(r'\b\d+(?:\.\d+)?\s*(?:جنيه|جنية|geneh|egp|ج\.م)?\b', caseSensitive: false), '')
+        .replaceAll(
+            RegExp(r'\b\d+(?:\.\d+)?\s*(?:جنيه|جنية|geneh|egp|ج\.م)?\b',
+                caseSensitive: false),
+            '')
         .replaceAll(RegExp(r'^(?:هو|و|صرفت|دفعت|اشتريت|على|في)\s+'), '')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
@@ -1418,7 +1717,11 @@ class CommandExecutionRouter {
     for (final v in verbs) {
       if (text.contains(v)) {
         final parts = text.split(v);
-        final beforeWords = parts[0].trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty && !RegExp(r'^\d').hasMatch(w)).toList();
+        final beforeWords = parts[0]
+            .trim()
+            .split(RegExp(r'\s+'))
+            .where((w) => w.isNotEmpty && !RegExp(r'^\d').hasMatch(w))
+            .toList();
         if (beforeWords.isNotEmpty) {
           return beforeWords.last;
         }
@@ -1429,20 +1732,35 @@ class CommandExecutionRouter {
 
   String _extractPersonName(String text, List<String> triggers) {
     // 1. Check explicit "من كريم"
-    final fromMatch = RegExp(r'(?:^|\s)من\s+([A-Za-z\u0621-\u064A]{2,25})').firstMatch(text);
+    final fromMatch =
+        RegExp(r'(?:^|\s)من\s+([A-Za-z\u0621-\u064A]{2,25})').firstMatch(text);
     if (fromMatch != null) {
       final candidate = fromMatch.group(1)!.trim();
       if (candidate.isNotEmpty && candidate != 'فلان') return candidate;
     }
 
     // 2. Check explicit "لمحمد", "لأحمد", "لـ مصطفى", "le ahmed" at word boundary
-    final prepMatch = RegExp(r'(?:^|\s)(?:لـ|ل|le\s+)\s*([A-Za-z\u0621-\u064A]{2,25})').firstMatch(text);
+    final prepMatch =
+        RegExp(r'(?:^|\s)(?:لـ|ل|le\s+)\s*([A-Za-z\u0621-\u064A]{2,25})')
+            .firstMatch(text);
     if (prepMatch != null) {
       var candidate = prepMatch.group(1)!.trim();
-      const stopWords = {'فلان', 'الدروس', 'الشغل', 'البيت', 'جمعية', 'جمعيه', 'جنيه', 'جنية', 'geneh'};
+      const stopWords = {
+        'فلان',
+        'الدروس',
+        'الشغل',
+        'البيت',
+        'جمعية',
+        'جمعيه',
+        'جنيه',
+        'جنية',
+        'geneh'
+      };
       if (!stopWords.contains(candidate)) {
-        if (candidate.startsWith('و') && candidate.length > 2) candidate = candidate.substring(1);
-        if (candidate.startsWith('ل') && candidate.length > 2) candidate = candidate.substring(1);
+        if (candidate.startsWith('و') && candidate.length > 2)
+          candidate = candidate.substring(1);
+        if (candidate.startsWith('ل') && candidate.length > 2)
+          candidate = candidate.substring(1);
         if (candidate.isNotEmpty) return candidate;
       }
     }
@@ -1453,7 +1771,9 @@ class CommandExecutionRouter {
         final parts = text.split(t);
         if (parts.length > 1) {
           final words = parts[1].trim().split(RegExp(r'\s+'));
-          if (words.isNotEmpty && words.first.isNotEmpty && !words.first.contains(RegExp(r'\d'))) {
+          if (words.isNotEmpty &&
+              words.first.isNotEmpty &&
+              !words.first.contains(RegExp(r'\d'))) {
             var name = words.first;
             if (name.startsWith('و') && name.length > 2) {
               name = name.substring(1);
