@@ -236,8 +236,16 @@ Deno.serve(async (req: Request) => {
     }
 
     // ---- Layer routing: layer1 = lite (default), layer2 = flash (advice/decisions) ----
+    // الروتين بيروح على flash-lite (رخيص 2.3 مرة). فلوس الموديل الغالي بتتصرف
+    // على اللي فعلاً محتاج تفكير: قرار، خطة، مقارنة، سؤال مركّب، أو رسالة طويلة.
     const adviceRe = /(رأيك|رايك|نصيحة|انصحني|أخطط|اخطط|خطة|قرار|مش عارف|محتار|إزاي أ|ازاي ا|أحوش|احوش|أوفر|اوفر|ميزانية|استثمر|أشتري|اشتري|شراية|أجيب|اجيب)/;
-    const wantsAdvice = adviceRe.test(lastUserText) || lastUserText.length > 280;
+    const complexRe = /(أفضل|افضل|أحسن|احسن|مقارنة|مقارنه|أيهما|ايهما|ليه|إزاي|ازاي|أعمل إيه|اعمل ايه|تنصحني|أرتب|ارتب|أولوية|اولوية)/;
+    const questionCount = (lastUserText.match(/[?؟]/g) || []).length;
+    const wantsAdvice = adviceRe.test(lastUserText) ||
+      complexRe.test(lastUserText) ||
+      questionCount >= 2 ||
+      lastUserText.length > 280 ||
+      (lastUserText.length > 120 && history.length >= 8);
     const primaryModel = wantsAdvice ? "gemini-3.8-flash" : "gemini-3.5-flash-lite";
     const primaryRoute = wantsAdvice ? "layer2" : "layer1";
 
