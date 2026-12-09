@@ -830,12 +830,12 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
             ),
             Text(
               tx.amountNeedsConfirm
-                  ? '—'
+                  ? '؟'
                   : '${isIncome ? "+" : "-"}${tx.amount.toStringAsFixed(0)} ${tx.currency}',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 14.5,
-                color: color,
+                color: tx.amountNeedsConfirm ? const Color(0xFFEF4444) : color,
                 fontFamily: 'Cairo',
               ),
             ),
