@@ -443,6 +443,16 @@ class AppSettings {
   /// دقايق من نص الليل: 420 = 7 الصبح.
   final int dailyBriefMinuteOfDay;
 
+  /// مواعيد الأكل: بتتولد من اللي التطبيق عارفه (موجز، تنبيه ليل، هدوء،
+  /// شغل) مش من أسئلة للمستخدم. مقفولة لحد ما يفتحها.
+  final bool mealsEnabled;
+  /// آخر يوم اتولدت فيه مواعيد الأكل، عشان ما تتكررش كل فتحة ولا ترجع
+  /// تاني في نفس اليوم بعد ما يمسح وجبة.
+  final String? mealsMaterializedFor;
+  /// أوقات اختارها بنفسه لكل وجبة: المفتاح اسم الوجبة، والقيمة دقايق من
+  /// نص الليل (450 = 7:30 ص). الوجبة اللي مش هنا بتاخد الوقت المحسوب.
+  final Map<String, int> mealCustomMinutes;
+
   const AppSettings({
     this.autoSalaryEnabled = true,
     this.monthlyBudgetLimit = 15000,
@@ -483,6 +493,9 @@ class AppSettings {
     this.profileIntroSeen = false,
     this.dailyBriefEnabled = true,
     this.dailyBriefMinuteOfDay = 420,
+    this.mealsEnabled = false,
+    this.mealsMaterializedFor,
+    this.mealCustomMinutes = const {},
   });
 
   AppSettings copyWith({
@@ -525,6 +538,10 @@ class AppSettings {
     bool? profileIntroSeen,
     bool? dailyBriefEnabled,
     int? dailyBriefMinuteOfDay,
+    bool? mealsEnabled,
+    String? mealsMaterializedFor,
+    Map<String, int>? mealCustomMinutes,
+    bool clearMealsMaterializedFor = false,
   }) {
     return AppSettings(
       autoSalaryEnabled: autoSalaryEnabled ?? this.autoSalaryEnabled,
@@ -566,6 +583,11 @@ class AppSettings {
       profileIntroSeen: profileIntroSeen ?? this.profileIntroSeen,
       dailyBriefEnabled: dailyBriefEnabled ?? this.dailyBriefEnabled,
       dailyBriefMinuteOfDay: dailyBriefMinuteOfDay ?? this.dailyBriefMinuteOfDay,
+      mealsEnabled: mealsEnabled ?? this.mealsEnabled,
+      mealsMaterializedFor: clearMealsMaterializedFor
+          ? null
+          : (mealsMaterializedFor ?? this.mealsMaterializedFor),
+      mealCustomMinutes: mealCustomMinutes ?? this.mealCustomMinutes,
     );
   }
 }

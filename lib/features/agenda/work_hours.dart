@@ -27,14 +27,24 @@ bool _isWorkDay(DateTime day, UserProfile profile) => profile.workDays
     .whereType<int>()
     .contains(day.weekday);
 
+/// أطول نافذة شغل معقولة. أي حاجة أطول من كده مش يوم شغل، دي قيمة غلط
+/// (مثلاً 12:00 ص - 10:00 م = 22 ساعة) وبنعاملها كأنها مش مظبوطة.
+const int kMaxPlausibleWorkHours = 14;
+
+bool _isImplausibleWindow(UserProfile profile) =>
+    profile.workEndHour > profile.workStartHour &&
+    (profile.workEndHour - profile.workStartHour) > kMaxPlausibleWorkHours;
+
 /// بلوك وقت الشغل لليوم [day]، أو null لو مفيش حاجة تترسم خالص.
 ///
 /// بترجع null في نفس الحالات اللي حاسبة الفجوات بتستبعدها:
 /// مفيش أيام شغل مختارة، [day] مش من أيام الشغل، البداية = النهاية (يعني
-/// المستخدم ما ظبطهاش)، أو النهاية قبل البداية. كده البلوك والفجوات متفقين.
+/// المستخدم ما ظبطهاش)، النهاية قبل البداية، أو النافذة أطول من
+/// [kMaxPlausibleWorkHours]. كده البلوك والفجوات متفقين.
 WorkHoursWindow? workHoursOn(DateTime day, UserProfile profile) {
   if (!_isWorkDay(day, profile)) return null;
   if (profile.workEndHour <= profile.workStartHour) return null;
+  if (_isImplausibleWindow(profile)) return null;
   if (profile.workStartHour < 0 || profile.workEndHour > 24) return null;
   final base = DateTime(day.year, day.month, day.day);
   return WorkHoursWindow(
@@ -45,6 +55,11 @@ WorkHoursWindow? workHoursOn(DateTime day, UserProfile profile) {
 
 bool hasWorkHoursOn(DateTime day, UserProfile profile) =>
     workHoursOn(day, profile) != null;
+
+/// اليوم ده من أيام شغله، بس الساعات المحفوظة مستحيلة (زي 0 - 22)؟
+/// ساعتها بنعرض دعوة صغيرة يظبطها بدل ما نرسم بلوك 22 ساعة.
+bool workHoursNeedSetup(DateTime day, UserProfile profile) =>
+    _isWorkDay(day, profile) && _isImplausibleWindow(profile);
 
 /// ألوان البلوك: بنفسجي/رمادي هادي، مش لون أي نوع ميعاد، عشان يبان خلفية.
 class WorkHoursColors {
@@ -104,6 +119,65 @@ class WorkHoursTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// صف "ظبط ساعات شغلك" في القائمة، مكان البلوك لما الساعات المحفوظة مستحيلة.
+/// مش بلوك ومش ميعاد: مجرد دعوة يفتحها.
+class WorkHoursSetupHint extends StatelessWidget {
+  final VoidCallback? onTap;
+  const WorkHoursSetupHint({Key? key, this.onTap}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = WorkHoursColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.fill,
+              borderRadius: BorderRadius.circular(12),
+              border:
+                  Border.all(color: colors.border, style: BorderStyle.solid),
+            ),
+            child: Row(
+              children: [
+                Icon(CupertinoIcons.time, size: 13, color: colors.ink),
+                const SizedBox(width: 8),
+                Text(
+                  'ظبط ساعات شغلك',
+                  maxLines: 1,
+                  style: TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: colors.ink),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'الساعات المحفوظة مش منطقية',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.ink.withValues(alpha: 0.85),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

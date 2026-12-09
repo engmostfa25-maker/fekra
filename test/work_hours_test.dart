@@ -55,11 +55,10 @@ void main() {
         isNull);
   });
 
-  test('يوم كامل 0-24 بيترسم صح', () {
-    final w = workHoursOn(
-        monday, profile(start: 0, end: 24, days: const ['الإثنين']));
-    expect(w, isNotNull);
-    expect(w!.end, DateTime(2026, 12, 8));
-    expect(w.rangeLabel, '12:00 ص - 12:00 ص');
+  test('نافذة أطول من 14 ساعة مش يوم شغل: ما تترسمش', () {
+    expect(
+        workHoursOn(
+            monday, profile(start: 0, end: 24, days: const ['الإثنين'])),
+        isNull);
   });
 }
