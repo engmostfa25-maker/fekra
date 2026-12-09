@@ -251,7 +251,9 @@ Deno.serve(async (req: Request) => {
 
     // ---- Compact per-intent app context (cost lever) ----
     const compactCtx: Record<string, unknown> = {};
-    const keepAlways = ["first_name", "education_stage", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct"];
+    const keepAlways = ["first_name", "education_stage", "specialization", "profession", "graduation_year", "available_balance", "remaining_today", "spent_today", "spent_this_month", "income_this_month", "monthly_salary", "monthly_commitments_total", "free_after_commitments", "days_left_in_month", "days_until_salary", "top_category", "budget_used_pct",
+      // الأقسام اللي الميرا كانت بتقول عنها «مش مسجلة» وهي موجودة في التطبيق.
+      "commitments_detail", "projects", "kids", "goal_plans", "subscription", "work", "meals", "muslim", "monthly_history", "later_events_count"];
     for (const k of keepAlways) if (ctxObj[k] !== undefined) compactCtx[k] = ctxObj[k];
     if (/(هدف|أهداف|حوش|ادخار|لابتوب)/.test(lastUserText) && ctxObj.goals !== undefined) compactCtx.goals = ctxObj.goals;
     if (ctxObj.person_focus !== undefined) compactCtx.person_focus = ctxObj.person_focus;
@@ -279,7 +281,9 @@ Deno.serve(async (req: Request) => {
     // لطالب جامعة أو لخريج مهما كان البرومبت بيقول.
     if (ctxObj.stage_terms !== undefined) compactCtx.stage_terms = ctxObj.stage_terms;
     if (/(موبايل|تليفون|موبيل|استخدام|ساعات)/.test(lastUserText) && ctxObj.phone !== undefined) compactCtx.phone = ctxObj.phone;
-    const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${JSON.stringify(compactCtx).slice(0, 2500)}\n\n`;
+    // ٦٠٠٠ حرف بدل ٢٥٠٠: الأقسام الجديدة (التزامات، شغل حر، أولاد، خطط،
+    // اشتراك، إعدادات) كانت بتتقص من الآخر، فالميرا ما كانتش شايفاها أصلاً.
+    const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${JSON.stringify(compactCtx).slice(0, 6000)}\n\n`;
     const conversationInput = dataBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
 
     // قفل اللغة: لغة الرد بتتحدد من آخر رسالة للمستخدم، وبتتكتب أول حاجة في
@@ -339,6 +343,22 @@ Deno.serve(async (req: Request) => {
 - person_focus فيه movements: حركاته هو، كل واحدة بتاريخها ومبلغها ونوعها، وfirst_recorded_date وlast_recorded_date. لو سأل «الفلوس متسجلة امتى» أو «آخر حركة كانت امتى» جاوب من الحركات دي بالتاريخ والمبلغ. ممنوع تقول «مش مسجلة» وفي movements أي حاجة.
 `;
 
+    // الأقسام اللي في التطبيق: المساعد بيعرفها من الـJSON مش من الخيال.
+    const appSectionsRule = `
+أقسام التطبيق في البيانات (إلزامي):
+- commitments_detail: كل التزام بمبلغه الشهري والشهور الفاضلة ويوم الاستحقاق. أي سؤال عن قسط أو التزام بيتجاوب من هنا.
+- projects: شغل الحر، بالعميل والإجمالي والمستلم والمتبقي وتاريخ التسليم. «مين لسه ما دفعش» بيتجاوب من remaining.
+- kids: كل ولد ودروسه، وكل درس بمبلغه ويومه ونوع دفعه (billing: monthly أو per_session).
+- goal_plans: مراحل الخطة وتكلفتها، وtotal وready_total وnot_ready_total.
+- subscription: is_pro وexpires_at. «اشتراكي لحد امتى» = expires_at. لو is_pro = false قول إنه على المجاني.
+- work: أيام الشغل وساعاته ويوم القبض. meals: مواعيد الأكل شغالة ولا لأ. muslim: المدينة والأذان.
+- monthly_history: إجمالي مصروف ودخل الشهور اللي فاتت.
+- later_events_count: عدد المواعيد اللي بعد الأسبوع الجاي.
+- أي قسم من دول فيه بيانات: ممنوع تقول «مش مسجل» أو «مفيش». اتكلم من اللي فيه بالاسم والرقم.
+- لو القسم مش موجود خالص في الـJSON (نسخة قديمة من التطبيق)، ما تقولش عنه لا مسجل ولا فاضي: سيب السؤال واقترح يفتح الشاشة بنفسه. ممنوع تنفي وجود حاجة عشان مفتاح ناقص.
+- لو القسم موجود وفاضي فعلاً (قايمة [] )، ساعتها بس قول إنه لسه فاضي واقترح يضيفه.
+`;
+
     // التواريخ والحركات: السؤال عن «امتى» بيتجاوب من السجل، مش من الرصيد.
     const timeRule = `
 التواريخ والحركات (إلزامي):
@@ -349,7 +369,7 @@ Deno.serve(async (req: Request) => {
 `;
 
     const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}${stageRule}
-${appMapRule}${personScopeRule}${timeRule}
+${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.

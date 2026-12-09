@@ -91,8 +91,17 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     ],
     'upcoming_events_7d': [
       for (final e in upcoming.take(8))
-        {'title': e.title, 'start': e.startTime.toIso8601String()}
+        {
+          'title': e.title,
+          'start': e.startTime.toIso8601String(),
+          'type': e.type.name,
+          if (e.linkedAmount != null) 'amount': e.linkedAmount!.round(),
+        }
     ],
+    // مواعيد بعد الأسبوع ده: المساعد ما يقولش «مفيش» وهو عنده مواعيد بعيدة.
+    'later_events_count': state.events
+        .where((e) => !e.isCompleted && !e.startTime.isBefore(horizon))
+        .length,
     'goals': [
       for (final g in state.goals)
         {
@@ -108,6 +117,97 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'debts_user_owes': [
       for (final p in youOwe.take(5)) {'person': p.name, 'amount': p.netBalance.abs().round()}
     ],
+    // الالتزامات واحدة واحدة: الإجمالي لوحده مش بيجاوب «أقرب قسط امتى».
+    'commitments_detail': [
+      for (final c in state.commitments.take(10))
+        {
+          'title': c.title,
+          'monthly_amount': c.monthlyAmount.round(),
+          'months_left': c.remainingMonths,
+          'due_day': c.dueDay,
+        }
+    ],
+    // شغل الحر: العميل والفلوس المستلمة والمتبقي.
+    'projects': [
+      for (final p in state.projects.take(8))
+        {
+          'client': p.client,
+          'title': p.title,
+          'total': p.totalAmount.round(),
+          'received': p.receivedAmount.round(),
+          'remaining': p.remaining.round(),
+          'due': p.dueDate.toIso8601String().substring(0, 10),
+          'delivered': p.delivered,
+        }
+    ],
+    // الأولاد ودروسهم: كل درس بمبلغه ويومه ونوع الدفع بتاعه.
+    'kids': [
+      for (final k in state.kids.take(8))
+        {
+          'name': k.name,
+          if (k.age != null) 'age': k.age,
+          if (k.school.trim().isNotEmpty) 'school': k.school.trim(),
+          if (k.allowanceAmount != null) 'allowance': k.allowanceAmount!.round(),
+          'lessons': [
+            for (final l in state.kidLessons.where((l) => l.kidId == k.id).take(6))
+              {
+                'subject': l.subject,
+                'teacher': l.teacher,
+                'day': l.day,
+                'time':
+                    '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}',
+                'amount': l.amount.round(),
+                'billing': l.billing,
+              }
+          ],
+        }
+    ],
+    // خطط التكاليف: المراحل وتكلفتها، والمتبقي على الحصالة.
+    'goal_plans': [
+      for (final plan in state.goalPlans.take(6))
+        {
+          'title': plan.title,
+          'monthly_amount': plan.monthlyAmount.round(),
+          'total': plan.total.round(),
+          'ready_total': plan.readyTotal.round(),
+          'not_ready_total': plan.notReadyTotal.round(),
+          'stages': [
+            for (final st in plan.stages.take(8))
+              {'title': st.title, 'total': st.total.round(), 'ready': st.ready}
+          ],
+        }
+    ],
+    // الاشتراك: الباقة وتاريخ الانتهاء، عشان «اشتراكي لحد امتى» يتجاوب.
+    'subscription': {
+      'is_pro': state.settings.isPro,
+      if ((state.settings.proExpiresAt ?? '').isNotEmpty)
+        'expires_at': state.settings.proExpiresAt,
+    },
+    // إعدادات بيسأل عنها بالكلام: يوم القبض، ساعات الشغل، مواعيد الأكل.
+    'work': {
+      'days': state.profile.workDays,
+      'start_hour': state.profile.workStartHour,
+      'end_hour': state.profile.workEndHour,
+      'salary_day': state.profile.salaryDay,
+    },
+    'meals': {
+      'enabled': state.settings.mealsEnabled,
+      'custom_times_count': state.settings.mealCustomMinutes.length,
+    },
+    // الصلاة والأذان: المدينة اللي أكدها، والأذان شغال ولا لأ.
+    if (state.muslim.isNotEmpty)
+      'muslim': {
+        if (state.muslim['cityName'] != null) 'city': state.muslim['cityName'],
+        if (state.muslim['isEnabled'] != null) 'enabled': state.muslim['isEnabled'],
+        if (state.muslim['enableAdhanSound'] != null)
+          'adhan_sound': state.muslim['enableAdhanSound'],
+        if (state.muslim['enablePrayerNotifications'] != null)
+          'prayer_notifications': state.muslim['enablePrayerNotifications'],
+        if (state.muslim['locationConfirmed'] != null)
+          'location_confirmed': state.muslim['locationConfirmed'],
+      },
+    // تاريخ الشهور اللي فاتت: إجمالي كل شهر، مش الشهر ده بس.
+    'monthly_history': _monthlyHistory(state.transactions, now),
     'monthly_commitments_total': state.totalCommitments.round(),
     'monthly_salary': state.profile.monthlySalary.round(),
     'free_after_commitments': (state.profile.monthlySalary - state.totalCommitments).round(),
@@ -199,4 +299,31 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
       'last_recorded_date':
           ledger.entries.first.transaction.date.toIso8601String().substring(0, 10),
   };
+}
+
+
+/// آخر 3 شهور (غير الشهر الحالي) كإجمالي مصروف ودخل، عشان «الشهر اللي فات
+/// صرفت فيه كام» يتجاوب من السجل مش من التخمين.
+List<Map<String, dynamic>> _monthlyHistory(
+    List<FekraTransaction> transactions, DateTime now) {
+  final out = <Map<String, dynamic>>[];
+  for (var back = 1; back <= 3; back++) {
+    final month = DateTime(now.year, now.month - back);
+    double spent = 0, income = 0;
+    for (final t in transactions) {
+      if (t.date.year != month.year || t.date.month != month.month) continue;
+      if (t.type == TransactionType.expense) {
+        spent += t.amount;
+      } else if (t.type == TransactionType.income) {
+        income += t.amount;
+      }
+    }
+    if (spent == 0 && income == 0) continue;
+    out.add({
+      'month': '${month.year}-${month.month.toString().padLeft(2, '0')}',
+      'spent': spent.round(),
+      'income': income.round(),
+    });
+  }
+  return out;
 }
