@@ -13,6 +13,7 @@ import '../features/templates/template_models.dart';
 import '../features/templates/widgets/templates_row.dart';
 import '../features/templates/widgets/save_template_sheet.dart';
 import '../widgets/fekra_shell.dart';
+import '../core/format/signed_money.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({Key? key}) : super(key: key);
@@ -66,7 +67,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // الرصيد خلص.
     String fmt(double v) => !state.dataReady
         ? '…'
-        : (state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur');
+        : (state.hideBalances ? '•••••' : '${formatAmount(v)} $cur');
 
     final theme = Theme.of(context);
 
