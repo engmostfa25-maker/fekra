@@ -105,7 +105,8 @@ MealPlan planMealTimes({
     wake = settings.quietEndHour * 60;
     wakeReason = 'آخر ساعات الهدوء عندك (${_h(wake)})';
     wakeSource = 'quiet_hours';
-    known.add('ساعات الهدوء (${_h(settings.quietStartHour * 60)} - ${_h(wake)})');
+    known.add(
+        'ساعات الهدوء (${_h(settings.quietStartHour * 60)} - ${_h(wake)})');
   } else if (settings.dailyBriefEnabled) {
     wake = settings.dailyBriefMinuteOfDay;
     wakeReason = 'موجزك الصباحي (${_h(wake)})';
@@ -115,7 +116,8 @@ MealPlan planMealTimes({
     wake = (profile.workStartHour - 1) * 60;
     wakeReason = 'قبل شغلك بساعة (${_h(profile.workStartHour * 60)})';
     wakeSource = 'work_hours';
-    known.add('ساعات الشغل (${_h(profile.workStartHour * 60)} - ${_h(profile.workEndHour * 60)})');
+    known.add(
+        'ساعات الشغل (${_h(profile.workStartHour * 60)} - ${_h(profile.workEndHour * 60)})');
   } else {
     wake = 7 * 60;
     wakeReason = 'مفيش حاجة عندنا بتقول بتصحى امتى، فحطينا 7:00 ص كافتراض';
@@ -129,12 +131,14 @@ MealPlan planMealTimes({
   String dinnerSource;
   if (settings.nightlyCheckIn) {
     dinner = settings.nightlyHour * 60 - 30;
-    dinnerReason = 'قبل تنبيه الليل بتاعك (${_h(settings.nightlyHour * 60)}) بنص ساعة';
+    dinnerReason =
+        'قبل تنبيه الليل بتاعك (${_h(settings.nightlyHour * 60)}) بنص ساعة';
     dinnerSource = 'nightly_alert';
     known.add('وقت تنبيه الليل (${_h(settings.nightlyHour * 60)})');
   } else if (settings.quietHoursEnabled) {
     dinner = settings.quietStartHour * 60 - 150;
-    dinnerReason = 'ساعتين ونص قبل ساعات الهدوء (${_h(settings.quietStartHour * 60)})';
+    dinnerReason =
+        'ساعتين ونص قبل ساعات الهدوء (${_h(settings.quietStartHour * 60)})';
     dinnerSource = 'quiet_hours';
   } else {
     dinner = 21 * 60;
@@ -192,13 +196,15 @@ MealPlan planMealTimes({
   final snackAfternoon = (lunch + dinner) ~/ 2;
 
   if (!workOk) {
-    missing.add('ساعات الشغل: مسجلة 0:00 - 22:00 يعني لسه ما اتظبطتش، فمش بنحسب عليها');
+    missing.add(
+        'ساعات الشغل: مسجلة 0:00 - 22:00 يعني لسه ما اتظبطتش، فمش بنحسب عليها');
   }
   if (!settings.quietHoursEnabled) {
     missing.add('ساعات الهدوء متسجلة بس مطفية، فمش بنستخدمها كوقت نوم');
   }
 
-  MealSlot slot(String key, String name, int startMinute, String reason, String source) =>
+  MealSlot slot(String key, String name, int startMinute, String reason,
+          String source) =>
       MealSlot(
         key: key,
         name: name,
@@ -211,8 +217,8 @@ MealPlan planMealTimes({
   return MealPlan(
     slots: [
       slot('breakfast', 'فطار', breakfast, breakfastReason, breakfastSource),
-      slot('snack_morning', 'سناك', snackMorning,
-          'نص الطريق بين الفطار والغدا', 'midpoint'),
+      slot('snack_morning', 'سناك', snackMorning, 'نص الطريق بين الفطار والغدا',
+          'midpoint'),
       slot('lunch', 'غدا', lunch, lunchReason, lunchSource),
       slot('snack_afternoon', 'سناك', snackAfternoon,
           'نص الطريق بين الغدا والعشا', 'midpoint'),
@@ -232,7 +238,8 @@ MealSlot postponeMeal(MealSlot slot, Duration by) {
     name: slot.name,
     start: start,
     end: start.add(slot.end.difference(slot.start)),
-    reason: 'اتأجلت ${by.inMinutes} دقيقة عن ${_h(slot.start.hour * 60 + slot.start.minute)}',
+    reason:
+        'اتأجلت ${by.inMinutes} دقيقة عن ${_h(slot.start.hour * 60 + slot.start.minute)}',
     source: 'postponed',
   );
 }

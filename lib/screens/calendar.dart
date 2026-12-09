@@ -10,6 +10,8 @@ import '../features/agenda/views/kanban_view.dart';
 import '../features/agenda/views/timeline_view.dart';
 import '../features/agenda/fixed_agenda_entries.dart';
 import '../features/agenda/work_hours.dart';
+import '../features/meals/meal_reminder_card.dart';
+import '../features/meals/meal_times_sheet.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/muslim/services/prayer_time_service.dart';
@@ -256,6 +258,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final theme = Theme.of(context);
     final workHours = workHoursOn(now, state.profile);
 
+    // وجبة جات في آخر 90 دقيقة ولسه ما اتعلمتش خلصت: بنعرض كارت التأجيل.
+    FekraEvent? dueMeal;
+    for (final e in state.events) {
+      if (!e.id.startsWith('meal-') || e.isCompleted) continue;
+      final since = now.difference(e.startTime).inMinutes;
+      if (since < 0 || since > 90) continue;
+      if (dueMeal == null || e.startTime.isAfter(dueMeal.startTime))
+        dueMeal = e;
+    }
+
     final List<_TimelineEntry> timelineEntries = [];
     for (final ev in state.events) {
       timelineEntries.add(_TimelineEntry.event(ev));
@@ -273,6 +285,30 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       physics: const BouncingScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
       children: [
+        if (dueMeal != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: MealReminderCard(
+              event: dueMeal,
+              onQuarter: () => notifier.postponeMeal(dueMeal!.id, 15),
+              onHalf: () => notifier.postponeMeal(dueMeal!.id, 30),
+              onPick: () async {
+                final meal = dueMeal!;
+                final picked = await pickMealMinuteOfDay(
+                  context,
+                  initialMinuteOfDay:
+                      meal.startTime.hour * 60 + meal.startTime.minute,
+                  title: 'وقت ${meal.title}',
+                );
+                if (picked == null) return;
+                notifier.rescheduleEvent(
+                  meal.id,
+                  DateTime(now.year, now.month, now.day, (picked ~/ 60) % 24,
+                      picked % 60),
+                );
+              },
+            ),
+          ),
         Wrap(
           spacing: 8,
           runSpacing: 8,
