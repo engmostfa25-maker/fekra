@@ -1216,6 +1216,8 @@ class CommandExecutionRouter {
           if (pm.isAfter(now)) return pm;
           return pm.add(const Duration(days: 1));
         }
+        // ٨–١١ من غير ص/م: لو لسه الصبح (قبل الظهر) بناخده صبح، وإلا أقرب
+        // فرصة جاية. الحالتين متعلّمين كتخمين في شاشة المراجعة.
         if (now.hour < 12 && am.isAfter(now)) return am;
         if (pm.isAfter(now)) return pm;
         return am.add(const Duration(days: 1));

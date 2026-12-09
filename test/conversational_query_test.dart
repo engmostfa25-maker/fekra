@@ -307,6 +307,9 @@ void main() {
 
       expect(container.read(fekraProvider).settings.voiceReplyTtsEnabled, isTrue);
       expect(tester.takeException(), isNull);
+      // كل تغيير في الإعدادات بيجدول مزامنة بعد 3 ثواني. لو الاختبار قفل
+      // الشجرة والمؤقت لسه شغال، الحزمة بتفشل. بنعدّي الـ3 ثواني هنا.
+      await tester.pump(const Duration(seconds: 4));
     });
   });
 }

@@ -57,9 +57,10 @@ void main() {
     if (db == null) {
       addTearDown(() async {
         await tester.pumpWidget(const SizedBox.shrink());
-        // الحفظ بيجدول debounce ٣ ثواني للمزامنة. لو ما سيبناوش يخلص،
-        // الاختبار بيفشل بـ«Timer is still pending» وهو مش عيب في التطبيق.
-        await tester.pump(const Duration(seconds: 4));
+        // الحفظ بيجدول debounce ٣ ثواني للمزامنة، والداشبورد عنده مؤقت
+        // ٨ ثواني. لو ما سيبناوش يخلصوا، الاختبار بيفشل بـ«Timer is still
+        // pending» وهو مش عيب في التطبيق.
+        await tester.pump(const Duration(seconds: 9));
         await tester.pump(const Duration(milliseconds: 50));
         await tester.runAsync(() => testDb.close());
       });

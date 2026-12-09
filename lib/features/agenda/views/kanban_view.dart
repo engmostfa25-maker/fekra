@@ -297,15 +297,24 @@ class _DraggableCard extends StatelessWidget {
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
               const SizedBox(width: 6),
-              Text(
-                agendaEntryLabel(event),
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
+              Flexible(
+                child: Text(
+                  agendaEntryLabel(event),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
+                ),
               ),
               const Spacer(),
               if (event.linkedAmount != null)
-                Text(
-                  '${event.linkedAmount!.toStringAsFixed(0)} $currency',
-                  style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFFF3B30)),
+                Flexible(
+                  child: Text(
+                    '${event.linkedAmount!.toStringAsFixed(0)} $currency',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 10.5, fontWeight: FontWeight.w700, color: Color(0xFFFF3B30)),
+                  ),
                 ),
             ],
           ),
@@ -337,9 +346,13 @@ class _DraggableCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              Text(
-                agendaTimeRange(event),
-                style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
+              Flexible(
+                child: Text(
+                  agendaTimeRange(event),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
+                ),
               ),
             ],
           ),

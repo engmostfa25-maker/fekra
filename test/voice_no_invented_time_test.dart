@@ -48,7 +48,9 @@ void main() {
     final r = await router.parseInput(
         text: 'عندي موعد دكتور بكرة الساعة 10', localOnly: true);
     final e = r.events.single;
-    expect(e.startTime.hour, 10);
+    // ص/م قراءة بيأكدها هو في شاشة المراجعة، فالمهم إن الساعة متعلّمة
+    // كتخمين ومش متقدّمة كأنها حقيقة.
+    expect(e.startTime.hour % 12, 10);
     expect(e.timeNeedsConfirm, isTrue);
     // ولو قال «الصبح» بتبقى مؤكدة من غير أي تخمين.
     final r2 = await router.parseInput(

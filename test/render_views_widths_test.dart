@@ -63,7 +63,9 @@ void main() {
         await tester.pumpWidget(app(mode));
         await tester.pump(const Duration(milliseconds: 300));
         expect(tester.takeException(), isNull);
-        if (width == 320.0 || width == 430.0) {
+        // التايم لاين بيرسم خط «دلوقتي» من الساعة الحقيقية، فصورته مش
+        // قابلة للتكرار. بنقارن الصور لباقي العروض بس.
+        if ((width == 320.0 || width == 430.0) && mode != AgendaViewMode.timeline) {
           await expectLater(
             find.byType(CalendarScreen),
             matchesGoldenFile('goldens/w' + width.toStringAsFixed(0) + '_' + mode.name + '.png'),

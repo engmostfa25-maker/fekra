@@ -7,6 +7,7 @@ import 'package:fekra/features/notifications/widgets/notification_health_card.da
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _loadFont(String family, String path) async {
   final file = File(path);
@@ -17,7 +18,41 @@ Future<void> _loadFont(String family, String path) async {
   await loader.load();
 }
 
+/// الكارت بيسأل النظام عن إذن التنبيهات والمنبهات الدقيقة. في الاختبار مفيش
+/// نظام، فالردود بتتزوّد هنا: التنبيهات شغالة والمنبهات الدقيقة مسموحة.
+void _mockPlatform() {
+  final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('dexterous.com/flutter/local_notifications'),
+    (call) async {
+      switch (call.method) {
+        case 'areNotificationsEnabled':
+        case 'canScheduleExactNotifications':
+          return true;
+        case 'pendingNotificationRequests':
+        case 'pendingNotificationRequestCount':
+          return <Object?>[];
+        default:
+          return null;
+      }
+    },
+  );
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('flutter_timezone'),
+    (call) async => 'Africa/Cairo',
+  );
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('com.fekra.app/mic_permission'),
+    (call) async => 'granted',
+  );
+}
+
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    _mockPlatform();
+  });
+
   setUpAll(() async {
     await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
     await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
@@ -27,7 +62,7 @@ void main() {
     await _loadFont('packages/cupertino_icons/CupertinoIcons',
         '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf');
     await _loadFont('MaterialIcons',
-        '/tmp/fl/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
   testWidgets('notification health card at 390', (tester) async {

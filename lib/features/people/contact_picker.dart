@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 
 import '../auth/services/phone_format.dart';
@@ -19,8 +20,19 @@ String localPhoneFromContact(String raw) {
   return '0${e164.substring(3)}';
 }
 
+/// نفس القناة اللي شاشة المايك بتستخدمها لفتح إعدادات التطبيق.
+const MethodChannel _settingsChannel = MethodChannel('com.fekra.app/mic_permission');
+
+/// بتفتح شاشة إعدادات التطبيق عند إذن جهات الاتصال، عشان لو رفض
+/// «متسألش تاني» يبقى قدامه طريق يفتحه بنفسه.
+Future<void> _openAppSettings() async {
+  try {
+    await _settingsChannel.invokeMethod('openAppSettings');
+  } catch (_) {}
+}
+
 /// إذن جهات الاتصال بيتطلب هنا بس، ولما المستخدم يدوس الزرار.
-/// لو رفض، بنشرحله ونديله طريقين: يجرّب تاني أو يكتب الرقم بنفسه.
+/// لو رفض، بنشرحله ونديله تلات طرق: يجرّب تاني، يفتح الإعدادات، أو يكتب الرقم بنفسه.
 Future<bool?> _showDeniedDialog(BuildContext context) {
   return showCupertinoDialog<bool>(
     context: context,
@@ -40,9 +52,49 @@ Future<bool?> _showDeniedDialog(BuildContext context) {
           child: const Text('اكتب الرقم بنفسي'),
         ),
         CupertinoDialogAction(
+          onPressed: () {
+            Navigator.pop(ctx);
+            _openAppSettings();
+          },
+          child: const Text('افتح إعدادات الموبايل'),
+        ),
+        CupertinoDialogAction(
           isDefaultAction: true,
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('جرّب تاني'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// الإذن ماشي بس قراية القايمة نفسها فشلت: رسالة مختلفة، عشان ميبقاش
+/// المستخدم فاكر إن الإذن هو المشكلة وهو واخده.
+Future<void> _showReadFailedDialog(BuildContext context) {
+  return showCupertinoDialog<void>(
+    context: context,
+    builder: (ctx) => CupertinoAlertDialog(
+      title: const Text('معرفناش نقرا جهات الاتصال'),
+      content: const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text(
+          'الإذن موجود، بس الموبايل ما رجّعش القايمة. اقفل التطبيق وافتحه تاني، '
+          'أو اكتب الرقم بإيدك دلوقتي.',
+          style: TextStyle(fontSize: 13, fontFamily: 'Cairo'),
+        ),
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () {
+            Navigator.pop(ctx);
+            _openAppSettings();
+          },
+          child: const Text('افتح إعدادات الموبايل'),
+        ),
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('اكتب الرقم بنفسي'),
         ),
       ],
     ),
@@ -70,7 +122,7 @@ Future<PickedContact?> pickContactFromDevice(BuildContext context) async {
       raw = await FlutterContacts.getContacts(withProperties: true, withPhoto: false);
     } catch (_) {
       if (!context.mounted) return null;
-      await _showDeniedDialog(context);
+      await _showReadFailedDialog(context);
       return null;
     }
 
@@ -93,10 +145,20 @@ Future<PickedContact?> pickContactFromDevice(BuildContext context) async {
           title: const Text('مفيش أرقام في جهات الاتصال'),
           content: const Padding(
             padding: EdgeInsets.only(top: 8),
-            child: Text('مفيش أي جهة اتصال فيها رقم على الموبايل. اكتب الرقم بإيدك.',
+            child: Text(
+                'الإذن موجود، بس مفيش ولا جهة اتصال فيها رقم على الموبايل. '
+                'لو عندك أرقام محفوظة في حساب جوجل، اتأكد إن مزامنة جهات الاتصال شغالة. '
+                'وتقدر تكتب الرقم بإيدك عادي.',
                 style: TextStyle(fontSize: 13, fontFamily: 'Cairo')),
           ),
           actions: [
+            CupertinoDialogAction(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _openAppSettings();
+              },
+              child: const Text('افتح إعدادات الموبايل'),
+            ),
             CupertinoDialogAction(
               isDefaultAction: true,
               onPressed: () => Navigator.pop(ctx),
