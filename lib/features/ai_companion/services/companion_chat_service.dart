@@ -188,6 +188,9 @@ class CompanionChatService {
                 .toList(),
             'memory_summary': memorySummary,
             'app_context': appContext,
+            // تفصيل التيرن اللي فات: التوقيت بيكتمل بعد وصول الرد، فبيتبعت
+            // مع الطلب اللي بعده عشان السيرفر يخزنه مع التيرن.
+            if (LatencyProbe.takeLastTurn() case final timing?) 'client_timing': timing,
           },
         )
         .timeout(const Duration(seconds: 35));

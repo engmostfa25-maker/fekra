@@ -188,7 +188,12 @@ Deno.serve(async (req: Request) => {
       l0 = { reply: `تمام يا ${name0}، جهزت تسجيل ${fmtEgp(amount)}. أثبتها؟`, action_text: `سجل مصروف ${amount} جنيه${title ? " " + title : ""}` };
     }
 
-    const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean) => {
+    // توقيت التيرن: كل رقم هنا مقاس بالساعة على السيرفر، مش تقدير.
+    const turnStart = Date.now();
+    const clientTiming = (body && typeof body.client_timing === "object" && body.client_timing !== null)
+      ? body.client_timing
+      : null;
+    const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null) => {
       const RATES: Record<string, { i: number; o: number; ci: number }> = {
         "gemini-3.5-flash-lite": { i: 0.30, o: 2.50, ci: 0.03 },
         "gemini-3.8-flash": { i: 0.75, o: 3.75, ci: 0.075 },
@@ -196,7 +201,13 @@ Deno.serve(async (req: Request) => {
       };
       const r = RATES[model] ?? RATES["gemini-3.5-flash-lite"];
       const costUsd = Math.max(0, inTok - cachedTok) * r.i / 1e6 + cachedTok * r.ci / 1e6 + outTok * r.o / 1e6;
-      console.log(`companion-usage route=${route} model=${model} user=${userId ?? "anon"} in=${inTok} cached=${cachedTok} out=${outTok} cost_usd=${costUsd.toFixed(7)}`);
+      const serverMs = Date.now() - turnStart;
+      // سطر واحد مقروء لكل تيرن: منه يتعرف التيرن البطيء من غيره.
+      const c = clientTiming as Record<string, unknown> | null;
+      const clientTotal = c && typeof c["total_ms"] === "number" ? ` client_total_ms=${c["total_ms"]}` : "";
+      const clientStt = c && typeof c["stt_ms"] === "number" ? ` client_stt_ms=${c["stt_ms"]}` : "";
+      const clientTts = c && typeof c["tts_ms"] === "number" ? ` client_tts_ms=${c["tts_ms"]}` : "";
+      console.log(`FekraLatency route=${route} model=${model} server_ms=${serverMs} model_ms=${modelMs ?? "n/a"}${clientStt}${clientTts}${clientTotal} voice=${isVoice ? 1 : 0} user=${userId ?? "anon"}`);
       if (supaUrl && serviceKey) {
         await fetch(`${supaUrl}/rest/v1/companion_usage`, {
           method: "POST",
@@ -214,7 +225,12 @@ Deno.serve(async (req: Request) => {
             input_tokens: inTok,
             output_tokens: outTok,
             cost_usd: costUsd,
-            usage_raw: { cached_tokens: cachedTok },
+            usage_raw: {
+              cached_tokens: cachedTok,
+              server_ms: serverMs,
+              model_ms: modelMs ?? null,
+              ...(clientTiming ? { client_timing: clientTiming } : {}),
+            },
           }),
         }).catch((e) => console.warn("usage log failed", e));
       }
@@ -626,8 +642,11 @@ ${dialectOverride}`;
     let lastModelUsed = primaryModel;
     let route = primaryRoute;
     const maxOut = wantsAdvice ? 320 : 160;
+    let modelMs: number | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
+      const tModel = Date.now();
       geminiResponse = await requestGemini(primaryModel, maxOut);
+      modelMs = Date.now() - tModel;
       // Log every primary status, not only the last one. A burst of 503s here
       // is provider load, and without this line the cause has to be guessed
       // from what the user saw.
@@ -700,7 +719,7 @@ ${dialectOverride}`;
     const inTok = Number(usage?.total_input_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount ?? 0) || 0;
     const outTok = Number(usage?.total_output_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount ?? 0) || 0;
     const cachedTok = Number(usage?.total_cached_tokens ?? 0) || 0;
-    await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice);
+    await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice, modelMs);
 
     let outPayload = responseText;
     try {

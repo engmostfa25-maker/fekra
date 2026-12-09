@@ -57,6 +57,24 @@ class LatencyProbe {
     final line = 'قياس الرد: ${parts.join('  ')}';
     lastLine.value = line;
     debugPrint('$_tag ${parts.join(' ')}');
+    // بنحفظ التفصيل عشان يترفع مع الطلب اللي بعده: القياس بيكتمل بعد ما
+    // الرد يوصل، فمستحيل يتبعت مع نفس الطلب.
+    _lastTurn = {
+      if (stt != null) 'stt_ms': stt,
+      if (model != null) 'model_ms': model,
+      if (tts != null) 'tts_ms': tts,
+      'total_ms': total,
+      'voice': _marks.containsKey('end_of_speech'),
+    };
     return line;
+  }
+
+  static Map<String, dynamic>? _lastTurn;
+
+  /// تفصيل آخر تيرن، مرة واحدة بس: بعد ما يتبعت بيتشال عشان ما يتكررش.
+  static Map<String, dynamic>? takeLastTurn() {
+    final t = _lastTurn;
+    _lastTurn = null;
+    return t;
   }
 }
