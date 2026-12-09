@@ -738,8 +738,6 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final holdToSpeak = ref.watch(
-        fekraProvider.select((s) => s.settings.holdToSpeak));
     final voiceHaptic = ref.watch(
         fekraProvider.select((s) => s.settings.voiceHaptic));
 

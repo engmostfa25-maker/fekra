@@ -718,8 +718,6 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final holdToSpeak = ref.watch(
-        fekraProvider.select((s) => s.settings.holdToSpeak));
     final voiceHaptic = ref.watch(
         fekraProvider.select((s) => s.settings.voiceHaptic));
     final q = _quota;
@@ -866,7 +864,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 color: Colors.orange,
                 text: 'باقي ${q.remaining} رسالة بس هذا الشهر.',
               ),
-            if (!_liveMode) _buildComposer(theme, holdToSpeak, voiceHaptic),
+            if (!_liveMode) _buildComposer(theme, voiceHaptic),
           ],
         ),
       ),
@@ -915,7 +913,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     );
   }
 
-  Widget _buildComposer(ThemeData theme, bool holdToSpeak, bool voiceHaptic) {
+  Widget _buildComposer(ThemeData theme, bool voiceHaptic) {
     final scheme = theme.colorScheme;
     final busy = _isSending || !_isLoaded;
     if (_isListening) {
