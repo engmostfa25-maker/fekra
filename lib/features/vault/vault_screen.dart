@@ -147,7 +147,11 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
               ),
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          Text('لو البصمة أو الوش مش متاحين، قفل الموبايل نفسه يفتحها.',
+              textAlign: TextAlign.center,
+              style: vaultStyle(11, color: kVaultMuted, weight: FontWeight.w500)),
+          const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
