@@ -684,7 +684,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 14),
 
               // 2. بطاقة الدخل والالتزامات الثابتة
-              const _CardHeader('الدخل والالتزامات الثابتة (BR-06)'),
+              const _CardHeader('الدخل والالتزامات الثابتة'),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -799,7 +799,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              'إضافة الراتب تلقائياً في موعده (BR-03)',
+                              'إضافة الراتب تلقائياً في موعده',
                               style: TextStyle(
                                   fontSize: 13,
                                   color: theme.colorScheme.onSurface),
@@ -820,7 +820,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 16),
 
               // 3. بطاقة الروتين الوظيفي ودرع الحماية
-              const _CardHeader('الروتين الوظيفي ودرع الحماية (BR-04 / BR-05)'),
+              const _CardHeader('الروتين الوظيفي ودرع الحماية'),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -965,7 +965,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 16),
 
               // 4. بطاقة الطموح المهني وتطوير الذات
-              const _CardHeader('الطموح المهني وتطوير الذات (BR-08)'),
+              const _CardHeader('الطموح المهني وتطوير الذات'),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(

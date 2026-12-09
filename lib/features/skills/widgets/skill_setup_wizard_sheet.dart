@@ -875,7 +875,7 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
           ),
           const SizedBox(height: 10),
           Text(
-            'يقوم Gemini 2.5 Flash الآن بتقسيم "${_skillCtrl.text}" إلى خطوات يومية عملية، وتجهيز مشاريع أسبوعية وأسئلة اختبار ذاتي...',
+            'فكرة بيقسّم "${_skillCtrl.text}" دلوقتي لخطوات يومية عملية، ويجهّز مشاريع أسبوعية وأسئلة اختبار ذاتي...',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
           ),

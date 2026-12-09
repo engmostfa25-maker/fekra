@@ -144,7 +144,7 @@ class SkillsListScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'اختر أي مهارة ترغب في تعلمها وسيقوم Gemini 2.5 Flash ببناء منهج عملي وتطبيقات أسبوعية وجدولتها في يومك.',
+                  'اختر أي مهارة ترغب في تعلمها وفكرة هتبني لك منهج عملي وتطبيقات أسبوعية وتجدولها في يومك.',
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11.5, fontFamily: 'Cairo'),
                 ),
                 const SizedBox(height: 14),

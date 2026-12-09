@@ -231,15 +231,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             CupertinoButton(
                               padding: EdgeInsets.zero,
                               minSize: 0,
-                              onPressed: () => _otpCtrl.text = '123456',
-                              child: const Text(
-                                'تعبئة تلقائية تجريبية (123456)',
-                                style: TextStyle(fontSize: 11.5, fontFamily: 'Cairo'),
-                              ),
-                            ),
-                            CupertinoButton(
-                              padding: EdgeInsets.zero,
-                              minSize: 0,
                               onPressed: () => setState(() => _otpSent = false),
                               child: Text(
                                 'تغيير الرقم',

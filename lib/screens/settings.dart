@@ -29,7 +29,7 @@ import '../features/support/support_contact.dart';
 
 /// رقم البيلد اللي بيظهر في الإعدادات، عشان المستخدم يعرف هو على أي نسخة.
 const String kAppVersion = '0.1.1';
-const String kBuildLabel = '2026-12-09.21';
+const String kBuildLabel = '2026-12-09.22';
 
 /// سطر واحد تحت «باقة Pro مفعّلة»: بتنتهي امتى، وهل بتتجدد.
 String _proRenewalLine(String? expiresIso) {
@@ -178,7 +178,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsTile(
                     icon: CupertinoIcons.briefcase_fill,
                     iconBg: const Color(0xFF5856D6),
-                    title: 'جدول العمل الرسمي (BR-04)',
+                    title: 'جدول العمل الرسمي',
                     subtitle:
                         '${profile.workDays.length} أيام • ${fmtHour12(profile.workStartHour)} - ${fmtHour12(profile.workEndHour)}',
                     onTap: () => _configureWorkScheduleDialog(context, ref),
@@ -186,7 +186,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsTile(
                     icon: CupertinoIcons.book_fill,
                     iconBg: const Color(0xFFFF9500),
-                    title: 'تطوير الذات في الإجازات (BR-08)',
+                    title: 'تطوير الذات في الإجازات',
                     subtitle:
                         '${profile.targetSkill} • ${profile.vacationStudyMinutes} د/يوم (حد أقصى 25%)',
                     onTap: () => _configureSkillDialog(context, ref),
@@ -317,7 +317,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SwitchTile(
                     icon: CupertinoIcons.moon_zzz_fill,
                     iconBg: const Color(0xFF5856D6),
-                    title: 'وضع التركيز وكتم إشعارات العمل (BR-05)',
+                    title: 'وضع التركيز وكتم إشعارات العمل',
                     subtitle:
                         'تأجيل الإشعارات غير العاجلة لما بعد العمل بـ 30 دقيقة',
                     value: s.workFocusMode,
@@ -908,7 +908,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('نزول تلقائي للراتب (BR-03)',
+                    const Text('نزول تلقائي للراتب',
                         style: TextStyle(fontSize: 12)),
                     CupertinoSwitch(
                         value: autoAdd,
@@ -970,7 +970,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => CupertinoAlertDialog(
-          title: const Text('جدول العمل الرسمي (BR-04)'),
+          title: const Text('جدول العمل الرسمي'),
           content: Material(
             color: Colors.transparent,
             child: Column(
@@ -1042,7 +1042,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => CupertinoAlertDialog(
-          title: const Text('تطوير الذات (BR-08 Anti-Burnout)'),
+          title: const Text('تطوير الذات'),
           content: Material(
             color: Colors.transparent,
             child: Column(
