@@ -21,7 +21,8 @@ class WalletScreen extends ConsumerWidget {
         ? '…'
         : (state.hideBalances ? '•••••' : '${v.toStringAsFixed(0)} $cur');
     final spendLimit = state.settings.monthlyBudgetLimit > 0 ? state.settings.monthlyBudgetLimit : 15000.0;
-    final limitProgress = (state.totalExpenses / spendLimit).clamp(0.05, 1.0);
+    final spentThisMonth = state.expensesThisMonth;
+    final limitProgress = (spentThisMonth / spendLimit).clamp(0.05, 1.0);
 
     final theme = Theme.of(context);
 
@@ -195,7 +196,7 @@ class WalletScreen extends ConsumerWidget {
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              '${fmt(state.totalExpenses)} / ${fmt(spendLimit)}',
+                              '${fmt(spentThisMonth)} / ${fmt(spendLimit)}',
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
