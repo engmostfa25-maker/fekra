@@ -5,6 +5,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
+import '../../../models/kids_models.dart';
 import '../../../core/services/alert_sound_service.dart';
 import '../../notifications/services/notification_ledger.dart';
 import '../../../database/app_database.dart';
@@ -372,6 +373,63 @@ class SmartReminderService {
   }
 
   /// Schedule notifications for an event: [_eventLeadMinutes] before + at start time
+  /// بيلغي تذكيرات ميعاد واحد (اللي قبل الميعاد واللي في وقته).
+  static Future<void> cancelEventNotifications(String eventId) async {
+    if (kIsWeb || !_isInitialized) return;
+    final base = (eventId.hashCode.abs() % 100000) * 2;
+    try {
+      for (final id in [base, base + 1]) {
+        await _notifications.cancel(id: id);
+        await NotificationLedger.forget(id);
+      }
+    } catch (e) {
+      debugPrint('cancelEventNotifications failed: $e');
+    }
+  }
+
+  /// تذكير حصص الأولاد: كل حصة ليها تنبيه أسبوعي قبلها بنص ساعة.
+  static Future<void> syncKidLessons({
+    required List<KidLesson> lessons,
+    required List<Kid> kids,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    const baseId = 93000;
+    try {
+      for (var i = 0; i < 60; i++) {
+        await _notifications.cancel(id: baseId + i);
+        await NotificationLedger.forget(baseId + i);
+      }
+      var i = 0;
+      for (final l in lessons) {
+        if (i >= 60) break;
+        final weekday = weekdayFromArabic(l.day);
+        if (weekday == null) continue;
+        final kid = kids.where((k) => k.id == l.kidId).toList();
+        final kidName = kid.isEmpty ? '' : kid.first.name;
+        final now = tz.TZDateTime.now(tz.local);
+        var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, l.hour, l.minute);
+        while (when.weekday != weekday || !when.isAfter(now)) {
+          when = when.add(const Duration(days: 1));
+        }
+        final lead = when.subtract(const Duration(minutes: 30));
+        final fireAt = lead.isAfter(now) ? lead : when;
+        final where = [l.teacher, l.place].where((e) => e.trim().isNotEmpty).join(' • ');
+        await _zonedScheduleWithExactFallback(
+          id: baseId + i++,
+          title: '📚 ${l.subject}${kidName.isEmpty ? '' : ' — $kidName'}',
+          body: where.isEmpty ? 'الحصة بعد نص ساعة' : '$where، بعد نص ساعة',
+          scheduledDate: fireAt,
+          notificationDetails: _notifDetails,
+          payload: 'kid_lesson:${l.id}',
+          repeatWeekly: true,
+        );
+      }
+    } catch (e) {
+      debugPrint('syncKidLessons failed: $e');
+    }
+  }
+
   static Future<void> scheduleEventNotifications(ParsedEventItem event) async {
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();

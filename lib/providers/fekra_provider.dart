@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
 import '../models/fekra_models.dart';
+import '../models/kids_models.dart';
 import '../features/ai_router/services/utterance_classifier.dart';
 import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
@@ -59,6 +60,10 @@ class FekraState {
   /// خطط التكاليف المرتبطة بالأهداف الكبيرة (مراحل وبنود).
   final List<GoalPlan> goalPlans;
 
+  /// الأولاد ودروسهم: كل ولد لوحده وكل حصة ليها فلوسها.
+  final List<Kid> kids;
+  final List<KidLesson> kidLessons;
+
   /// فيه داتا حقيقية على الجهاز من تشغيل سابق؟ الاسم لوحده مش كفاية لأن جوجل
   /// بتملاه في أي تثبيت جديد.
   bool get hasLocalProfile =>
@@ -98,6 +103,8 @@ class FekraState {
     this.muslim = const {},
     this.templates = const [],
     this.goalPlans = const [],
+    this.kids = const [],
+    this.kidLessons = const [],
     this.cloudSynced = false,
   });
 
@@ -180,6 +187,8 @@ class FekraState {
     Map<String, dynamic>? muslim,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
+    List<Kid>? kids,
+    List<KidLesson>? kidLessons,
     bool? cloudSynced,
   }) {
     return FekraState(
@@ -199,6 +208,8 @@ class FekraState {
       muslim: muslim ?? this.muslim,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
+      kids: kids ?? this.kids,
+      kidLessons: kidLessons ?? this.kidLessons,
       cloudSynced: cloudSynced ?? this.cloudSynced,
     );
   }
@@ -506,6 +517,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       hour: s.settings.nightlyHour,
     );
     _syncGapSuggestion(s);
+    SmartReminderService.syncKidLessons(lessons: s.kidLessons, kids: s.kids);
     SmartReminderService.setWorkFocus(
       enabled: s.settings.workFocusMode,
       workStartHour: s.profile.workStartHour,
@@ -623,6 +635,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'muslim': s.muslim,
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
+        'kids': s.kids.map((k) => k.toJson()).toList(),
+        'kidLessons': s.kidLessons.map((l) => l.toJson()).toList(),
         'profile': {
           'fullName': s.profile.fullName,
           'profession': s.profile.profession,
@@ -785,6 +799,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       authProviderName: map['authProviderName'] as String? ?? 'Google',
       muslim: map['muslim'] is Map ? Map<String, dynamic>.from(map['muslim'] as Map) : const {},
       templates: ItemTemplate.listFromJson(map['templates']),
+      kids: Kid.listFromJson(map['kids']),
+      kidLessons: KidLesson.listFromJson(map['kidLessons']),
       goalPlans: GoalPlan.listFromJson(map['goalPlans']),
       profile: UserProfile(
         fullName: prof['fullName'] as String? ?? '',
@@ -1597,6 +1613,144 @@ class FekraNotifier extends StateNotifier<FekraState> {
     );
     _setStateAndPersist(state.copyWith(transactions: [tx, ...state.transactions]));
     refreshPeopleBalances();
+  }
+
+
+  // ───────────────────────── الأولاد ودروسهم ─────────────────────────
+
+  /// بيضيف ولد ويحفظ. الاسم لوحده كفاية؛ الباقي اختياري.
+  Kid addKid({
+    required String name,
+    int? age,
+    String school = '',
+    double? allowanceAmount,
+    String allowanceMode = Kid.allowanceExpense,
+  }) {
+    final kid = Kid(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      name: name.trim(),
+      age: age,
+      school: school.trim(),
+      allowanceAmount: allowanceAmount,
+      allowanceMode: allowanceMode,
+    );
+    _setStateAndPersist(state.copyWith(kids: [...state.kids, kid]));
+    return kid;
+  }
+
+  void updateKid(Kid kid) {
+    final kids = [for (final k in state.kids) k.id == kid.id ? kid : k];
+    _setStateAndPersist(state.copyWith(kids: kids));
+  }
+
+  /// مسح الولد بيمسح دروسه ومواعيدها من «مواعيدي» كمان، عشان ما يفضلش
+  /// ميعاد بيضرب لولد مش موجود.
+  void deleteKid(String kidId) {
+    final gone = state.kidLessons.where((l) => l.kidId == kidId).toList();
+    final goneEventIds = <String>{for (final l in gone) ...l.eventIds};
+    _setStateAndPersist(state.copyWith(
+      kids: state.kids.where((k) => k.id != kidId).toList(),
+      kidLessons: state.kidLessons.where((l) => l.kidId != kidId).toList(),
+      events: state.events.where((e) => !goneEventIds.contains(e.id)).toList(),
+    ));
+    for (final id in goneEventIds) {
+      SmartReminderService.cancelEventNotifications(id);
+    }
+  }
+
+  /// بيحفظ الحصة وبيولّد مواعيدها الأسبوعية في «مواعيدي» (٨ أسابيع قدام)،
+  /// ومعاها التذكير اللي قبلها بنص ساعة.
+  void saveKidLesson(KidLesson lesson) {
+    final exists = state.kidLessons.any((l) => l.id == lesson.id);
+    final oldEventIds = exists
+        ? (state.kidLessons.firstWhere((l) => l.id == lesson.id).eventIds)
+        : const <String>[];
+    final eventIds = _materializeKidLesson(lesson);
+    final saved = lesson.copyWith(eventIds: eventIds);
+    final lessons = exists
+        ? [for (final l in state.kidLessons) l.id == saved.id ? saved : l]
+        : [...state.kidLessons, saved];
+    final removed = oldEventIds.toSet().difference(eventIds.toSet());
+    _setStateAndPersist(state.copyWith(
+      kidLessons: lessons,
+      events: state.events.where((e) => !removed.contains(e.id)).toList(),
+    ));
+    for (final id in removed) {
+      SmartReminderService.cancelEventNotifications(id);
+    }
+  }
+
+  void deleteKidLesson(String lessonId) {
+    final lesson = state.kidLessons.where((l) => l.id == lessonId).toList();
+    if (lesson.isEmpty) return;
+    final eventIds = lesson.first.eventIds.toSet();
+    _setStateAndPersist(state.copyWith(
+      kidLessons: state.kidLessons.where((l) => l.id != lessonId).toList(),
+      events: state.events.where((e) => !eventIds.contains(e.id)).toList(),
+    ));
+    for (final id in eventIds) {
+      SmartReminderService.cancelEventNotifications(id);
+    }
+  }
+
+  /// المواعيد الأسبوعية اللي بتتنزل في «مواعيدي» من حصة واحدة.
+  List<String> _materializeKidLesson(KidLesson lesson) {
+    final kid = state.kids.where((k) => k.id == lesson.kidId).toList();
+    final kidName = kid.isEmpty ? '' : kid.first.name;
+    final weekday = weekdayFromArabic(lesson.day);
+    if (weekday == null) return const [];
+    final now = DateTime.now();
+    var day = DateTime(now.year, now.month, now.day, lesson.hour, lesson.minute);
+    while (day.weekday != weekday || !day.isAfter(now)) {
+      day = day.add(const Duration(days: 1));
+    }
+    final ids = <String>[];
+    for (var i = 0; i < 8; i++) {
+      final start = day.add(Duration(days: 7 * i));
+      final ev = FekraEvent(
+        id: '${lesson.id}-e$i',
+        title: kidName.isEmpty ? lesson.subject : '${lesson.subject} — $kidName',
+        type: EventType.personal,
+        startTime: start,
+        endTime: start.add(const Duration(hours: 1)),
+        linkedAmount: lesson.amount,
+        linkedTxType: TransactionType.expense,
+      );
+      ids.add(ev.id);
+      addEvent(event: ev, scheduleReminders: true);
+    }
+    return ids;
+  }
+
+  /// «دفعت دروس الشهر» لولد واحد: سطر واحد في المحفظة بمجموع حصصه الشهرية،
+  /// زي ما الموك بيورّي.
+  void payKidMonthlyLessons(String kidId) {
+    final kid = state.kids.where((k) => k.id == kidId).toList();
+    if (kid.isEmpty) return;
+    final total = kidMonthlyLessons(state.kidLessons, kidId);
+    if (total <= 0) return;
+    addTransaction(
+      type: TransactionType.expense,
+      amount: total,
+      category: 'دروس',
+      description: 'دروس ${kid.first.name}',
+      isRecurringSub: true,
+    );
+  }
+
+  /// «دفعت» على حصة بتتحسب كل جلسة.
+  void payKidLesson(String lessonId) {
+    final lesson = state.kidLessons.where((l) => l.id == lessonId).toList();
+    if (lesson.isEmpty) return;
+    final l = lesson.first;
+    final kid = state.kids.where((k) => k.id == l.kidId).toList();
+    final kidName = kid.isEmpty ? '' : kid.first.name;
+    addTransaction(
+      type: TransactionType.expense,
+      amount: l.amount,
+      category: 'دروس',
+      description: kidName.isEmpty ? l.subject : '${l.subject} — $kidName',
+    );
   }
 
   /// Gives an unclassified row its direction.
