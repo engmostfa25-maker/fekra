@@ -33,9 +33,6 @@ android {
         // السايدلود لموبايلات حقيقية بس: arm64-v8a (كل موبايل حديث) و
         // armeabi-v7a (الموبايلات القديمة). نسخة x86_64 بتتبني للمحاكي
         // لوحده لما نحتاجها، ومش بتتحط في الملف اللي بيتركّب على جهاز.
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
     }
 
     // Release signing. DEVELOPMENT KEY ONLY: android/ci/fekra-dev.jks is committed to
@@ -69,6 +66,15 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = false
+    }
+
+    // السايدلود لموبايلات حقيقية بس: نسخة x86_64 بتتبني للمحاكي وبتتشال من
+    // الملف النهائي. abiFilters في defaultConfig مش كفاية لأن Flutter بيحط
+    // قايمته بنفسه، فبنستثني المكتبات وقت التغليف: ~28 ميجا أقل في الملف.
+    packaging {
+        jniLibs {
+            excludes += listOf("lib/x86_64/**")
+        }
     }
 }
 
