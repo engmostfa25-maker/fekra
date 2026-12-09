@@ -643,7 +643,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
             );
 
             // Reflect immediately in Riverpod fekraProvider without using disposed ref
-            _syncToFekraNotifier(fekraNotifier, finalResponse,
+            final added = _syncToFekraNotifier(fekraNotifier, finalResponse,
                 receipt: receipt);
 
             final scContext = rootNavigatorKey.currentContext ?? rootContext;
@@ -661,6 +661,12 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
                     textColor: Colors.white,
                     onPressed: () async {
                       await router.undoExecution(receipt);
+                      // والمحلي كمان: السطور اللي اتكتبت في حالة التطبيق
+                      // بتتشال، وإلا العملية تفضل في المحفظة وفي الإجمالي.
+                      fekraNotifier.removeRows(
+                        transactionIds: added.txIds,
+                        eventIds: added.eventIds,
+                      );
                       if (scContext.mounted) {
                         ScaffoldMessenger.of(scContext).showSnackBar(
                           const SnackBar(
@@ -705,11 +711,13 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
     }
   }
 
-  void _syncToFekraNotifier(
+  ({Set<String> txIds, Set<String> eventIds}) _syncToFekraNotifier(
     FekraNotifier notifier,
     ParsedCommandResponse response, {
     ExecutionReceipt? receipt,
   }) {
+    final txIdsBefore = notifier.transactionIdSnapshot;
+    final eventIdsBefore = notifier.eventIdSnapshot;
     for (final ev in response.events) {
       final evType = eventTypeForStored(ev.category, title: ev.title);
       notifier.addEvent(
@@ -790,6 +798,11 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
         situationMark: serverMark.isEmpty ? split?.mark : serverMark,
       );
     }
+
+    return (
+      txIds: notifier.transactionIdSnapshot.difference(txIdsBefore),
+      eventIds: notifier.eventIdSnapshot.difference(eventIdsBefore),
+    );
   }
 
   @override
