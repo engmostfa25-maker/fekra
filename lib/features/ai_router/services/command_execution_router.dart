@@ -1350,7 +1350,7 @@ class CommandExecutionRouter {
         amount: amount,
         category: fromName != null ? 'تحصيل وإيرادات' : 'إيراد',
         note: note,
-      ));
+      ).withDayFromText(clause, now: now));
       return;
     }
 
@@ -1361,7 +1361,7 @@ class CommandExecutionRouter {
       amount: amount,
       category: category,
       note: _cleanClauseNote(clause),
-    ));
+    ).withDayFromText(clause, now: now));
   }
 
   double _extractClauseAmount(String clause) {

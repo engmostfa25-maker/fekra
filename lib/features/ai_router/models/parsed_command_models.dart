@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
 import '../../../core/utils/iso_time.dart';
+import '../../../core/utils/relative_day.dart';
 
 const _uuid = Uuid();
 
@@ -41,8 +42,10 @@ class ParsedEventItem {
   factory ParsedEventItem.fromJson(Map<String, dynamic> json) {
     // الوقت بيرجع من الموديل بـ "+02:00" أو "Z"؛ لازم يرجع لساعة الجهاز
     // قبل أي عرض، وإلا الشاشة بتطبع ساعة UTC (12:05 بقت 10:05).
-    final parsedStart =
-        parseIsoLocal(json['start_time']) ?? DateTime.now().add(const Duration(hours: 1));
+    // مفيش وقت في رد الموديل: بنحط مكان فاضي (اللحظة الحالية) ونعلّم إن
+    // الوقت لازم يتأكد في شاشة المراجعة. مفيش «النهاردة + ساعة» بالسكوت.
+    final rawStart = parseIsoLocal(json['start_time']);
+    final parsedStart = rawStart ?? DateTime.now();
 
     // مدة مش موجودة = المستخدم مقلش مدة. مفيش 60 افتراضية.
     final rawDuration = json['duration_minutes'];
@@ -63,7 +66,7 @@ class ParsedEventItem {
       startTime: parsedStart,
       durationMinutes: duration,
       durationNeedsConfirm: duration <= 0,
-      timeNeedsConfirm: json['time_needs_confirm'] == true,
+      timeNeedsConfirm: json['time_needs_confirm'] == true || rawStart == null,
       reminderType: reminderType,
     );
   }
@@ -134,6 +137,14 @@ class ParsedTransactionItem {
   final String note;
   final DateTime transactionDate;
 
+  /// اليوم مش معروف: الجملة قالت حاجة زي «الشهر اللي فات»، أو رد الموديل
+  /// مجاش فيه تاريخ. بنسأل بدل ما نحسب النهاردة بالسكوت.
+  final bool dateNeedsConfirm;
+
+  /// المبلغ مش معروف: رد الموديل مجاش فيه رقم، أو جا صفر. صفر مخترع أوحش
+  /// من رقم ناقص، وبنسأل بدل ما نحفظ معاملة بمبلغ محدش قاله.
+  final bool amountNeedsConfirm;
+
   ParsedTransactionItem({
     String? id,
     required this.type,
@@ -142,20 +153,40 @@ class ParsedTransactionItem {
     required this.category,
     required this.note,
     DateTime? transactionDate,
+    this.dateNeedsConfirm = false,
+    this.amountNeedsConfirm = false,
   })  : id = id ?? _uuid.v4(),
         transactionDate = transactionDate ?? DateTime.now();
 
-  factory ParsedTransactionItem.fromJson(Map<String, dynamic> json) {
-    final txDate = parseIsoLocal(json['transaction_date']) ?? DateTime.now();
+  factory ParsedTransactionItem.fromJson(Map<String, dynamic> json, {DateTime? now}) {
+    final txDate = parseIsoLocal(json['transaction_date']);
+    final rawAmount = json['amount'];
+    final amount = (rawAmount is num) ? rawAmount.toDouble() : 0.0;
 
     return ParsedTransactionItem(
       type: json['type']?.toString().toLowerCase() == 'income' ? 'income' : 'expense',
-      amount: (json['amount'] is num) ? (json['amount'] as num).toDouble() : 0.0,
+      amount: amount,
       currency: json['currency']?.toString() ?? 'EGP',
       category: json['category']?.toString() ?? 'عام',
       note: json['note']?.toString() ?? '',
-      transactionDate: txDate,
+      transactionDate: txDate ?? now,
+      // مفيش تاريخ في الرد = مش عارفين اليوم، وهنسأل.
+      dateNeedsConfirm: json['date_needs_confirm'] == true || txDate == null,
+      amountNeedsConfirm:
+          json['amount_needs_confirm'] == true || !(rawAmount is num) || amount <= 0,
     );
+  }
+
+  /// تاريخ الفلوس من كلام المستخدم: «صرفت ٢٠٠ امبارح» يتسجل يوم امبارح حتى
+  /// لو الموديل رجّع النهاردة. ولو الكلام فيه يوم مش واضح، بنعلّم إنه يسأل.
+  ParsedTransactionItem withDayFromText(String text, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final day = resolveRelativeDay(text, now: ref);
+    if (day != null) {
+      return copyWith(transactionDate: day, dateNeedsConfirm: false);
+    }
+    if (dateNeedsConfirm) return this;
+    return copyWith(dateNeedsConfirm: hasUnresolvedDayExpression(text));
   }
 
   Map<String, dynamic> toJson() => {
@@ -166,6 +197,8 @@ class ParsedTransactionItem {
         'category': category,
         'note': note,
         'transaction_date': transactionDate.toIso8601String(),
+        'date_needs_confirm': dateNeedsConfirm,
+        'amount_needs_confirm': amountNeedsConfirm,
       };
 
   TransactionsTableCompanion toCompanion({String? userId}) {
@@ -189,6 +222,8 @@ class ParsedTransactionItem {
     String? category,
     String? note,
     DateTime? transactionDate,
+    bool? dateNeedsConfirm,
+    bool? amountNeedsConfirm,
   }) {
     return ParsedTransactionItem(
       id: id,
@@ -198,6 +233,8 @@ class ParsedTransactionItem {
       category: category ?? this.category,
       note: note ?? this.note,
       transactionDate: transactionDate ?? this.transactionDate,
+      dateNeedsConfirm: dateNeedsConfirm ?? this.dateNeedsConfirm,
+      amountNeedsConfirm: amountNeedsConfirm ?? this.amountNeedsConfirm,
     );
   }
 }
@@ -413,7 +450,8 @@ class ParsedCommandResponse {
     );
   }
 
-  factory ParsedCommandResponse.fromJson(Map<String, dynamic> json) {
+  factory ParsedCommandResponse.fromJson(Map<String, dynamic> json, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
     final rawEvents = json['events'] as List<dynamic>? ?? [];
     final rawTx = json['transactions'] as List<dynamic>? ?? [];
     final rawDebts = json['debts'] as List<dynamic>? ?? [];
@@ -425,14 +463,21 @@ class ParsedCommandResponse {
       skillPlan = ParsedSkillPlanRequest.fromJson(Map<String, dynamic>.from(json['skill_plan_request']));
     }
 
+    final text = json['transcribed_text']?.toString() ?? '';
+    // اللي المستخدم قاله هو اللي يتسجل، مش اللي الموديل فهمه عن اليوم.
+    final transactions = rawTx
+        .map((t) => ParsedTransactionItem.fromJson(Map<String, dynamic>.from(t), now: ref))
+        .map((t) => t.withDayFromText(text, now: ref))
+        .toList();
+
     return ParsedCommandResponse(
-      transcribedText: json['transcribed_text']?.toString() ?? '',
+      transcribedText: text,
       intentType: intentType,
       queryScope: json['query_scope']?.toString(),
       replyMessage: json['reply_message']?.toString(),
       skillPlanRequest: skillPlan,
       events: rawEvents.map((e) => ParsedEventItem.fromJson(Map<String, dynamic>.from(e))).toList(),
-      transactions: rawTx.map((t) => ParsedTransactionItem.fromJson(Map<String, dynamic>.from(t))).toList(),
+      transactions: transactions,
       debts: rawDebts.map((d) => ParsedDebtItem.fromJson(Map<String, dynamic>.from(d))).toList(),
     );
   }
