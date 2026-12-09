@@ -693,11 +693,19 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet> w
       // The preposition in the sentence decides the direction; when it does
       // not settle it, the row is saved unclassified instead of guessed.
       final direction = directionFromArabic(_textCtrl.text) ?? d.direction;
+      // علامة الموقف: السيرفر بيفصلها في situation_mark، ولو ما رجّعهاش
+      // (نسخة قديمة من الدالة) بنفصلها من نفس الجملة اللي قالها. الوصف
+      // بيفضل العملية، والوضع بيروح لخانته بدل ما الجملة كلها تتحبس في الوصف.
+      final serverMark = (d.situationMark ?? '').trim();
+      final split = serverMark.isEmpty
+          ? splitSpokenSituation(d.note ?? _textCtrl.text)
+          : null;
       notifier.recordPersonDebt(
         name: d.personName,
         amount: d.amount,
         direction: direction,
-        note: d.note,
+        note: split?.note ?? d.note,
+        situationMark: serverMark.isEmpty ? split?.mark : serverMark,
       );
     }
   }

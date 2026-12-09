@@ -98,7 +98,8 @@ const responseSchema: Schema = {
           },
           amount: { type: Type.NUMBER, description: "المبلغ المالي للمعاملة" },
           due_date: { type: Type.STRING, description: "موعد السداد المتوقع بصيغة ISO 8601 أو فارغ" },
-          note: { type: Type.STRING, description: "ملاحظة أو سبب الدين" },
+          note: { type: Type.STRING, description: "العملية نفسها من غير الوضع: سبب الدين أو وصفه" },
+          situation_mark: { type: Type.STRING, description: "الوضع اللي حصلت فيه العملية لو مذكور (قاعدين على القهوة، قدام السوبر ماركت)، من غير اسم الشخص أو المبلغ، وفاضي لو مش مذكور" },
         },
         required: ["person_name", "direction", "amount"],
       },
@@ -201,6 +202,7 @@ Deno.serve(async (req: Request) => {
    - "عليا ليه" / "استلفت منه" / "عليا لفلان" / "هو اداني سلفة" -> direction = "borrowed_from_them".
    - "فلان سلمني / سددلي / رجعلي فلوسي / اداني حسابه" -> direction = "repayment_received".
    - "سددت لفلان / رديت الفلوس لفلان" -> direction = "repayment_paid".
+   - **الوصف والوضع حاجتين مختلفتين:** note = العملية نفسها من غير الوضع (مثال: "سلفت أحمد 500 جنيه")، وsituation_mark = الوضع اللي حصلت فيه لو مذكور (مثال: "قاعدين على القهوة" / "قدام السوبر ماركت") من غير اسم الشخص أو المبلغ، وفاضي لو مش مذكور. ممنوع تكرر نفس الكلام في الاتنين، وممنوع تختلق وضع مش متقال.
 3. **تصنيف المواعيد والدراسة (Events):**
    - "درس" / "حصة" / "سنتر" / "محاضرة" / "سكشن" -> category = "class_lesson".
    - "مذاكرة" / "مراجعة" / "حل واجب" / "هذاكر" -> category = "study_session".

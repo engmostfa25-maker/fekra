@@ -247,6 +247,9 @@ class ParsedDebtItem {
   final double amount;
   final DateTime? dueDate;
   final String? note;
+  /// الوضع اللي حصلت فيه العملية («قاعدين على القهوة»). السيرفر بيرجّعها في
+  /// situation_mark، ولو ما رجّعهاش بنفصلها من الجملة نفسها في الشيت.
+  final String? situationMark;
 
   ParsedDebtItem({
     String? id,
@@ -255,6 +258,7 @@ class ParsedDebtItem {
     required this.amount,
     this.dueDate,
     this.note,
+    this.situationMark,
   }) : id = id ?? _uuid.v4();
 
   factory ParsedDebtItem.fromJson(Map<String, dynamic> json) {
@@ -281,6 +285,7 @@ class ParsedDebtItem {
       amount: (json['amount'] is num) ? (json['amount'] as num).toDouble() : 0.0,
       dueDate: parsedDue,
       note: json['note']?.toString(),
+      situationMark: json['situation_mark']?.toString(),
     );
   }
 
@@ -291,6 +296,7 @@ class ParsedDebtItem {
         'amount': amount,
         'due_date': dueDate?.toIso8601String(),
         'note': note,
+        'situation_mark': situationMark,
       };
 
   ParsedDebtItem copyWith({
