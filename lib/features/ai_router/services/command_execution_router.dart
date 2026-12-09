@@ -824,6 +824,86 @@ class CommandExecutionRouter {
     return true;
   }
 
+  /// "دفعت تمن التليفون 12000 بالتقسيط على 12 شهر" -> التزام 1000 في الشهر
+  /// لمدة 12 شهر، ومصروف النهاردة هو القسط (1000) مش الإجمالي (12000)،
+  /// والباقي (11000) بيظهر كالتزام لسه عليه.
+  /// لو مقلش على كام شهر، بنسأل «على كام شهر؟» بدل ما نفترض.
+  bool _tryParseInstallmentCommitment(
+    String clause,
+    DateTime now,
+    List<ParsedCommitmentItem> out,
+    List<ParsedTransactionItem> txs,
+  ) {
+    final hasWord = clause.contains('تقسيط') ||
+        clause.contains('بالقسط') ||
+        clause.contains('أقساط') ||
+        clause.contains('اقساط') ||
+        RegExp(r'قسط\s*على').hasMatch(clause);
+    if (!hasWord) return false;
+
+    final monthsMatch =
+        RegExp(r'(\d{1,3})\s*(?:شهر|شهور|أشهر|اشهر|شهرا)').firstMatch(clause);
+    final months = monthsMatch == null ? 0 : int.parse(monthsMatch.group(1)!);
+    final rest = monthsMatch == null
+        ? clause
+        : clause.replaceFirst(monthsMatch.group(0)!, ' ');
+    final numbers = RegExp(r'(\d+(?:\.\d+)?)')
+        .allMatches(rest)
+        .map((m) => double.tryParse(m.group(1)!) ?? 0)
+        .where((v) => v > 0)
+        .toList();
+    if (numbers.isEmpty) return false;
+    final total = numbers.reduce((a, b) => a > b ? a : b);
+    if (total <= 0) return false;
+
+    final title = _installmentTitle(clause);
+    var day = now.day;
+    if (day < 1) day = 1;
+    if (day > 28) day = 28;
+
+    if (months < 1 || months > 120) {
+      // مفيش عدد شهور: سؤال، ومفيش أي حاجة بتتحفظ قبل الجواب.
+      out.add(ParsedCommitmentItem(
+        title: title,
+        type: 'installment',
+        monthlyAmount: 0,
+        totalMonths: 0,
+        dueDay: day,
+        totalAmount: total,
+        needsMonths: true,
+      ));
+      return true;
+    }
+
+    final monthly = (total / months * 100).round() / 100;
+    out.add(ParsedCommitmentItem(
+      title: title,
+      type: 'installment',
+      monthlyAmount: monthly,
+      totalMonths: months,
+      dueDay: day,
+      totalAmount: total,
+    ));
+    txs.add(ParsedTransactionItem(
+      type: 'expense',
+      amount: monthly,
+      category: 'التزامات وجمعية',
+      note: 'قسط $title (1 من $months)',
+      transactionDate: DateTime(now.year, now.month, now.day),
+    ));
+    return true;
+  }
+
+  /// اسم الحاجة من كلامه نفسه: بعد «تمن/ثمن/سعر/حق»، وإلا بعد «دفعت».
+  String _installmentTitle(String clause) {
+    final m = RegExp(r'(?:تمن|ثمن|سعر|حق)\s+([\u0621-\u064A]{2,20})')
+        .firstMatch(clause);
+    if (m != null) return m.group(1)!;
+    final d = RegExp(r'دفعت\s+([\u0621-\u064A]{2,20})').firstMatch(clause);
+    if (d != null) return d.group(1)!;
+    return 'تقسيط';
+  }
+
   String _stripWakeWord(String normalized) {
     return normalized
         .replaceFirst(
@@ -1283,6 +1363,8 @@ class CommandExecutionRouter {
   }) {
     // Gam'eya with a month count is a recurring monthly commitment.
     if (_tryParseGameyaCommitment(clause, now, commitments)) return;
+    // "دفعت تمن التليفون 12000 بالتقسيط على 12 شهر": قسط شهري + مصروف النهاردة.
+    if (_tryParseInstallmentCommitment(clause, now, commitments, txs)) return;
 
     // -------------------------------------------------------------------------
     // A. Event Intent Detection (Classes, Doctor, Work, Study, Appointments)

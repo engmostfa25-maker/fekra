@@ -774,9 +774,13 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
     }
 
     for (final c in response.commitments) {
+      // التزام لسه من غير عدد شهور ميتحفظش: الشيت بيسأل الأول.
+      if (c.needsMonths) continue;
       notifier.addCommitment(
         title: c.title,
-        type: CommitmentType.gameya,
+        type: c.type == 'installment'
+            ? CommitmentType.installment
+            : CommitmentType.gameya,
         monthlyAmount: c.monthlyAmount,
         totalMonths: c.totalMonths,
         dueDay: c.dueDay,

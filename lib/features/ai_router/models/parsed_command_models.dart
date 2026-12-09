@@ -247,6 +247,12 @@ class ParsedCommitmentItem {
   final int totalMonths;
   final int dueDay;
 
+  /// إجمالي الحاجة اللي اتقسمت (مثلاً تمن التليفون). صفر يعني مش معروف.
+  final double totalAmount;
+
+  /// عدد الشهور مش معروف: بنسأل «على كام شهر؟» بدل ما نفترض 12.
+  final bool needsMonths;
+
   ParsedCommitmentItem({
     String? id,
     required this.title,
@@ -254,7 +260,27 @@ class ParsedCommitmentItem {
     required this.monthlyAmount,
     required this.totalMonths,
     required this.dueDay,
+    this.totalAmount = 0,
+    this.needsMonths = false,
   }) : id = id ?? _uuid.v4();
+
+  /// بعد ما نعرف عدد الشهور: القسط = الإجمالي ÷ الشهور، مقرّب لقرشين.
+  ParsedCommitmentItem withMonths(int months) {
+    final n = months < 1 ? 1 : months;
+    final monthly = totalAmount > 0
+        ? (totalAmount / n * 100).round() / 100
+        : monthlyAmount;
+    return ParsedCommitmentItem(
+      id: id,
+      title: title,
+      type: type,
+      monthlyAmount: monthly,
+      totalMonths: n,
+      dueDay: dueDay,
+      totalAmount: totalAmount,
+      needsMonths: false,
+    );
+  }
 }
 
 class ParsedProjectItem {

@@ -61,7 +61,7 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
 
   int get _totalCount => _events.length + _transactions.length + _debts.length + _commitments.length + _projects.length;
 
-  void _saveChanges() {
+  Future<void> _saveChanges() async {
     if (_submitting) return;
     final missingTime = _events.where((e) => e.timeNeedsConfirm).toList();
     if (missingTime.isNotEmpty) {
@@ -155,6 +155,13 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       );
       return;
     }
+    final missingMonths = _commitments.where((c) => c.needsMonths).toList();
+    if (missingMonths.isNotEmpty) {
+      // عدد الشهور مش في كلامه: بنسأل «على كام شهر؟» بدل ما نفترض 12.
+      await _pickCommitmentMonths(_commitments.indexOf(missingMonths.first));
+      if (!mounted) return;
+      if (_commitments.any((c) => c.needsMonths)) return;
+    }
     setState(() => _submitting = true);
     final modified = ParsedCommandResponse(
       transcribedText: widget.initialResponse.transcribedText,
@@ -232,6 +239,59 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
       await _pickTransactionDate(index);
     }
   }
+
+  /// عدد الشهور اللي محدش قاله: بنسأله، ومش بنفترض 12.
+  Future<void> _pickCommitmentMonths(int index) async {
+    final c = _commitments[index];
+    final controller = TextEditingController();
+    final value = await showCupertinoDialog<int>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        title: const Text('على كام شهر؟', style: TextStyle(fontFamily: 'Cairo')),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${_money(c.totalAmount)} على كام شهر؟',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
+              ),
+              const SizedBox(height: 8),
+              CupertinoTextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                placeholder: 'عدد الشهور',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontFamily: 'Cairo'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () {
+              final n = int.tryParse(controller.text.trim());
+              Navigator.pop(dialogContext, n);
+            },
+            child: const Text('تمام', style: TextStyle(fontFamily: 'Cairo')),
+          ),
+        ],
+      ),
+    );
+    if (value == null || value < 1 || !mounted) return;
+    setState(() => _commitments[index] = c.withMonths(value));
+  }
+
+  /// رقم بجنيه، من غير كسور لما مفيش كسور.
+  String _money(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
 
   /// المبلغ اللي محدش قاله: بنسأله، ومش بنحط صفر مكانه.
   Future<void> _pickTransactionAmount(int index) async {
@@ -920,14 +980,35 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
               children: [
                 Text(c.title,
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, fontFamily: 'Cairo', color: theme.colorScheme.onSurface)),
-                Text(
-                  '${c.monthlyAmount.toStringAsFixed(0)} جنيه كل شهر • ${c.totalMonths} شهور • يوم ${c.dueDay}',
-                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
-                ),
-                Text(
-                  'الإجمالي ${(c.monthlyAmount * c.totalMonths).toStringAsFixed(0)} جنيه',
-                  style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
-                ),
+                if (c.needsMonths)
+                  InkWell(
+                    onTap: () => _pickCommitmentMonths(index),
+                    child: Text(
+                      '${_money(c.totalAmount)} على كام شهر؟ اضغط واكتب العدد',
+                      style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF7C3AED),
+                          fontWeight: FontWeight.w700,
+                          fontFamily: 'Cairo'),
+                    ),
+                  )
+                else ...[
+                  Text(
+                    '${_money(c.monthlyAmount)} كل شهر • ${c.totalMonths} شهور • يوم ${c.dueDay}',
+                    style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                  ),
+                  Text(
+                    'النهاردة بيتسجل مصروف ${_money(c.monthlyAmount)}، والباقي ${_money(c.monthlyAmount * (c.totalMonths - 1))} التزام عليك',
+                    style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                  ),
+                  if (c.totalAmount > 0 &&
+                      (c.totalAmount - c.monthlyAmount * c.totalMonths).abs() >=
+                          0.01)
+                    Text(
+                      'آخر دفعة ${_money(c.totalAmount - c.monthlyAmount * (c.totalMonths - 1))}، عشان المجموع يبقى ${_money(c.totalAmount)}',
+                      style: TextStyle(fontSize: 11.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
+                    ),
+                ],
               ],
             ),
           ),
