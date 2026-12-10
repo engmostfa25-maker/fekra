@@ -1,3 +1,5 @@
+import 'dart:io';
+
 // أدوات ميرا والبوابات: الأرقام من السطور، ومفيش كتابة من غير موافقة.
 import 'package:fekra/features/ai_companion/services/companion_gates.dart';
 import 'package:fekra/features/ai_companion/services/companion_tools.dart';
@@ -239,7 +241,25 @@ void main() {
     expect(normalizeDigits('٥٠'), '50');
   });
 
-  test('cost_ceiling: شهر 200 وحدة (69 جنيه) بيفضل تحت الحد', () {
+  test('cost_ceiling: نفس أرقام plan_quotas بالظبط (المدفوع 200، المجاني 30)', () {
+    // الأرقام بتتقري من ملف الهجرة اللي بيعمل update للجدول، مش مكتوبة هنا،
+    // فمستحيل الاختبار والفاتورة يختلفوا.
+    final sql = File('supabase/migrations/20261210_plan_quotas_200_30.sql')
+        .readAsStringSync();
+    int quota(String pattern) {
+      final m = RegExp(pattern).firstMatch(sql);
+      expect(m, isNotNull, reason: 'مفيش $pattern في ملف الهجرة');
+      return int.parse(m!.group(1)!);
+    }
+
+    final freeUnits = quota(r"monthly_messages = (\d+)[^;]*?plan = 'free'");
+    final paidUnits = quota(
+        r"monthly_messages = (\d+)[^;]*?plan IN \('monthly', 'yearly'\)");
+    final priceEgp = quota(r'at (\d+) EGP');
+    expect(freeUnits, 30, reason: 'المجاني');
+    expect(paidUnits, 200, reason: 'المدفوع');
+    expect(priceEgp, 69, reason: 'سعر الباقة');
+
     // نفس أسعار الـ edge function بالظبط.
     const liteIn = 0.30, liteOut = 2.50;
     const strongIn = 0.75, strongOut = 3.75;
@@ -250,18 +270,25 @@ void main() {
         inTokens * i / 1e6 + outTokens * o / 1e6;
     final blended = strongShare * turnCost(strongIn, strongOut) +
         (1 - strongShare) * turnCost(liteIn, liteOut);
-    // 200 وحدة، 60% صوت (الصوت بيتحسب ضعف): 50 تيرن صوت + 100 تيرن مكتوب.
-    const voiceTurns = 50;
-    const typedTurns = 100;
-    final monthChat = (voiceTurns + typedTurns) * blended;
+
+    // الصوت بيتحسب ضعف، و60% من الوحدات صوت: v = 0.3U، t = 0.4U.
     const ttsSeconds = 2.5;
     const ttsPerSecond = 0.00025;
-    final monthTts = voiceTurns * ttsSeconds * ttsPerSecond;
-    final month = monthChat + monthTts;
     const egp = 54.07;
-    final egpPerMonth = month * egp;
-    // 69 جنيه ناقص 15% لجوجل = 58.65
-    expect(egpPerMonth, lessThan(10.0), reason: 'تكلفة الشهر بالجنيه');
-    expect(58.65 - egpPerMonth, greaterThan(45.0), reason: 'الهامش');
+    double monthEgp(int units) {
+      final voice = units * 0.3;
+      final typed = units * 0.4;
+      final chat = (voice + typed) * blended;
+      final tts = voice * ttsSeconds * ttsPerSecond;
+      return (chat + tts) * egp;
+    }
+
+    final paidCost = monthEgp(paidUnits);
+    final netPerUser = priceEgp * 0.85; // بعد 15% جوجل
+    expect(paidCost, lessThan(10.0), reason: 'تكلفة شهر مدفوع بالجنيه');
+    expect(netPerUser - paidCost, greaterThan(45.0), reason: 'الهامش');
+
+    final freeCost = monthEgp(freeUnits);
+    expect(freeCost, lessThan(2.0), reason: 'تكلفة شهر مجاني بالجنيه');
   });
 }

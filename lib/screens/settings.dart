@@ -640,7 +640,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       iconBg: const Color(0xFFFF9500),
                       title: 'الترقية إلى باقة فكرة Pro',
                       subtitle:
-                          'المجاني: 60 رسالة مساعد في الشهر. Pro: 500 رسالة ومكالمات تذكير.',
+                          'المجاني: 30 رسالة مساعد في الشهر. Pro: 200 رسالة ومكالمات تذكير.',
                       onTap: () => context.push('/paywall'),
                     ),
                   ],

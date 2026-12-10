@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import '../../floating_avatar/floating_avatar_service.dart';
 import '../../../widgets/aurora_avatar.dart';
 import '../widgets/live_avatar_stage.dart';
-import '../widgets/voice_recording_bar.dart';
 import '../widgets/companion_composer.dart';
 import '../../voice_call/services/gemini_tts_service.dart';
 import 'package:flutter/services.dart';
