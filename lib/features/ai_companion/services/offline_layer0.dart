@@ -38,7 +38,11 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   String egp(double n) => '${n.round()} جنيه';
   final first = (ctx['first_name'] ?? '').toString().trim();
   final name0 = first.isEmpty ? 'يا صاحبي' : first;
-  final m = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(text.replaceAll(RegExp(r'(?<=\d),(?=\d)'), '.'));
+  // الساعة مش مبلغ: «12:00» و«الساعة 12» بتتشال قبل ما نقرا أي رقم كمبلغ.
+  final moneyText = text
+      .replaceAll(RegExp(r'\d{1,2}\s*[:٫]\s*\d{2}'), ' ')
+      .replaceAll(RegExp(r'(?:الساعة|الساعه|الساعة)\s*\d{1,2}'), ' ');
+  final m = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(moneyText.replaceAll(RegExp(r'(?<=\d),(?=\d)'), '.'));
   final amount = m == null ? null : double.tryParse(m.group(1)!);
   final hasQ = RegExp(r'[؟?]').hasMatch(text);
   bool has(String p) => RegExp(p).hasMatch(text);
@@ -207,7 +211,7 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   }
   // Appointment / reminder entry (needs a time hint, no spending verb).
   if (!spendVerb &&
-      has(r'(موعد|ميعاد|كشف|دكتور|عيادة|اجتماع|محاضرة|امتحان|مقابلة|حجز|فكرني|فكّرني|ذكرني|ذكّرني)') &&
+      has(r'(موعد|ميعاد|كشف|دكتور|عيادة|اجتماع|محاضرة|امتحان|مقابلة|حجز|حقنة|حقنه|تحليل|تحاليل|علاج|دواء|أشعة|اشعة|سونار|تطعيم|فحص|عملية|فكرني|فكّرني|ذكرني|ذكّرني)') &&
       has(r'(بكرة|بكره|النهارده|النهاردة|الساعة|الساعه|يوم|بعد|الأسبوع|الاسبوع|\d)')) {
     return handOff('تمام يا $name0، جهزته. أثبته؟');
   }
@@ -231,4 +235,26 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
         'سجل مصروف ${amt(amount)} جنيه${title.isNotEmpty ? ' $title' : ''}');
   }
   return null;
+}
+
+/// رد بنعم على اقتراح لسه مفتوح («اه ثبته»، «ماشي»، «تمام»).
+bool isConfirmYes(String raw) {
+  final t = _normalize(raw.trim())
+      .replaceAll(RegExp(r'[!؟?.،,~]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (t.isEmpty || t.length > 30) return false;
+  const yes = r'(?:اه|آه|ايوه|أيوه|ايوا|أيوا|اي|أي|نعم|تمام|ماشي|اوكي|أوكي|ok|okay|اكيد|أكيد|يلا|خلاص)';
+  const act = r'(?:ثبته|ثبتها|ثبّته|ثبّتها|ثبت|سجله|سجلها|احفظه|احفظها|اعمله|اعملها)';
+  return RegExp('^(?:$yes(?:\\s+$act)?|$act)\$').hasMatch(t);
+}
+
+/// رفض اقتراح لسه مفتوح.
+bool isConfirmNo(String raw) {
+  final t = _normalize(raw.trim())
+      .replaceAll(RegExp(r'[!؟?.،,~]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return RegExp(r'^(?:لا|لأ|لاء|مش عايز|الغي|الغيه|الغيها|سيبه|سيبها|بلاش)(?:\s+\S+)?$')
+      .hasMatch(t);
 }

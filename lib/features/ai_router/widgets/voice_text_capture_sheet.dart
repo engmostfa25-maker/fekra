@@ -607,11 +607,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
         _isProcessing = false;
         // مصروف من غير مبلغ: بنسأل عن المبلغ زي مسار الدين، بدل ما نقول «مفيش
         // حاجة» ونسد الطريق على المستخدم وهو قال اللي عنده.
-        final wantsExpense = looksLikeExpenseWithoutAmount(text ?? '');
         setState(() {
-          _statusMessage = wantsExpense
-              ? 'فهمت إنك بتسجل مصروف، بس المبلغ مش في الكلام. المبلغ كام؟'
-              : 'لم يتم العثور على مواعيد أو مصاريف في هذا الأمر. جرب مثلاً: "عندي حصة كيمياء بكرة الساعة 5" أو "هي فكرة عندي إيه النهاردة؟"';
+          _statusMessage = missingPieceQuestion(text ?? '');
         });
         return;
       }
@@ -1395,6 +1392,30 @@ class _QuickReplyAction {
   final IconData icon;
 
   const _QuickReplyAction(this.label, this.route, this.icon);
+}
+
+/// سؤال الناقص بدل «مفيش حاجة»: الشاشة تسأل عن الجزء اللي مش واضح بس، مش
+/// تسيب المستخدم قدام شاشة فاضية.
+String missingPieceQuestion(String said) {
+  if (looksLikeExpenseWithoutAmount(said)) {
+    return 'فهمت إنك بتسجل مصروف، بس المبلغ مش في الكلام. المبلغ كام؟';
+  }
+  final hasEventWord = RegExp(
+          r'(موعد|ميعاد|حقنة|حقنه|دكتور|دكتورة|كشف|عيادة|عياده|حصة|حصه|درس|محاضرة|محاضره|اجتماع|شغل|شفت|مشوار|مقابلة|مقابله|تمرين|تحليل|تحاليل|علاج|دواء|أشعة|اشعة|تطعيم|فحص|عملية|امتحان|حجز|سفر)')
+      .hasMatch(said);
+  final hasClock = RegExp(
+          r'(\d{1,2}\s*[:٫]\s*\d{2}|(?:الساعة|الساعه|الساعه)\s*\d|\d\s*(?:ونص|والنص|وربع)|الصبح|بالليل|بعد الضهر|بعد الظهر|العصر|المغرب|العشا|الفجر)')
+      .hasMatch(said);
+  if (hasEventWord && !hasClock) {
+    return 'فهمت إن فيه ميعاد، بس الساعة كام؟ قولي مثلًا: «حقنة بكرة الساعة 5 العصر».';
+  }
+  if (hasClock && !hasEventWord) {
+    return 'الساعة دي لميعاد إيه؟ قولي مثلًا: «ميعاد دكتور الساعة 5»، أو «حصة كيمياء الساعة 6».';
+  }
+  if (hasEventWord && hasClock) {
+    return 'فهمت إن فيه ميعاد، بس محتاج أعرف هو إيه بالظبط وإمتى. قولي مثلًا: «حقنة بكرة الساعة 5 العصر».';
+  }
+  return 'قولي الميعاد أو المصروف اللي تحب أسجله، ومتى. مثلًا: «عندي حصة كيمياء بكرة الساعة 5»، أو «صرفت 40 جنيه بنزين».';
 }
 
 /// المستخدم قال إنه صرف/دفع، بس المبلغ مش في الكلام. الحالة دي بتسأل عن المبلغ

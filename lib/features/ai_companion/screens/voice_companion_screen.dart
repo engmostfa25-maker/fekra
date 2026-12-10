@@ -22,6 +22,7 @@ import '../../../database/app_database.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
+import '../../ai_router/services/command_execution_router.dart';
 import '../../ai_router/services/local_context_builder.dart';
 import '../services/companion_study_loader.dart';
 import '../services/companion_usage_context.dart';
@@ -395,8 +396,23 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     } catch (_) {}
   }
 
+  /// آخر كلام اتبعت من المايك ووقته: المتعرّف بيرجّع النتيجة النهائية مرتين
+  /// أحيانًا بفارق ثواني، والكلام نفسه ما يتبعتش مرتين.
+  String? _lastSpokenText;
+  DateTime? _lastSpokenAt;
+
   Future<void> _submitRecognizedSpeech(String transcript) async {
     if (_isFinalizingSpeech) return;
+    final spoken = transcript.trim();
+    final at = _lastSpokenAt;
+    if (spoken.isNotEmpty &&
+        spoken == _lastSpokenText &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(seconds: 8)) {
+      return;
+    }
+    _lastSpokenText = spoken;
+    _lastSpokenAt = DateTime.now();
     _isFinalizingSpeech = true;
     LatencyProbe.reset();
     LatencyProbe.mark('end_of_speech');
@@ -424,6 +440,51 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _sendTurn(text);
   }
 
+  /// الاقتراح اللي ميرا قالت «أثبته؟» عليه، لحد ما يرد.
+  String? _pendingProposalText;
+
+  /// رد محلي بسيط في المحادثة (من غير نموذج).
+  Future<void> _replyLocally(String reply) async {
+    _messages.add(CompanionMessage(
+      role: 'assistant',
+      text: reply,
+      createdAt: DateTime.now(),
+    ));
+    await _persistConversation();
+    if (!mounted) return;
+    setState(() {
+      _failedText = null;
+      _status = 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
+    });
+    _scrollToBottom();
+    if (_voiceReplies || _liveMode) {
+      await VoiceCallReminderService.speakAssistantReply(reply);
+    }
+  }
+
+  /// نفس شرط شاشة المراجعة: لو الأمر مفيهوش حاجة تتحفظ، الشاشة هتقول «مفيش».
+  Future<bool> _actionHasItems(String actionText) async {
+    try {
+      final router = CommandExecutionRouter(
+        supabase: Supabase.instance.client,
+        db: ref.read(appDatabaseProvider),
+      );
+      final r = await router.parseInput(
+        text: actionText,
+        knownPeople: ref.read(fekraProvider).people.map((p) => p.name).toList(),
+        categories: ref.read(fekraProvider).settings.categories,
+        appState: ref.read(fekraProvider),
+        localOnly: true,
+      );
+      return r.hasAnyItems ||
+          r.skillPlanRequest != null ||
+          r.isQuerySummary ||
+          r.hasReply;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> _sendTurn(String text) async {
     if (text.trim().isEmpty) return;
     // كلام جديد بياخد مكان اللي قبله: بنقطع أي رد لسه بيطلع صوت أو لسه
@@ -448,6 +509,26 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     if (!mounted || turn != _turn) return;
 
     try {
+      // اقتراح لسه مفتوح من ميرا: «اه ثبته» بيفتح نفس شاشة المراجعة (الحفظ
+      // لسه بدوسة حفظ منه)، و«لا» بيقفله. الرد ده مبيروحش للنموذج.
+      final pending = _pendingProposalText;
+      if (pending != null) {
+        if (isConfirmYes(text)) {
+          _pendingProposalText = null;
+          await _replyLocally('تمام، فتحتلك الشاشة. راجعها ودوس حفظ وهتتسجل.');
+          if (!mounted) return;
+          await VoiceTextCaptureSheet.show(context,
+              initialText: pending, localOnly: true, proposal: true);
+          _resumeListening = false;
+          return;
+        }
+        if (isConfirmNo(text)) {
+          _pendingProposalText = null;
+          await _replyLocally('تمام، سيبته من غير ما أسجّل حاجة.');
+          return;
+        }
+        _pendingProposalText = null;
+      }
       // Scripted rules run on-device first (online or offline): no network,
       // no tokens. Same rules and same local data the server layer 0 used.
       final localState = ref.read(fekraProvider);
@@ -462,8 +543,18 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         localContext.remove('debts_owed_to_user');
         localContext.remove('debts_user_owes');
       }
-      final localHit = offlineLayer0(text, localContext);
+      var localHit = offlineLayer0(text, localContext);
+      // «جهزته. أثبته؟» ما تتقالش إلا لو الشاشة هتلاقي حاجة تتحفظ فعلًا.
+      if (localHit != null && localHit.actionText.isNotEmpty) {
+        final found = await _actionHasItems(localHit.actionText);
+        if (!found) {
+          localHit = OfflineReply(missingPieceQuestion(localHit.actionText), '');
+        }
+      }
       if (localHit != null) {
+        if (localHit.actionText.isNotEmpty) {
+          _pendingProposalText = localHit.actionText;
+        }
         LocalUsageCounter.increment();
         _messages.add(CompanionMessage(
           role: 'assistant',

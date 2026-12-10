@@ -1281,7 +1281,9 @@ class CommandExecutionRouter {
       final isAfterNoon = clause.contains('بعد الضهر') ||
           clause.contains('بعد الظهر') ||
           clause.contains('بعد الضحى') ||
-          clause.contains('بعد الضحي');
+          clause.contains('بعد الضحي') ||
+          // «الساعة 5 العصر» بعد ضهر، مش 5 الصبح.
+          clause.contains('العصر');
       final hasMeridiem = isMorning || isExplicitNight || isAfterNoon;
 
       // «الساعة 5» من غير «الصبح» ولا «بالليل»: مفيش حد بيقصد 5 الصبح،
@@ -1398,7 +1400,13 @@ class CommandExecutionRouter {
         clause.contains('مراجعة') ||
         clause.contains('مراجعه') ||
         clause.contains('mozakra');
-    final isGeneralAppt = clause.contains('ميعاد') ||
+    // إجراء طبي بدون كلمة «دكتور»: «عندي حقنة الساعة 12». بنكتب اسمه زي ما قاله.
+    final medicalWord = RegExp(
+            r'(حقنة|حقنه|تحليل|تحاليل|علاج|دواء|دوا|أشعة|اشعة|سونار|تطعيم|فحص|عملية)')
+        .firstMatch(clause)
+        ?.group(1);
+    final isGeneralAppt = medicalWord != null ||
+        clause.contains('ميعاد') ||
         clause.contains('موعد') ||
         clause.contains('مشوار') ||
         clause.contains('مقابلة') ||
@@ -1510,11 +1518,15 @@ class CommandExecutionRouter {
       } else {
         events.add(ParsedEventItem(
           // لو قال «موعد» بنكتب «موعد»، مش «مشوار وميعاد شخصي».
-          title: clause.contains('تمرين')
+          title: medicalWord != null
+              ? medicalWord
+              : clause.contains('تمرين')
               ? 'موعد تمرين ورياضة'
               : (clause.contains('مقابلة') || clause.contains('مقابله')
                   ? 'مقابلة هامة'
-                  : (clause.contains('موعد') ? 'موعد' : 'مشوار وميعاد شخصي')),
+                  : (clause.contains('موعد') || clause.contains('ميعاد')
+                      ? 'موعد'
+                      : 'مشوار وميعاد شخصي')),
           category: 'appointment',
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
