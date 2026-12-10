@@ -9,6 +9,8 @@ import '../features/agenda/views/calendar_month_view.dart';
 import '../features/agenda/views/kanban_view.dart';
 import '../features/agenda/views/timeline_view.dart';
 import '../features/agenda/fixed_agenda_entries.dart';
+import '../features/meals/meal_entries.dart';
+import '../features/agenda/recurrence.dart';
 import '../features/agenda/work_hours.dart';
 import '../features/meals/meal_reminder_card.dart';
 import '../features/meals/meal_times_sheet.dart';
@@ -209,15 +211,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       case AgendaViewMode.calendar:
         return CalendarMonthView(
           events: [
-            ...state.events,
-            ...workHoursEntriesForDays(
-              List.generate(
-                DateUtils.getDaysInMonth(
-                    _visibleMonth.year, _visibleMonth.month),
-                (i) => DateTime(_visibleMonth.year, _visibleMonth.month, i + 1),
-              ),
-              state.profile,
-            ),
+            // الشهر كله من نفس المصدر: نسخ السلاسل + وقت الشغل + الأكل.
+            for (final d in List.generate(
+              DateUtils.getDaysInMonth(_visibleMonth.year, _visibleMonth.month),
+              (i) => DateTime(_visibleMonth.year, _visibleMonth.month, i + 1),
+            ))
+              ...state.eventsOn(d),
             // أوقات الصلاة اللي عندنا ليوم النهارده بس؛ لو اليوم المختار
             // يوم تاني مبنعرضش أوقات يوم مختلف على إنها بتاعته.
             if (agendaSameDay(_selectedDay, now))
@@ -240,8 +239,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       case AgendaViewMode.kanban:
         return KanbanBoardView(
           events: [
-            ...state.events,
-            ...[workHoursEntryFor(now, state.profile)].whereType<FekraEvent>(),
+            ...state.eventsOn(now),
             ...prayerEntriesFor(
                 day: now, times: todayPrayers, muslimSettings: muslimSettings),
           ],
@@ -253,7 +251,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       case AgendaViewMode.timeline:
         return TimelineAgendaView(
           events: [
-            ...state.events,
+            ...state.eventsBetween(
+                _timelineStart, _timelineStart.add(const Duration(days: 6))),
             ...prayerEntriesFor(
                 day: now, times: todayPrayers, muslimSettings: muslimSettings),
           ],
@@ -279,17 +278,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final workHours = workHoursOn(now, state.profile);
 
     // وجبة جات في آخر 90 دقيقة ولسه ما اتعلمتش خلصت: بنعرض كارت التأجيل.
-    FekraEvent? dueMeal;
-    for (final e in state.events) {
-      if (!e.id.startsWith('meal-') || e.isCompleted) continue;
-      final since = now.difference(e.startTime).inMinutes;
-      if (since < 0 || since > 90) continue;
-      if (dueMeal == null || e.startTime.isAfter(dueMeal.startTime))
-        dueMeal = e;
-    }
+    final todayEntries = state.eventsOn(now);
+    final dueMeal = dueMealFrom(todayEntries, now);
 
     final List<_TimelineEntry> timelineEntries = [];
-    for (final ev in state.events) {
+    for (final ev in todayEntries) {
       timelineEntries.add(_TimelineEntry.event(ev));
     }
 
@@ -531,6 +524,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     EventType selectedType = EventType.personal;
     int selectedHour = 19;
     int selectedMinute = 0;
+    // التكرار: مرة واحدة (الافتراضي زي ما كان)، أو سلسلة بتتولد لوحدها.
+    String repeat = 'once';
 
     showCupertinoDialog(
       context: context,
@@ -593,6 +588,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     },
                     onValueChanged: (v) =>
                         setState(() => selectedType = v ?? EventType.personal),
+                  ),
+                  const SizedBox(height: 8),
+                  CupertinoSlidingSegmentedControl<String>(
+                    groupValue: repeat,
+                    children: const {
+                      'once': Text('مرة', style: TextStyle(fontSize: 11)),
+                      'daily': Text('كل يوم', style: TextStyle(fontSize: 11)),
+                      'weekly': Text('كل أسبوع', style: TextStyle(fontSize: 11)),
+                      'monthly': Text('كل شهر', style: TextStyle(fontSize: 11)),
+                    },
+                    onValueChanged: (v) => setState(() => repeat = v ?? 'once'),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -708,6 +714,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 onPressed: () {
                   if (titleCtrl.text.trim().isEmpty) return;
                   final amt = double.tryParse(amountCtrl.text);
+                  Recurrence? rec;
+                  if (repeat == 'daily') {
+                    rec = Recurrence.daily();
+                  } else if (repeat == 'weekly') {
+                    rec = Recurrence.weekly({start.weekday});
+                  } else if (repeat == 'monthly') {
+                    rec = Recurrence.monthly(start.day);
+                  }
                   ref.read(fekraProvider.notifier).addEvent(
                         title: titleCtrl.text.trim(),
                         type: selectedType,
@@ -717,6 +731,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         linkedTxType:
                             amt != null ? TransactionType.expense : null,
                         scheduleReminders: true,
+                        recurrence: rec,
                       );
                   Navigator.pop(ctx);
                 },

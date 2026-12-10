@@ -79,7 +79,7 @@ class DailyBrief {
     bool sameDay(DateTime a) => a.year == today.year && a.month == today.month && a.day == today.day;
 
     // 1. المواعيد النهاردة، ولو فيه تعارض بنسميه بالاسم والوقت.
-    final todayEvents = state.events.where((e) => sameDay(e.startTime)).toList()
+    final todayEvents = state.eventsOn(now).toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
     final appointmentLines = <String>[];
     for (final e in todayEvents) {

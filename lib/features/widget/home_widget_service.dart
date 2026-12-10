@@ -39,7 +39,10 @@ class HomeWidgetService {
 
       // المواعيد الجاية: الويدجت بيختار منها أول واحد لسه مجاش وقت الرسم،
       // فلو التطبيق مقفول ساعات ميعرضش ميعاد عدى.
-      final upcoming = s.events
+      // نسخة للودجت، بس مولدة من نفس المصدر (eventsOn) وبتتحدث كل مرة
+      // المصدر بيتغير — مش مكان تاني بيحسب لوحده.
+      final upcoming = s
+          .eventsBetween(now, now.add(const Duration(days: 14)))
           .where((e) => !e.isCompleted && e.startTime.isAfter(now))
           .toList()
         ..sort((a, b) => a.startTime.compareTo(b.startTime));

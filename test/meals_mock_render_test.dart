@@ -364,7 +364,10 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(ProviderScope(
       overrides: [fekraProvider.overrideWith((ref) => PreviewNotifier(seeded))],
-      child: _frame(const CalendarScreen(initialMode: AgendaViewMode.list)),
+      // الساعة مثبتة على نفس يوم المواعيد: القايمة بقت بتعرض مواعيد اليوم
+      // اللي الشاشة شايفاه بس (مصدر واحد للحقيقة)، مش أي ميعاد في الحالة.
+      child: _frame(CalendarScreen(
+          initialMode: AgendaViewMode.list, clock: () => now)),
     ));
     await t.pump(const Duration(milliseconds: 500));
     await expectLater(find.byType(CalendarScreen),

@@ -67,6 +67,7 @@ IconData agendaEventIcon(EventType type) {
 String agendaEntryLabel(FekraEvent e) => switch (e.source) {
       EventSource.workHours => 'وقت الشغل',
       EventSource.prayer => 'صلاة',
+      EventSource.meal => 'أكل',
       EventSource.user => agendaTypeLabel(e.type),
     };
 

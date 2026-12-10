@@ -12,7 +12,18 @@ enum CommitmentType { installment, fixedBill, gameya }
 
 /// مصدر الميعاد: المستخدم عمله بنفسه، ولا وقت شغل، ولا صلاة.
 /// الحاجات الثابتة بتتعرض في الأجندة بس، مابتتحفظش ومابتتعدلش.
-enum EventSource { user, workHours, prayer }
+enum EventSource {
+  user,
+
+  /// وقت الشغل: بيتولد من البروفايل، مش ميعاد بيتحفظ.
+  workHours,
+
+  /// الصلوات: بتتولد من مواقيت اليوم.
+  prayer,
+
+  /// الأكل: بيتولد من خطة الأكل لليوم، والاستثناءات بس هي اللي بتتحفظ.
+  meal,
+}
 
 class UserProfile {
   final String fullName;
@@ -122,6 +133,19 @@ class FekraEvent {
   final TransactionType? linkedTxType;
   final bool isCompleted;
 
+  /// قاعدة التكرار للسلسلة (DAILY / WEEKLY:1,3 / MONTHLY:15). فاضية = ميعاد عادي.
+  /// بتتحفظ مع الميعاد نفسه، والنسخ بتتولد منه وقت العرض.
+  final String? recurrenceRule;
+
+  /// لو الصف ده استثناء لنسخة واحدة: ده رقم السلسلة اللي هو استثناء منها.
+  final String? seriesId;
+
+  /// تاريخ النسخة اللي الاستثناء بيخصها (يوم فقط، من غير ساعة).
+  final DateTime? occurrenceDate;
+
+  /// استثناء بمعنى «النسخة دي مش موجودة».
+  final bool isSkipped;
+
   const FekraEvent({
     required this.id,
     required this.title,
@@ -132,22 +156,56 @@ class FekraEvent {
     this.linkedAmount,
     this.linkedTxType,
     this.isCompleted = false,
+    this.recurrenceRule,
+    this.seriesId,
+    this.occurrenceDate,
+    this.isSkipped = false,
   });
 
-  /// ثابت: مالوش تحكم ولا سحب ولا حذف.
-  bool get isFixed => source != EventSource.user;
+  /// ثابت: مالوش تحكم ولا سحب ولا حذف (وقت الشغل والصلوات).
+  /// الأكل بيتولد كمان، بس بيتعدل ويتأجل، فمش ثابت.
+  bool get isFixed =>
+      source == EventSource.workHours || source == EventSource.prayer;
 
-  FekraEvent copyWith({bool? isCompleted}) {
+  /// السلسلة الأم: ميعاد متكرر مش استثناء.
+  bool get isSeries =>
+      seriesId == null &&
+      occurrenceDate == null &&
+      (recurrenceRule ?? '').isNotEmpty;
+
+  /// استثناء لنسخة واحدة من سلسلة.
+  bool get isException => seriesId != null;
+
+  FekraEvent copyWith({
+    bool? isCompleted,
+    String? title,
+    EventType? type,
+    DateTime? startTime,
+    DateTime? endTime,
+    double? linkedAmount,
+    TransactionType? linkedTxType,
+    String? recurrenceRule,
+    String? seriesId,
+    DateTime? occurrenceDate,
+    bool? isSkipped,
+    bool clearRecurrence = false,
+    bool clearSeries = false,
+  }) {
     return FekraEvent(
       id: id,
-      title: title,
-      type: type,
+      title: title ?? this.title,
+      type: type ?? this.type,
       source: source,
-      startTime: startTime,
-      endTime: endTime,
-      linkedAmount: linkedAmount,
-      linkedTxType: linkedTxType,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      linkedAmount: linkedAmount ?? this.linkedAmount,
+      linkedTxType: linkedTxType ?? this.linkedTxType,
       isCompleted: isCompleted ?? this.isCompleted,
+      recurrenceRule:
+          clearRecurrence ? null : (recurrenceRule ?? this.recurrenceRule),
+      seriesId: clearSeries ? null : (seriesId ?? this.seriesId),
+      occurrenceDate: clearSeries ? null : (occurrenceDate ?? this.occurrenceDate),
+      isSkipped: isSkipped ?? this.isSkipped,
     );
   }
 }
@@ -486,6 +544,10 @@ class AppSettings {
   /// نص الليل (450 = 7:30 ص). الوجبة اللي مش هنا بتاخد الوقت المحسوب.
   final Map<String, int> mealCustomMinutes;
 
+  /// تعديلات على وجبة يوم واحد بس: المفتاح «الوجبة|YYYY-MM-DD» والقيمة
+  /// دقايق من نص الليل. ده استثناء على نسخة واحدة، والأساس بيفضل زي ما هو.
+  final Map<String, int> mealDayOverrides;
+
   /// آخر تاريخ انتهاء للاشتراك زي ما السيرفر رجّعه (ISO)، عشان صاحب باقة
   /// Pro يشوف امتى بيتجدد أو بيقف. null = السيرفر ما رجعش تاريخ.
   final String? proExpiresAt;
@@ -541,6 +603,7 @@ class AppSettings {
     this.mealsEnabled = false,
     this.mealsMaterializedFor,
     this.mealCustomMinutes = const {},
+    this.mealDayOverrides = const {},
     this.proExpiresAt,
   });
 
@@ -588,6 +651,7 @@ class AppSettings {
     bool? mealsEnabled,
     String? mealsMaterializedFor,
     Map<String, int>? mealCustomMinutes,
+    Map<String, int>? mealDayOverrides,
     bool clearMealsMaterializedFor = false,
     String? proExpiresAt,
     bool clearProExpiresAt = false,
@@ -640,6 +704,7 @@ class AppSettings {
           ? null
           : (mealsMaterializedFor ?? this.mealsMaterializedFor),
       mealCustomMinutes: mealCustomMinutes ?? this.mealCustomMinutes,
+      mealDayOverrides: mealDayOverrides ?? this.mealDayOverrides,
       proExpiresAt:
           clearProExpiresAt ? null : (proExpiresAt ?? this.proExpiresAt),
     );

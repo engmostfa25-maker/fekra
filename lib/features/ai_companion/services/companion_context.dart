@@ -32,8 +32,11 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
   final recent = state.transactions.toList()..sort((a, b) => b.date.compareTo(a.date));
 
   final horizon = now.add(const Duration(days: 7));
-  final upcoming = state.events
-      .where((e) => !e.isCompleted && e.startTime.isAfter(now.subtract(const Duration(hours: 1))) && e.startTime.isBefore(horizon))
+  // المساعد بيشوف المواعيد اللي بتشغل وقته (ومعاها الأكل). وقت الشغل مش
+  // ميعاد بيتحسب له، وبيتبعت له في مكان تاني، فمش بينزل في القايمة دي.
+  final upcoming = state
+      .eventsBetween(now.subtract(const Duration(hours: 1)), horizon)
+      .where((e) => !e.isCompleted && e.source != EventSource.workHours)
       .toList()
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
@@ -99,8 +102,9 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
         }
     ],
     // مواعيد بعد الأسبوع ده: المساعد ما يقولش «مفيش» وهو عنده مواعيد بعيدة.
-    'later_events_count': state.events
-        .where((e) => !e.isCompleted && !e.startTime.isBefore(horizon))
+    'later_events_count': state
+        .eventsBetween(horizon, horizon.add(const Duration(days: 30)))
+        .where((e) => !e.isCompleted && e.source != EventSource.workHours)
         .length,
     'goals': [
       for (final g in state.goals)

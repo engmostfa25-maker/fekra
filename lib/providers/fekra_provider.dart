@@ -15,6 +15,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../database/app_database.dart';
 import '../features/meals/meal_time_planner.dart';
+import '../features/meals/meal_entries.dart';
+import '../features/meals/meal_migration.dart';
+import '../features/agenda/agenda_expander.dart';
+import '../features/agenda/recurrence.dart';
+import '../features/agenda/fixed_agenda_entries.dart';
 import '../models/fekra_models.dart';
 import '../models/kids_models.dart';
 import '../features/ai_router/services/utterance_classifier.dart';
@@ -119,6 +124,54 @@ class FekraState {
   final DateTime Function()? clock;
 
   DateTime get now => (clock ?? DateTime.now)();
+
+  /// كل حاجة اليوم ده بيشوفها المستخدم: مواعيده، نسخ السلاسل، استثناءاتها،
+  /// وقت الشغل، والأكل. دي الحقيقة الوحيدة اللي كل الشاشات والتنبيهات
+  /// والفجوات والودجت بيسألوا منها.
+  List<FekraEvent> eventsOn(DateTime day) {
+    final out = <FekraEvent>[
+      ...expandStoredForDay(events, day),
+      if (workHoursEntryFor(day, profile) != null)
+        workHoursEntryFor(day, profile)!,
+    ];
+
+    // الأكل: الخطة بتتولد، والاستثناءات المحفوظة بس هي اللي بتستبدلها.
+    for (final meal in mealEntriesFor(
+      profile: profile,
+      settings: settings,
+      transactions: transactions,
+      day: day,
+      now: now,
+    )) {
+      final slot = meal.id.split('-')[1];
+      final exception = mealExceptionOn(events, slot, day);
+      if (exception != null) {
+        if (!exception.isSkipped) out.add(exception);
+        continue;
+      }
+      out.add(meal);
+    }
+
+    out.sort((a, b) => a.startTime.compareTo(b.startTime));
+    return out;
+  }
+
+  /// نفس الحقيقة بس لكل يوم في المدى (شامل الطرفين).
+  List<FekraEvent> eventsBetween(DateTime from, DateTime to) {
+    final out = <FekraEvent>[];
+    var day = DateTime(from.year, from.month, from.day);
+    final last = DateTime(to.year, to.month, to.day);
+    while (!day.isAfter(last)) {
+      out.addAll(eventsOn(day));
+      day = DateTime(day.year, day.month, day.day + 1);
+    }
+    out.sort((a, b) => a.startTime.compareTo(b.startTime));
+    return out;
+  }
+
+  /// مواعيد المستخدم بس (من غير وقت الشغل والأكل)، لو محتاجها حاجة.
+  List<FekraEvent> storedEventsOn(DateTime day) =>
+      expandStoredForDay(events, day);
 
   // Computed getters
   double get totalExpenses => transactions
@@ -542,69 +595,31 @@ class FekraNotifier extends StateNotifier<FekraState> {
   static String _mealDayKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-  /// مواعيد الأكل: بتتحسب من اللي التطبيق عارفه، وبتتحفظ كمواعيد عادية
-  /// (source = user) عشان تتسحب وتتأجل وتتعدل زي أي ميعاد. بتتولد مرة في
-  /// اليوم، فلو المستخدم مسح وجبة مش بترجع تاني نفس اليوم.
+  /// مواعيد الأكل: بتتولد من اللي التطبيق عارفه، مش بتتحفظ كمواعيد.
+  /// هنا بس بنظبط تنبيهات الأسبوع الجاي، عشان التنبيهات لازم تتحجز مقدمًا
+  /// (النظام عنده جدول)، لكن ده مش مصدر الحقيقة: الشاشات بتقرأ من eventsOn.
   Future<void> syncMealPlan({bool force = false}) async {
     final s = state;
     if (!s.settings.mealsEnabled) return;
-    final now = DateTime.now();
-    final dayKey = _mealDayKey(now);
-    if (!force && s.settings.mealsMaterializedFor == dayKey) return;
+    final today = DateTime.now();
+    final dayKeyToday = _mealDayKey(today);
+    if (!force && s.settings.mealsMaterializedFor == dayKeyToday) return;
 
-    final plan = planMealTimes(
+    final entries = mealEntriesBetween(
       profile: s.profile,
       settings: s.settings,
       transactions: s.transactions,
-      day: now,
-      now: now,
+      from: today,
+      to: today.add(const Duration(days: 7)),
+      now: today,
     );
 
-    final events = [...s.events];
-    final toSchedule = <FekraEvent>[];
-    for (final slot in plan.slots) {
-      final id = 'meal-${slot.key}-$dayKey';
-      final custom = s.settings.mealCustomMinutes[slot.key];
-      final start = custom == null
-          ? slot.start
-          : DateTime(
-              now.year, now.month, now.day, (custom ~/ 60) % 24, custom % 60);
-      final end = start.add(const Duration(minutes: 30));
-      final idx = events.indexWhere((e) => e.id == id);
-      if (idx >= 0) {
-        final prev = events[idx];
-        // الوقت اتغيّر (المستخدم عدّله في الشيت) والوجبة لسه ما جاتش.
-        if (!prev.isCompleted && prev.startTime != start) {
-          final moved = FekraEvent(
-            id: id,
-            title: slot.name,
-            type: EventType.personal,
-            startTime: start,
-            endTime: end,
-            isCompleted: prev.isCompleted,
-          );
-          events[idx] = moved;
-          toSchedule.add(moved);
-        }
-        continue;
-      }
-      final ev = FekraEvent(
-        id: id,
-        title: slot.name,
-        type: EventType.personal,
-        startTime: start,
-        endTime: end,
-      );
-      events.add(ev);
-      toSchedule.add(ev);
-    }
-
     _setStateAndPersist(state.copyWith(
-      events: events,
-      settings: s.settings.copyWith(mealsMaterializedFor: dayKey),
+      settings: s.settings.copyWith(mealsMaterializedFor: dayKeyToday),
     ));
 
-    for (final ev in toSchedule) {
+    for (final ev in entries) {
+      if (ev.startTime.isBefore(today)) continue;
       try {
         await SmartReminderService.scheduleEventNotifications(ParsedEventItem(
           id: ev.id,
@@ -824,6 +839,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
     );
   }
 
+  /// خطّاف اختبار: بيشفّر الحالة زي ما التخزين والسحابة بيعملوا بالظبط،
+  /// عشان نتأكد إن السلاسل والاستثناءات بتعدّي من غير ما تضيع.
+  @visibleForTesting
+  Map<String, dynamic> debugEncodeState(FekraState s) => _encodeState(s);
+
+  @visibleForTesting
+  FekraState debugDecodeState(Map<String, dynamic> map) => _decodeState(map);
+
   Map<String, dynamic> _encodeState(FekraState s) => {
         'hideBalances': s.hideBalances,
         'isGuest': s.isGuest,
@@ -897,6 +920,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'mealsEnabled': s.settings.mealsEnabled,
           'mealsMaterializedFor': s.settings.mealsMaterializedFor,
           'mealCustomMinutes': s.settings.mealCustomMinutes,
+          'mealDayOverrides': s.settings.mealDayOverrides,
           'proExpiresAt': s.settings.proExpiresAt,
         },
         'vault': {
@@ -916,6 +940,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   'linkedAmount': e.linkedAmount,
                   'linkedTxType': e.linkedTxType?.name,
                   'isCompleted': e.isCompleted,
+                  if (e.recurrenceRule != null)
+                    'recurrenceRule': e.recurrenceRule,
+                  if (e.seriesId != null) 'seriesId': e.seriesId,
+                  if (e.occurrenceDate != null)
+                    'occurrenceDate': e.occurrenceDate!.toIso8601String(),
+                  if (e.isSkipped) 'isSkipped': true,
                 })
             .toList(),
         'transactions': s.transactions
@@ -994,7 +1024,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     final setMap = map['settings'] as Map<String, dynamic>? ?? {};
     final vaultMap = map['vault'] as Map<String, dynamic>? ?? {};
 
-    return FekraState(
+    final built = FekraState(
       hideBalances: map['hideBalances'] as bool? ?? false,
       isGuest: map['isGuest'] as bool? ?? false,
       authProviderName: map['authProviderName'] as String? ?? 'Google',
@@ -1083,6 +1113,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
             (setMap['dailyBriefMinuteOfDay'] as num?)?.toInt() ?? 420,
         mealsEnabled: setMap['mealsEnabled'] as bool? ?? false,
         mealsMaterializedFor: setMap['mealsMaterializedFor'] as String?,
+        mealDayOverrides: ((setMap['mealDayOverrides'] as Map?) ?? {})
+            .map((k, v) => MapEntry(k.toString(), (v as num).toInt())),
         mealCustomMinutes: (setMap['mealCustomMinutes'] as Map?)?.map(
               (k, v) => MapEntry(k.toString(), (v as num).toInt()),
             ) ??
@@ -1114,6 +1146,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
                   orElse: () => TransactionType.expense)
               : null,
           isCompleted: e['isCompleted'] as bool? ?? false,
+          recurrenceRule: e['recurrenceRule'] as String?,
+          seriesId: e['seriesId'] as String?,
+          occurrenceDate: e['occurrenceDate'] != null
+              ? DateTime.tryParse(e['occurrenceDate'] as String)
+              : null,
+          isSkipped: e['isSkipped'] as bool? ?? false,
         );
       }).toList(),
       transactions: (map['transactions'] as List? ?? []).map((raw) {
@@ -1195,6 +1233,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
               DateTime.now(),
         );
       }).toList(),
+    );
+    final mig = migrateStoredMeals(
+      events: built.events,
+      profile: built.profile,
+      settings: built.settings,
+      transactions: built.transactions,
+    );
+    return built.copyWith(
+      events: mig.events,
+      settings: built.settings.copyWith(mealDayOverrides: {
+        ...built.settings.mealDayOverrides,
+        ...mig.overrides,
+      }),
     );
   }
 
@@ -1385,7 +1436,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
     TransactionType? linkedTxType,
     FekraEvent? event,
     bool scheduleReminders = false,
+    Recurrence? recurrence,
   }) {
+    final rule = recurrence?.toRule() ?? '';
     final newEv = event ??
         FekraEvent(
           id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -1395,6 +1448,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           endTime: endTime ?? DateTime.now().add(const Duration(hours: 1)),
           linkedAmount: linkedAmount,
           linkedTxType: linkedTxType,
+          recurrenceRule: rule.isEmpty ? null : rule,
         );
     _setStateAndPersist(state.copyWith(events: [...state.events, newEv]));
     if (scheduleReminders) {
@@ -1409,17 +1463,186 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
-  void toggleEventCompleted(String id) {
-    final updated = state.events.map((e) {
-      if (e.id == id) {
-        return e.copyWith(isCompleted: !e.isCompleted);
+  /// صف الاستثناء لنسخة واحدة في يوم: بيستبدل النسخة المتولدة لليوم ده بس.
+  void _writeException({
+    required String seriesId,
+    required DateTime day,
+    String? title,
+    EventType? type,
+    DateTime? startTime,
+    DateTime? endTime,
+    bool? isCompleted,
+    bool skip = false,
+  }) {
+    final rowId = exceptionRowId(seriesId, day);
+    final dateOnly = DateTime(day.year, day.month, day.day);
+    FekraEvent? existing;
+    for (final e in state.events) {
+      if (e.id == rowId) {
+        existing = e;
+        break;
       }
-      return e;
+    }
+    final baseStart = startTime ?? existing?.startTime ?? dateOnly;
+    final baseEnd =
+        endTime ?? existing?.endTime ?? baseStart.add(const Duration(hours: 1));
+    final row = FekraEvent(
+      id: rowId,
+      title: title ?? existing?.title ?? '',
+      type: type ?? existing?.type ?? EventType.personal,
+      source: existing?.source ?? EventSource.user,
+      startTime: baseStart,
+      endTime: baseEnd,
+      isCompleted: isCompleted ?? existing?.isCompleted ?? false,
+      seriesId: seriesId,
+      occurrenceDate: dateOnly,
+      isSkipped: skip,
+    );
+    _setStateAndPersist(state.copyWith(
+      events: [
+        for (final e in state.events)
+          if (e.id != rowId) e,
+        row,
+      ],
+    ));
+  }
+
+  /// تعديل نسخة واحدة بس (مش السلسلة كلها).
+  void editOccurrence(String occurrenceId,
+      {DateTime? startTime, String? title}) {
+    final parsed = parseOccurrenceId(occurrenceId);
+    if (parsed == null) {
+      if (startTime != null) rescheduleEvent(occurrenceId, startTime);
+      return;
+    }
+    final duration = _occurrenceDuration(parsed.seriesId, parsed.day);
+    _writeException(
+      seriesId: parsed.seriesId,
+      day: parsed.day,
+      title: title,
+      startTime: startTime,
+      endTime: startTime?.add(duration),
+    );
+  }
+
+  /// شيل نسخة واحدة من يومها بس.
+  void skipOccurrence(String occurrenceId) {
+    final parsed = parseOccurrenceId(occurrenceId);
+    if (parsed == null) {
+      deleteEvent(occurrenceId);
+      return;
+    }
+    _writeException(seriesId: parsed.seriesId, day: parsed.day, skip: true);
+  }
+
+  /// تعديل السلسلة نفسها: كل الأيام بتتبع التعديل.
+  void updateSeries(
+    String seriesId, {
+    String? title,
+    DateTime? startTime,
+    Duration? duration,
+    Recurrence? recurrence,
+    bool clearRecurrence = false,
+  }) {
+    final updated = state.events.map((e) {
+      if (e.id != seriesId) return e;
+      final dur = duration ?? e.endTime.difference(e.startTime);
+      final start = startTime ?? e.startTime;
+      return e.copyWith(
+        title: title,
+        startTime: start,
+        endTime: start.add(dur.isNegative ? const Duration(hours: 1) : dur),
+        recurrenceRule: recurrence?.toRule(),
+        clearRecurrence: clearRecurrence,
+      );
     }).toList();
     _setStateAndPersist(state.copyWith(events: updated));
   }
 
+  /// حذف ميعاد: نسخة واحدة بتتشال من يومها، والسلسلة كلها بتتشال بكل نسخها.
+  void deleteEvent(String id) {
+    final parsed = parseOccurrenceId(id);
+    if (parsed != null) {
+      _writeException(seriesId: parsed.seriesId, day: parsed.day, skip: true);
+      return;
+    }
+    final meal = _parseMealEventId(id);
+    if (meal != null) {
+      _writeException(
+        seriesId: mealSeriesId(meal.slot),
+        day: meal.day,
+        skip: true,
+      );
+      return;
+    }
+    _setStateAndPersist(state.copyWith(
+      events: [
+        for (final e in state.events)
+          if (e.id != id && e.seriesId != id) e,
+      ],
+    ));
+  }
+
+  ({String slot, DateTime day})? _parseMealEventId(String id) {
+    if (!id.startsWith('meal-')) return null;
+    final parts = id.split('-');
+    if (parts.length < 5) return null;
+    final day = DateTime.tryParse('${parts[2]}-${parts[3]}-${parts[4]}');
+    if (day == null) return null;
+    return (slot: parts[1], day: DateTime(day.year, day.month, day.day));
+  }
+
+  Duration _occurrenceDuration(String seriesId, DateTime day) {
+    for (final e in expandStoredForDay(state.events, day)) {
+      if (e.id == occurrenceId(seriesId, day)) {
+        final d = e.endTime.difference(e.startTime);
+        return d.isNegative ? const Duration(hours: 1) : d;
+      }
+    }
+    for (final e in state.events) {
+      if (e.id != seriesId) continue;
+      final d = e.endTime.difference(e.startTime);
+      return d.isNegative ? const Duration(hours: 1) : d;
+    }
+    return const Duration(hours: 1);
+  }
+
+  bool _isCompleted(String id) {
+    for (final e in state.events) {
+      if (e.id == id) return e.isCompleted;
+    }
+    final parsed = parseOccurrenceId(id);
+    if (parsed != null) {
+      for (final e in expandStoredForDay(state.events, parsed.day)) {
+        if (e.id == id) return e.isCompleted;
+      }
+    }
+    return false;
+  }
+
+  void toggleEventCompleted(String id) {
+    setEventCompleted(id, !_isCompleted(id));
+  }
+
   void setEventCompleted(String id, bool value) {
+    final parsed = parseOccurrenceId(id);
+    if (parsed != null) {
+      _writeException(
+        seriesId: parsed.seriesId,
+        day: parsed.day,
+        isCompleted: value,
+      );
+      return;
+    }
+    final meal = _parseMealEventId(id);
+    if (meal != null) {
+      _writeException(
+        seriesId: mealSeriesId(meal.slot),
+        day: meal.day,
+        isCompleted: value,
+      );
+      return;
+    }
     final updated = state.events.map((e) {
       if (e.id == id) return e.copyWith(isCompleted: value);
       return e;
@@ -1428,21 +1651,53 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   /// تغيير تاريخ ميعاد موجود مع الحفاظ على مدته — بيستخدمه الكانبان والتايم لاين.
+  /// ميعاد متكرر بيتحرك في يومه بس (استثناء)، والسلسلة تفضل زي ما هي.
   void rescheduleEvent(String id, DateTime newStart) {
+    final parsed = parseOccurrenceId(id);
+    if (parsed != null) {
+      final duration = _occurrenceDuration(parsed.seriesId, parsed.day);
+      _writeException(
+        seriesId: parsed.seriesId,
+        day: parsed.day,
+        startTime: newStart,
+        endTime: newStart.add(duration),
+      );
+      return;
+    }
+    final meal = _parseMealEventId(id);
+    if (meal != null) {
+      final day = meal.day;
+      _setStateAndPersist(state.copyWith(
+        events: [
+          for (final e in state.events)
+            if (e.id != exceptionRowId(mealSeriesId(meal.slot), day)) e,
+          FekraEvent(
+            id: exceptionRowId(mealSeriesId(meal.slot), day),
+            title: 'وجبة',
+            type: EventType.personal,
+            source: EventSource.meal,
+            startTime: newStart,
+            endTime: newStart.add(const Duration(minutes: 30)),
+            seriesId: mealSeriesId(meal.slot),
+            occurrenceDate: day,
+          ),
+        ],
+        settings: state.settings.copyWith(mealDayOverrides: {
+          ...state.settings.mealDayOverrides,
+          mealOverrideKey(meal.slot, day):
+              newStart.hour * 60 + newStart.minute,
+        }),
+      ));
+      return;
+    }
     final updated = state.events.map((e) {
       if (e.id != id) return e;
       final duration = e.endTime.difference(e.startTime);
       final safeDuration =
           duration.inMinutes <= 0 ? const Duration(hours: 1) : duration;
-      return FekraEvent(
-        id: e.id,
-        title: e.title,
-        type: e.type,
+      return e.copyWith(
         startTime: newStart,
         endTime: newStart.add(safeDuration),
-        linkedAmount: e.linkedAmount,
-        linkedTxType: e.linkedTxType,
-        isCompleted: e.isCompleted,
       );
     }).toList();
     _setStateAndPersist(state.copyWith(events: updated));
