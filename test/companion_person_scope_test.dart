@@ -105,4 +105,96 @@ void main() {
     expect(ctx['debts_owed_to_user'], isNotNull);
     expect(ctx['person_focus'], isNull);
   });
+
+  personFollowUpTests();
+}
+
+// --- متابعة نفس الشخص، والحركات المسجلة من غير اتجاه ---
+
+FekraState _withLedger() => FekraState(
+      profile: previewProfile,
+      settings: AppSettings(lastSyncTime: DateTime(2026, 12, 9, 16, 0)),
+      vault: const EmergencyVaultConfig(),
+      people: const [
+        PersonAccount(id: 'p_ehab', name: 'إيهاب', phone: '01000000001', relationTag: 'صاحب', netBalance: 10000),
+        PersonAccount(id: 'p_mahmoud', name: 'محمود منصور', phone: '01000000002', relationTag: 'زميل', netBalance: 20000),
+      ],
+      transactions: [
+        FekraTransaction(
+          id: 't1',
+          type: TransactionType.expense,
+          amount: 10000,
+          category: 'شخصي',
+          date: DateTime(2026, 11, 2),
+          description: 'سلفة',
+          personName: 'إيهاب',
+          debtDirection: 'theyOwe',
+        ),
+        FekraTransaction(
+          id: 't2',
+          type: TransactionType.income,
+          amount: 500,
+          category: 'شخصي',
+          date: DateTime(2026, 10, 20),
+          description: 'رجّع جزء',
+          personName: 'إيهاب',
+          debtDirection: 'theyOwe',
+        ),
+      ],
+    );
+
+void personFollowUpTests() {
+  test('سؤال متابع من غير اسم بيفضل على نفس الشخص', () {
+    final state = _withLedger();
+    final first = buildPersonFocus(state, 'طيب ايهاب؟')!;
+    expect(first['status'], 'found');
+    expect(first['name'], 'إيهاب');
+
+    // «اي الفلوس اللي ليا عنده» مفيهوش اسم: لازم يفضل على إيهاب.
+    final followUp =
+        buildPersonFocus(state, 'اي الفلوس اللي ليا عنده', previousName: 'إيهاب')!;
+    expect(followUp['name'], 'إيهاب');
+
+    // و«متسجلين امته» كمان.
+    final when = buildPersonFocus(state, 'متسجلين امته', previousName: 'إيهاب')!;
+    expect(when['name'], 'إيهاب');
+    final movements = (when['movements'] as List).cast<Map<String, dynamic>>();
+    expect(movements.length, 2);
+    expect(movements.first['date'], '2026-11-02');
+    expect(when['first_recorded_date'], '2026-10-20');
+  });
+
+  test('سؤال مش عن فلوس مش بياخد الشخص اللي قبله', () {
+    final state = _withLedger();
+    expect(buildPersonFocus(state, 'الجو حلو النهارده', previousName: 'إيهاب'),
+        isNull);
+  });
+
+  test('حركة مسجلة من غير اتجاه بتظهر بتاريخها', () {
+    final state = FekraState(
+      profile: previewProfile,
+      settings: AppSettings(lastSyncTime: DateTime(2026, 12, 9, 16, 0)),
+      vault: const EmergencyVaultConfig(),
+      people: const [
+        PersonAccount(id: 'p_ehab', name: 'إيهاب', phone: '01000000001', relationTag: 'صاحب', netBalance: 10000),
+      ],
+      transactions: [
+        FekraTransaction(
+          id: 't9',
+          type: TransactionType.expense,
+          amount: 10000,
+          category: 'شخصي',
+          date: DateTime(2026, 9, 14),
+          description: 'قرض',
+          personName: 'إيهاب',
+        ),
+      ],
+    );
+    final focus = buildPersonFocus(state, 'ايهاب')!;
+    expect(focus['movements_count'], 1);
+    final movements = (focus['movements'] as List).cast<Map<String, dynamic>>();
+    expect(movements.single['date'], '2026-09-14');
+    expect(movements.single['amount'], 10000);
+    expect(focus['records_total'], 10000);
+  });
 }

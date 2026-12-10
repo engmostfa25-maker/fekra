@@ -400,6 +400,16 @@ class VoiceCallReminderService {
   /// كلمة قصيرة بصوت الجهاز فورًا بعد ما المستخدم يخلص كلام،
   /// عشان مايحسّش إن التطبيق واقف وهو مستني الرد.
   static Future<void> speakFiller([String text = 'ثانية واحدة']) async {
+    // الكلمة القصيرة لازم تطلع بنفس الصوت اللي هيرد بيه. صوت الجهاز كان
+    // بيطلع بصوت ست تانية خالص في أول ثانية وبعدها الرد يكمّل بالصوت
+    // المتفق عليه — ده اللي كان بيلخبط.
+    if (GeminiTtsService.voiceIsGemini) {
+      // متسجلة عندنا؟ بنقولها بنفس الصوت. مش متسجلة؟ سكوت أنضف من صوت غريب.
+      try {
+        if (await GeminiTtsService.speakPhrase(text)) return;
+      } catch (_) {}
+      return;
+    }
     try {
       await initialize();
       await _tts.setLanguage('ar-EG');

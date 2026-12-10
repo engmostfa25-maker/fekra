@@ -257,6 +257,9 @@ String _normalizeArabic(String input) {
   s = s.replaceAll('ة', 'ه');
   s = s.replaceAll('ؤ', 'و');
   s = s.replaceAll('ئ', 'ي');
+  // علامات الترقيم العربي (؟ ، ؛ ٫) جوّه نطاق الحروف، فكانت بتلزق في آخر
+  // الاسم وتمنع مطابقة «ايهاب؟».
+  s = s.replaceAll(RegExp(r'[\u060C\u061B\u061F\u066A-\u066D\u06D4]'), ' ');
   s = s.replaceAll(RegExp(r'[^\u0600-\u06FF0-9a-zA-Z\s]'), ' ');
   s = s.replaceAll(RegExp(r'\s+'), ' ');
   return s.toLowerCase();
@@ -272,7 +275,8 @@ String _normalizeArabic(String input) {
 ///
 /// الغرض: السؤال عن شخص ياخد بياناته هو بس. دفتر الناس كله بيتشال من السياق
 /// قبل ما يوصل للمساعد عشان ما تخلطش حسابات الناس في بعض.
-Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
+Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
+    {String? previousName}) {
   final haystack = _normalizeArabic(text);
   if (haystack.isEmpty) return null;
 
@@ -285,6 +289,23 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
     final hit = tokens.any(
         (t) => RegExp('(^| )' + RegExp.escape(t) + r'( |$)').hasMatch(haystack));
     if (hit) matches.add(person);
+  }
+
+  // سؤال متابع زي «طيب الفلوس اللي ليا عنده» أو «متسجلين امتى» مفيهوش اسم،
+  // وكان بيضيّع الشخص اللي اتكلمنا عنه في الدور اللي فات ويرجع للقايمة كلها.
+  // بنكمّل على نفس الشخص طالما الكلام لسه عن فلوس أو حسابات.
+  if (matches.isEmpty && previousName != null && previousName.trim().isNotEmpty) {
+    final followUp = RegExp(
+            r'(فلوس|حساب|حسابات|دين|مديون|سلف|باقي|متسجل|مسجل|اتسجل|امتي|إمتى|امتى|عليه|ليا|عند|كام)')
+        .hasMatch(text);
+    if (followUp) {
+      for (final person in state.people) {
+        if (_normalizeArabic(person.name) == _normalizeArabic(previousName)) {
+          matches.add(person);
+          break;
+        }
+      }
+    }
   }
 
   if (matches.isEmpty) return null;
@@ -311,6 +332,19 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
       'balance_after': entry.runningBalance.round(),
     });
   }
+  // حركات مسجلة على الشخص من غير اتجاه (اتسجلت من شاشة الناس أو من حركة
+  // عادية مربوطة باسمه): موجودة وبتاريخها، وكانت بتضيع فالمساعد يقول
+  // «مفيش تفاصيل مسجلة» وهو عنده سطر فعلاً.
+  for (final t in ledger.unclassified.take(8)) {
+    movements.add({
+      'date': t.date.toIso8601String().substring(0, 10),
+      'amount': t.amount.round(),
+      'direction': t.debtDirection ?? 'غير محدد',
+      if (t.description.trim().isNotEmpty) 'note': t.description.trim(),
+      'recorded_without_direction': true,
+    });
+  }
+  movements.sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
   return {
     'status': 'found',
     'name': p.name,
@@ -321,8 +355,13 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
     if (p.dueDate != null) 'due_date': p.dueDate!.toIso8601String().substring(0, 10),
     // الحركات مرتبة من الأحدث للأقدم، وكل واحدة بتاريخها ومبلغها واتجاهها.
     if (movements.isNotEmpty) 'movements': movements,
-    'movements_count': ledger.entries.length,
-    if (ledger.unclassified.isNotEmpty) 'movements_without_direction': ledger.unclassified.length,
+    'movements_count': ledger.entries.length + ledger.unclassified.length,
+    'movements_with_direction': ledger.entries.length,
+    if (ledger.unclassified.isNotEmpty)
+      'movements_without_direction': ledger.unclassified.length,
+    // مجموع الحركات نفسها: لو اختلف عن الرصيد، الأرقام دي هي الصح.
+    'records_total':
+        movements.fold<num>(0, (a, m) => a + (m['amount'] as num)).round(),
     // أقدم حركة مسجلة: بيجاوب «مسجلة من امتى».
     if (ledger.entries.isNotEmpty)
       'first_recorded_date':

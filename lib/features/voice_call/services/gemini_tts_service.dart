@@ -234,6 +234,69 @@ class GeminiTtsService {
     return raw;
   }
 
+  /// آخر صوت اتفق عليه المستخدم طلع من Gemini فعلاً. بعد كده أي كلمة قصيرة
+  /// لازم تطلع بنفس الصوت ده، مش بصوت الجهاز.
+  static bool voiceIsGemini = false;
+
+  /// بيسجّل جملة قصيرة بالصوت المتفق عليه قبل ما نحتاجها، عشان أول صوت
+  /// يطلع فورًا وبنفس الصوت بدل ما يستنى نت.
+  static Future<void> warmPhrase(String text) async {
+    final spoken = clean(text);
+    if (spoken.isEmpty || _cache.containsKey(spoken)) return;
+    try {
+      if (Supabase.instance.client.auth.currentSession == null) return;
+    } catch (_) {
+      return;
+    }
+    try {
+      await _audioFor(spoken);
+    } catch (_) {}
+  }
+
+  /// بيقول جملة قصيرة من الكاش بنفس الصوت المتفق عليه. بيرجع false لو
+  /// الجملة مش متسجلة عندنا — ساعتها الكلام يبقى سكوت أحسن من صوت تاني.
+  static Future<bool> speakPhrase(String text,
+      {VoidCallback? onStart, VoidCallback? onEnd}) async {
+    final spoken = clean(text);
+    final raw = _cache[spoken];
+    if (raw == null) return false;
+    final token = ++_token;
+    try {
+      final player = _player ??= AudioPlayer();
+      if (!_contextApplied) {
+        try {
+          await player.setAudioContext(_speechContext);
+          _contextApplied = true;
+        } catch (e) {
+          debugPrint('Gemini TTS audio context skipped: $e');
+        }
+      }
+      final bytes = withLeadIn(raw);
+      if (player.state == PlayerState.playing ||
+          player.state == PlayerState.paused) {
+        await player.stop();
+      }
+      onStart?.call();
+      await player.setSource(BytesSource(bytes, mimeType: 'audio/wav'));
+      if (token != _token) return true;
+      final done = player.onPlayerComplete.first;
+      await player.resume();
+      _startLevels(envelope(bytes));
+      try {
+        await done.timeout(const Duration(seconds: 12));
+      } catch (_) {}
+      if (token == _token) {
+        _stopLevels();
+        onEnd?.call();
+      }
+      return true;
+    } catch (e) {
+      debugPrint('Gemini short phrase failed: $e');
+      _stopLevels();
+      return false;
+    }
+  }
+
   /// Plays [text]. [onStart]/[onEnd] drive the speaking indicator.
   /// Returns true if Gemini audio started playing.
   static Future<bool> speak(String text,
@@ -289,6 +352,7 @@ class GeminiTtsService {
         if (token != _token) return true;
         final done = player.onPlayerComplete.first;
         await player.resume();
+        voiceIsGemini = true;
         _startLevels(envelope(bytes));
         // التوليد بيمشي في نفس وقت التشغيل: أول صوت بيطلع بعد جملة واحدة
         // بدل ما يستنى الرد كله.

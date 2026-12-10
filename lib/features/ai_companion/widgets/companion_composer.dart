@@ -1,0 +1,243 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/services/latency_probe.dart';
+import 'voice_recording_bar.dart';
+
+const _brandBlue = Color(0xFF007AFF);
+const _brandIndigo = Color(0xFF5856D6);
+
+/// شريط الكتابة في شات ميرا: مربع الكلام، وزر الإرسال، وزر المايك.
+///
+/// اتجاه الشريط في العربي: الكلام على اليمين، وزر الإرسال على الشمال جنب
+/// المايك، والمسافة بينهم ثابتة. الشريط مفصول لوحده عشان يتشاف ويتصور
+/// من غير ما الشاشة كلها تتشغل.
+class CompanionComposer extends StatelessWidget {
+  const CompanionComposer({
+    Key? key,
+    required this.controller,
+    required this.busy,
+    required this.ready,
+    required this.isListening,
+    required this.recordStartedAt,
+    required this.caption,
+    required this.onSend,
+    required this.onMicTap,
+    required this.onStopAndSend,
+    required this.onDiscard,
+  }) : super(key: key);
+
+  final TextEditingController controller;
+
+  /// ميرا بتفكر أو بترد. الشريط بيفضل شغال عشان تقدر تتكلم فوقها.
+  final bool busy;
+
+  /// الإعداد خلص. قبل كده الشريط مقفول.
+  final bool ready;
+
+  final bool isListening;
+  final DateTime? recordStartedAt;
+  final String? caption;
+  final VoidCallback onSend;
+  final VoidCallback onMicTap;
+  final VoidCallback onStopAndSend;
+  final VoidCallback onDiscard;
+
+  static const double _buttonSize = 46;
+  static const double _gap = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (isListening) {
+      return VoiceRecordingBar(
+        startedAt: recordStartedAt ?? DateTime.now(),
+        onDiscard: onDiscard,
+        onSend: onStopAndSend,
+        onCancel: onDiscard,
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(
+            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ValueListenableBuilder<String?>(
+            valueListenable: LatencyProbe.lastLine,
+            builder: (context, latencyLine, _) {
+              if (latencyLine == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: GestureDetector(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: latencyLine));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('اتنسخ',
+                            style: TextStyle(fontFamily: 'Cairo')),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  },
+                  child: Text(
+                    latencyLine,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          if (caption != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(caption!,
+                  style: TextStyle(
+                      fontSize: 11.5,
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600)),
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              _actionSlot(scheme),
+              const SizedBox(width: _gap),
+              Expanded(child: _field(scheme)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(ColorScheme scheme) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        return _textField(scheme, showMic: hasText);
+      },
+    );
+  }
+
+  Widget _textField(ColorScheme scheme, {required bool showMic}) {
+    return TextField(
+      controller: controller,
+      minLines: 1,
+      maxLines: 4,
+      textInputAction: TextInputAction.send,
+      inputFormatters: [LengthLimitingTextInputFormatter(800)],
+      onSubmitted: (_) => onSend(),
+      decoration: InputDecoration(
+        hintText: 'اكتبلي هنا...',
+        filled: true,
+        fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(24),
+          borderSide: BorderSide.none,
+        ),
+        // في العربي الـ prefixIcon بيقعد على يمين المربع: المايك جنب زر
+        // الإرسال، ومفيش أي حاجة على شمال المربع.
+        prefixIcon: showMic
+            ? IconButton(
+                tooltip: 'اتكلم بدل الكتابة',
+                onPressed: ready ? onMicTap : null,
+                icon: Icon(CupertinoIcons.mic_fill,
+                    size: 19, color: scheme.onSurfaceVariant),
+              )
+            : null,
+      ),
+    );
+  }
+
+  /// زر واحد بس في آخر الشريط (على الشمال في العربي، زي باقي تطبيقات
+  /// الواتس): مايك لما المربع فاضي، وسهم إرسال لما يبقى فيه كلام. زرين
+  /// أزرقين جنب بعض كان شكلهم غلط.
+  Widget _actionSlot(ColorScheme scheme) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final hasText = value.text.trim().isNotEmpty;
+        if (!hasText) return _micButton();
+        final canSend = ready && !busy;
+        return Tooltip(
+          message: busy ? 'ميرا بترد' : 'إرسال',
+          child: SizedBox(
+            width: _buttonSize,
+            height: _buttonSize,
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: canSend ? onSend : null,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: canSend
+                          ? const [_brandBlue, _brandIndigo]
+                          : [scheme.outlineVariant, scheme.outlineVariant],
+                    ),
+                  ),
+                  child: Center(
+                    child: busy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(CupertinoIcons.arrow_up,
+                            color: Colors.white, size: 20),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _micButton() {
+    return Tooltip(
+      message: 'اتكلم مع ميرا',
+      child: SizedBox(
+        width: _buttonSize,
+        height: _buttonSize,
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: ready ? onMicTap : null,
+            child: Ink(
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: [_brandBlue, _brandIndigo]),
+              ),
+              child: const Center(
+                child: Icon(CupertinoIcons.mic_fill,
+                    color: Colors.white, size: 21),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
