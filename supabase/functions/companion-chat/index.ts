@@ -198,11 +198,12 @@ Deno.serve(async (req: Request) => {
     // الطلب اللي بعده. usage_id موجود؟ بنكمّل على نفس السطر. مفيش (تيرن اتنفذ
     // على الجهاز أو اترد عليه من غير موديل)؟ بنكتب سطر جديد بنفس الشكل.
     const timingPatch = (body as Record<string, unknown>).timing_patch;
-    if (timingPatch && typeof timingPatch === "object" && userId) {
+    if (timingPatch && typeof timingPatch === "object") {
       const tp = timingPatch as Record<string, unknown>;
       const timing = tp.timing && typeof tp.timing === "object" ? tp.timing : null;
       const usageId = typeof tp.usage_id === "string" ? tp.usage_id : "";
-      if (timing && supaUrl && serviceKey) {
+      if (!userId) console.warn("timing patch without a resolved user");
+      if (timing && supaUrl && serviceKey && userId) {
         const hdr = {
           apikey: serviceKey,
           authorization: `Bearer ${serviceKey}`,
@@ -447,7 +448,9 @@ Deno.serve(async (req: Request) => {
             }),
           });
           const rows = ins.ok ? await ins.json() : null;
-          const id = Array.isArray(rows) && rows[0] && typeof rows[0].id === "string" ? rows[0].id : null;
+          // PostgREST بيرجّع id كرقم، مش نص.
+          const rawId = Array.isArray(rows) && rows[0] ? rows[0].id : null;
+          const id = (typeof rawId === "string" || typeof rawId === "number") ? String(rawId) : null;
           if (id) lastUsageId = id;
           return id;
         } catch (e) { console.warn("usage log failed", e); }
