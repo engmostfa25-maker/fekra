@@ -142,6 +142,15 @@ const responseSchema = {
     progress_note: { type: "string", description: "تقدم ذكره المستخدم بوضوح، أو نص فارغ" },
     next_step: { type: "string", description: "خطوة عملية صغيرة، أو نص فارغ" },
     action_text: { type: "string", description: "إذا طلب المستخدم صراحة تسجيل مصروف أو دخل أو موعد أو دين: أعد صياغة طلبه كأمر قصير بنفس تفاصيله، وإلا نص فارغ" },
+    tool_call: {
+      type: "object",
+      description: "لو محتاج بيانات من التطبيق قبل ما ترد: الأداة اللي عايزها ووسايطها. سيب reply نص فارغ في الحالة دي.",
+      properties: {
+        name: { type: "string" },
+        args: { type: "object" },
+      },
+      required: ["name", "args"],
+    },
   },
   required: ["reply", "memory_summary", "journal_entry", "progress_note", "next_step", "action_text"],
 };
@@ -256,6 +265,28 @@ Deno.serve(async (req: Request) => {
     const timezone = typeof body.timezone === "string" ? body.timezone.slice(0, 80) : "Africa/Cairo";
     const appContext = body.app_context && typeof body.app_context === "object" ? JSON.stringify(body.app_context).slice(0, 10000) : "{}";
     const dialect = typeof body.dialect === "string" ? body.dialect.slice(0, 40) : "تلقائي";
+    // الأدوات: بتوصل من التطبيق بس في النسخ اللي بتعرف تستخدمها. لو مش موجودة،
+    // السيرفر بيفضل زي ما هو بالظبط (توافق مع النسخ القديمة).
+    const toolsCatalogue: Array<Record<string, unknown>> = Array.isArray(body.tools)
+      ? (body.tools as Array<Record<string, unknown>>).slice(0, 24)
+      : [];
+    const toolResults = Array.isArray(body.tool_results) ? body.tool_results.slice(0, 4) : [];
+    const toolsRule = toolsCatalogue.length === 0
+      ? ""
+      : `
+الأدوات (إلزامي، وده أهم من أي حاجة فوق عن البيانات):
+- البيانات اللي في app_context ملخص بس. أي رقم عن فلوس أو مواعيد أو ناس لازم ييجي من أداة، مش من الملخص ومش من دماغك.
+- الأدوات المتاحة دلوقتي:
+${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""}`).join("\n")}
+- لو محتاج بيانات عشان تجاوب: ارجع tool_call فيه name وargs، وسيب reply نص فارغ. مش بتشرح للمستخدم إنك بتجيب بيانات.
+- لو tool_results موجودة تحت: دي نتيجة الأداة اللي طلبتها. جاوب منها على طول.
+- الأرقام اللي تقولها لازم تكون موجودة حرفياً في tool_results. ممنوع تجمع أو تقرّب أو تخترع رقم.
+- لو الأداة رجعت found=false أو صفوف فاضية: قول إنك مش لاقي السجل ده، واقترح يضيفه. ممنوع تنفي إن عنده سجلات في التطبيق.
+- أي حفظ (مصروف/دخل/ميعاد) بيعدي على أدوات propose_ بس: إنت بتقترح، والمستخدم هو اللي بيوافق. ممنوع تقول «سجلت» أو «حفظت».
+`;
+    const toolResultsBlock = toolResults.length === 0
+      ? ""
+      : `\ntool_results: ${JSON.stringify(toolResults).slice(0, 8000)}\n`;
     const dialectRule = dialect.startsWith("تلقائي") || dialect.startsWith("عامية مصرية")
       ? "تتكلم بالعامية المصرية دائماً، وبنفس أسلوب المستخدم في الكتابة. لو كتب بالإنجليزي رد بالإنجليزي، ولو رجع للعربي ارجع للمصرية."
       : `تحدث بلهجة: ${dialect}، وبنفس أسلوب المستخدم.`;
@@ -525,7 +556,7 @@ Deno.serve(async (req: Request) => {
     const ctxPacked = buildContextJson(compactCtx);
     console.log(`FekraCtx tokens=${ctxPacked.tokens} kept=${ctxPacked.kept.length} dropped=${ctxPacked.dropped.join(",") || "none"}`);
     const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف — نادِه «يا صاحبي»"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${ctxPacked.json}\n\n`;
-    const conversationInput = dataBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
+    const conversationInput = dataBlock + toolResultsBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
 
     // قفل اللغة: لغة الرد بتتحدد من آخر رسالة للمستخدم، وبتتكتب أول حاجة في
     // البرومبت عشان تغلب أي مثال إنجليزي جوه التعليمات. الافتراضي في العربي
@@ -607,7 +638,7 @@ Deno.serve(async (req: Request) => {
 `;
 
     const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}${stageRule}
-${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}
+${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}${toolsRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.

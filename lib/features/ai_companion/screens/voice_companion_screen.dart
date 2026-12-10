@@ -29,6 +29,8 @@ import '../services/companion_usage_context.dart';
 import '../services/usage_service.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../services/companion_context.dart';
+import '../services/companion_gates.dart';
+import '../services/companion_tools.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
 import '../services/local_usage_counter.dart';
@@ -556,13 +558,19 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         debugPrint(
             'Companion context unavailable; continuing without app data: $e');
       }
-      Future<CompanionReply> attempt() => _chatService.sendTurn(
+      // الأدوات: الموديل بيطلب البيانات اللي محتاجها، والجهاز هو اللي بينفذها
+      // على الحالة الحقيقية. جولة واحدة بس زيادة، عشان التكلفة والوقت.
+      final toolResults = <CompanionToolResult>[];
+      Future<CompanionReply> attempt({List<Map<String, dynamic>>? results}) =>
+          _chatService.sendTurn(
             recentMessages: _messages
                 .skip(_messages.length > 12 ? _messages.length - 12 : 0)
                 .toList(),
             memorySummary: _memorySummary,
             appContext: appContext,
             dialect: ref.read(fekraProvider).settings.voiceDialect,
+            tools: companionToolCatalogue,
+            toolResults: results,
           );
       CompanionReply response;
       try {
@@ -573,10 +581,35 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         response = await attempt();
       }
       if (!mounted || turn != _turn) return;
+      final firstCall = response.toolCall;
+      if (firstCall != null) {
+        final result =
+            executeCompanionTool(state, firstCall.name, firstCall.args, now: now);
+        if (result != null) {
+          toolResults.add(result);
+          response = await attempt(results: [result.data]);
+          if (!mounted || turn != _turn) return;
+        }
+      }
+      // البوابات: مفيش رقم مش في السجلات، ومفيش حفظ من غير موافقة.
+      final gated = applyCompanionGates(
+        draft: response.reply,
+        results: toolResults,
+        personName: personFocus?['status'] == 'found'
+            ? personFocus!['name'] as String?
+            : null,
+        otherPeopleNames: [
+          for (final p in state.people)
+            if (personFocus?['name'] != p.name) p.name,
+        ],
+      );
+      if (gated.replaced) {
+        debugPrint('Companion reply replaced by gate: ${gated.violations}');
+      }
 
       final assistantMessage = CompanionMessage(
         role: 'assistant',
-        text: response.reply,
+        text: gated.text,
         createdAt: DateTime.now(),
         journalEntry: response.journalEntry,
         progressNote: response.progressNote,

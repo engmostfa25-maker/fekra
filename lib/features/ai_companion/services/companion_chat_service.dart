@@ -40,6 +40,25 @@ class CompanionQuota {
   }
 }
 
+/// طلب أداة من الموديل: اسم الأداة والوسايط اللي طلبها.
+class CompanionToolCall {
+  final String name;
+  final Map<String, dynamic> args;
+
+  const CompanionToolCall({required this.name, required this.args});
+
+  static CompanionToolCall? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final name = raw['name']?.toString().trim() ?? '';
+    if (name.isEmpty) return null;
+    final args = raw['args'];
+    return CompanionToolCall(
+      name: name,
+      args: args is Map ? Map<String, dynamic>.from(args) : <String, dynamic>{},
+    );
+  }
+}
+
 class CompanionReply {
   final String reply;
   final String memorySummary;
@@ -48,6 +67,9 @@ class CompanionReply {
   final String? nextStep;
   final String? actionText;
   final CompanionQuota? quota;
+
+  /// لو الموديل طلب بيانات بدل ما يرد: الأداة اللي عايزها.
+  final CompanionToolCall? toolCall;
 
   /// اللي رد: layer0، layer1، layer2، busy، quota، daily_cap، capped، blocked،
   /// error. null لو السيرفر مقلش.
@@ -61,6 +83,7 @@ class CompanionReply {
     this.nextStep,
     this.actionText,
     this.quota,
+    this.toolCall,
     this.layer,
   });
 
@@ -88,6 +111,8 @@ class CompanionChatService {
     required String memorySummary,
     required Map<String, dynamic> appContext,
     String dialect = 'تلقائي',
+    List<Map<String, String>>? tools,
+    List<Map<String, dynamic>>? toolResults,
   }) async {
     // المسار المحلي الأول، قبل أي شبكة: نفس قواعد layer0 اللي في الصوت
     // وبنفس بيانات المستخدم. الاستعلامات والأوامر اللي بتتطابق بتتجاوب من
@@ -109,6 +134,8 @@ class CompanionChatService {
       memorySummary: memorySummary,
       appContext: appContext,
       dialect: dialect,
+      tools: tools,
+      toolResults: toolResults,
     );
 
     if (reply.busy) {
@@ -122,6 +149,8 @@ class CompanionChatService {
           memorySummary: memorySummary,
           appContext: appContext,
           dialect: dialect,
+          tools: tools,
+          toolResults: toolResults,
         );
         if (!second.busy) reply = second;
       } catch (e) {
@@ -176,6 +205,8 @@ class CompanionChatService {
     required String memorySummary,
     required Map<String, dynamic> appContext,
     String dialect = 'تلقائي',
+    List<Map<String, String>>? tools,
+    List<Map<String, dynamic>>? toolResults,
   }) async {
     final response = await Supabase.instance.client.functions
         .invoke(
@@ -200,6 +231,9 @@ class CompanionChatService {
                 .toList(),
             'memory_summary': memorySummary,
             'app_context': appContext,
+            if (tools != null && tools.isNotEmpty) 'tools': tools,
+            if (toolResults != null && toolResults.isNotEmpty)
+              'tool_results': toolResults,
           },
         )
         .timeout(const Duration(seconds: 35));
@@ -215,7 +249,10 @@ class CompanionChatService {
       usageId: decoded['usage_id']?.toString(),
     );
     final reply = decoded['reply']?.toString().trim() ?? '';
-    if (reply.isEmpty) throw const FormatException('Empty companion reply');
+    final toolCall = CompanionToolCall.fromJson(decoded['tool_call']);
+    if (reply.isEmpty && toolCall == null) {
+      throw const FormatException('Empty companion reply');
+    }
     final returnedMemory = decoded['memory_summary']?.toString().trim() ?? '';
 
     return CompanionReply(
@@ -226,6 +263,7 @@ class CompanionChatService {
       nextStep: _optionalString(decoded['next_step']),
       actionText: _optionalString(decoded['action_text']),
       quota: CompanionQuota.fromJson(decoded['quota']),
+      toolCall: toolCall,
       layer: _optionalString(decoded['layer']),
     );
   }
