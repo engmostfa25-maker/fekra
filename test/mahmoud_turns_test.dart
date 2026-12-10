@@ -81,6 +81,21 @@ void main() {
     }
   });
 
+  test('المكان اللي قاله بيتكتب، والمخترع ممنوع', () async {
+    final a = await router.parseInput(
+        text: 'سجل لي النهارده حقنه الساعه 12:00 في شربين', localOnly: true);
+    expect(a.events.single.instructorOrPlace, 'شربين');
+    final b = await router.parseInput(
+        text: 'حصة كيمياء في السنتر بكرة الساعة 5', localOnly: true);
+    expect(b.events.single.instructorOrPlace, 'السنتر');
+    final c = await router.parseInput(
+        text: 'عندي موعد بكرة الساعة 5', localOnly: true);
+    expect(c.events.single.instructorOrPlace, isNull);
+    final d = await router.parseInput(
+        text: 'عندي حقنه بكرة الساعة 5 العصر النهارده', localOnly: true);
+    expect(d.events.single.instructorOrPlace, isNull);
+  });
+
   test('شاشة المراجعة بتسأل عن الناقص بس', () {
     expect(missingPieceQuestion('عندي حقنه'), contains('الساعة كام'));
     expect(missingPieceQuestion('الساعة 9:00'), contains('لميعاد إيه'));

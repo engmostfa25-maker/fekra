@@ -1132,6 +1132,29 @@ class CommandExecutionRouter {
     'الاسنان',
   ];
 
+  /// المكان اللي المستخدم قاله بنفسه: «في شربين»، «في السنتر»، «في البيت».
+  /// مفيش مكان مخترع: من غير «في» + كلمة مش وقت، بيرجع null والشاشة تقول
+  /// «مش محدد» زي ما هي.
+  String? _placeFromClause(String clause) {
+    const stop = {
+      'بكرة', 'بكره', 'النهارده', 'النهاردة', 'امبارح', 'الصبح', 'العصر',
+      'المسا', 'المساء', 'الليل', 'بالليل', 'الاسبوع', 'الأسبوع', 'الشهر',
+      'الساعة', 'الساعه', 'حاجة', 'حاجه', 'حال', 'حالة', 'الحقيقة', 'الواقع',
+      'نفسه', 'نفسها', 'الباقي', 'الأول', 'الاول', 'جنيه', 'دقيقة', 'ساعة',
+    };
+    final re = RegExp(
+        r'(?:^|[\s،,])(?:في|فى)\s+((?:[\u0600-\u06FF]{3,})(?:\s+[\u0600-\u06FF]{2,}){0,2})');
+    for (final m in re.allMatches(clause)) {
+      final words = m.group(1)!.trim().split(RegExp(r'\s+'));
+      while (words.isNotEmpty && stop.contains(words.last)) {
+        words.removeLast();
+      }
+      final place = words.join(' ').trim();
+      if (place.isNotEmpty) return place;
+    }
+    return null;
+  }
+
   /// اسم الدكتور من الجملة نفسها: «الدكتور محمود» -> محمود. التخصصات
   /// والكلمات الزمنية مش أسماء، ومحدش بيقول «الدكتور العيادة».
   static String _doctorName(String clause) {
@@ -1419,6 +1442,9 @@ class CommandExecutionRouter {
       final startTime = resolvedTime.at;
       // المدة اللي قالها بنفسه. لو مقلش: مفيش 45 ولا 60 — الشاشة تسأله.
       final statedDuration = _durationFromClause(clause);
+      // المكان اللي قاله بنفسه («في شربين»)، عشان الشاشة ما تقولش «مش محدد»
+      // وهو قاله. لو مقلش، بيفضل null.
+      final saidPlace = _placeFromClause(clause);
       final eventsBefore = events.length;
 
       if (isClass) {
@@ -1456,6 +1482,7 @@ class CommandExecutionRouter {
           title: subject.isEmpty ? sessionWord : '$sessionWord $subject',
           category: 'class_lesson',
           subjectName: subject.isEmpty ? null : subject,
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1488,7 +1515,7 @@ class CommandExecutionRouter {
           title: title,
           category: 'appointment',
           instructorOrPlace:
-              doctorName.isNotEmpty ? 'الدكتور $doctorName' : null,
+              doctorName.isNotEmpty ? 'الدكتور $doctorName' : saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1498,6 +1525,7 @@ class CommandExecutionRouter {
         events.add(ParsedEventItem(
           title: clause.contains('اجتماع') ? 'اجتماع عمل' : 'موعد عمل وشفت',
           category: 'appointment',
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1510,6 +1538,7 @@ class CommandExecutionRouter {
         events.add(ParsedEventItem(
           title: 'جلسة مذاكرة وتركيز',
           category: 'study_session',
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1528,6 +1557,7 @@ class CommandExecutionRouter {
                       ? 'موعد'
                       : 'مشوار وميعاد شخصي')),
           category: 'appointment',
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
