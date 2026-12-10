@@ -1114,17 +1114,6 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
               style: theme.textTheme.bodyMedium
                   ?.copyWith(color: scheme.onSurfaceVariant, height: 1.55),
             ),
-            const SizedBox(height: 18),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: const [
-                _PromptChip(text: 'كان يومي طويل ومحتاج أرتب أفكاري'),
-                _PromptChip(text: 'تابع معايا تقدمي في هدفي'),
-                _PromptChip(text: 'ساعدني أختار خطوة لبكرة'),
-              ],
-            ),
             const SizedBox(height: 22),
             Text(
               'تفريغ كلامك وملخص مواعيدك وأهدافك يُرسلان إلى Gemini؛ المحادثة وملخص الذاكرة يُحفظان على الجهاز.',
@@ -1349,19 +1338,3 @@ class _CompanionNote extends StatelessWidget {
   }
 }
 
-class _PromptChip extends StatelessWidget {
-  final String text;
-  const _PromptChip({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return ActionChip(
-      label: Text(text),
-      onPressed: () {
-        final state =
-            context.findAncestorStateOfType<_VoiceCompanionScreenState>();
-        state?._sendTurn(text);
-      },
-    );
-  }
-}

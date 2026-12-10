@@ -339,7 +339,9 @@ void main() {
   });
 
   testWidgets('agenda with derived meals', (t) async {
-    final now = DateTime.now();
+    // وقت ثابت: أوقات الأكل وأجندة اليوم بتتحسب من «النهارده»، والصورة لازم
+    // تفضل هي هي بكره.
+    final now = DateTime(2026, 12, 9, 10, 0);
     final plan = _plan(now);
     final today = agendaDayOf(now);
     final seeded = FekraState(
@@ -373,7 +375,7 @@ void main() {
     t.view.physicalSize = const Size(1170, 2532);
     t.view.devicePixelRatio = 3.0;
     addTearDown(t.view.reset);
-    await t.pumpWidget(_frame(MealTimesSheetMock(plan: _plan(DateTime.now()))));
+    await t.pumpWidget(_frame(MealTimesSheetMock(plan: _plan(DateTime(2026, 12, 9, 10, 0)))));
     await t.pump(const Duration(milliseconds: 400));
     await expectLater(find.byType(MaterialApp),
         matchesGoldenFile('goldens/meals_mock_2_sheet.png'));

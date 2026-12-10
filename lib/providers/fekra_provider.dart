@@ -110,7 +110,15 @@ class FekraState {
     this.kids = const [],
     this.kidLessons = const [],
     this.cloudSynced = false,
+    this.clock,
   });
+
+  /// ساعة قابلة للتثبيت: التجارب والصور بتديها وقت ثابت، والتطبيق بيسيبها
+  /// فاضية فيستخدم ساعة الموبايل. من غيرها أي رقم «باقي كام يوم» بيتغير كل يوم
+  /// والصورة الثابتة بتفشل من غير سبب حقيقي.
+  final DateTime Function()? clock;
+
+  DateTime get now => (clock ?? DateTime.now)();
 
   // Computed getters
   double get totalExpenses => transactions
@@ -161,7 +169,7 @@ class FekraState {
   }
 
   int get daysUntilNextSalary {
-    final now = DateTime.now();
+    final now = this.now;
     final salDay = profile.salaryDay.clamp(1, 28);
     var target = DateTime(now.year, now.month, salDay);
     if (target.isBefore(now)) {
@@ -881,6 +889,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'linkedFacebook': s.settings.linkedFacebook,
           'linkedPhone': s.settings.linkedPhone,
           'themeMode': s.settings.themeMode,
+          'agendaViewMode': s.settings.agendaViewMode,
           'isPro': s.settings.isPro,
           'profileIntroSeen': s.settings.profileIntroSeen,
           'dailyBriefEnabled': s.settings.dailyBriefEnabled,
@@ -1066,6 +1075,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         linkedFacebook: setMap['linkedFacebook'] as bool? ?? false,
         linkedPhone: setMap['linkedPhone'] as bool? ?? true,
         themeMode: setMap['themeMode'] as String? ?? 'light',
+        agendaViewMode: setMap['agendaViewMode'] as String? ?? '',
         isPro: setMap['isPro'] as bool? ?? false,
         profileIntroSeen: setMap['profileIntroSeen'] as bool? ?? false,
         dailyBriefEnabled: setMap['dailyBriefEnabled'] as bool? ?? true,

@@ -41,9 +41,10 @@ void main() {
 
   // الفلوس 12,000 والمحجوز في الحصالة 32,643 → المتاح -20,643
   final negative = FekraState(
+    clock: () => DateTime(2026, 12, 9, 9),
     profile: previewProfile,
     settings: AppSettings(
-        lastSyncTime: DateTime.now(), nightlyCheckIn: false),
+        lastSyncTime: DateTime(2026, 12, 9, 9), nightlyCheckIn: false),
     vault: const EmergencyVaultConfig(),
     events: previewSampleEvents(DateTime.now()),
     goals: const [

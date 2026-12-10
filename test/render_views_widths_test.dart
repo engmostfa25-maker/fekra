@@ -22,6 +22,10 @@ Future<void> _loadFont(String family, String path) async {
   await loader.load();
 }
 
+/// وقت ثابت: الأجندة بترسم «النهاردة» والشهر الحالي، ولو خدت الوقت الحقيقي
+/// الصورة بتفشل أول ما التاريخ يتغير.
+DateTime _fixedClock() => DateTime(2026, 12, 9, 10, 0);
+
 void main() {
   setUpAll(() async {
     await initializeDateFormatting('ar', null);
@@ -36,9 +40,9 @@ void main() {
 
   final seeded = FekraState(
     profile: previewProfile,
-    settings: AppSettings(lastSyncTime: DateTime.now()),
+    settings: AppSettings(lastSyncTime: DateTime(2026, 12, 9, 10)),
     vault: const EmergencyVaultConfig(),
-    events: previewSampleEvents(DateTime.now()),
+    events: previewSampleEvents(_fixedClock()),
   );
 
   Widget app(AgendaViewMode mode) {
@@ -49,7 +53,7 @@ void main() {
         theme: AppTheme.lightTheme,
         locale: const Locale('ar'),
         builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
-        home: CalendarScreen(initialMode: mode),
+        home: CalendarScreen(initialMode: mode, clock: _fixedClock),
       ),
     );
   }

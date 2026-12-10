@@ -13,6 +13,15 @@ const Map<AgendaViewMode, String> agendaViewLabels = {
   AgendaViewMode.timeline: 'تايم لاين',
 };
 
+/// الشكل المحفوظ في الإعدادات بيرجع لنوعه، ولو مش معروف بيرجع null
+/// عشان الشاشة تفضل على اللي اتبعتلها.
+AgendaViewMode? agendaModeFromName(String? name) {
+  for (final m in AgendaViewMode.values) {
+    if (m.name == (name ?? '')) return m;
+  }
+  return null;
+}
+
 const Map<AgendaViewMode, String> agendaViewHints = {
   AgendaViewMode.list: '',
   AgendaViewMode.calendar: 'دوس على أي يوم تشوف مواعيده، وأي حاجة تضيفها بتظهر في باقي الأشكال.',

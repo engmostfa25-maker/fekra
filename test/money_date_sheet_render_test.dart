@@ -29,7 +29,8 @@ void main() {
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 
-    final now = DateTime.now();
+    // وقت ثابت: الكارت بيعرض يوم العملية، ولو الوقت حقيقي الصورة بتفشل كل يوم.
+    final now = DateTime(2026, 12, 9, 10, 0);
     final response = ParsedCommandResponse(
       transcribedText: 'صرفت 200 قهوة امبارح ودفعت 350 كهربا الشهر اللي فات',
       events: const [],
@@ -142,7 +143,7 @@ void main() {
           amount: 0,
           category: 'مواصلات',
           note: 'تاكسي',
-          transactionDate: DateTime.now().subtract(const Duration(days: 1)),
+          transactionDate: DateTime(2026, 12, 9, 10, 0).subtract(const Duration(days: 1)),
           amountNeedsConfirm: true,
         ),
       ],

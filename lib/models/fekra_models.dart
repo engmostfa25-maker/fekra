@@ -459,6 +459,9 @@ class AppSettings {
   final bool linkedPhone;
   // 7. Appearance & Subscription
   final String themeMode; // 'light' | 'dark' | 'system'
+  /// الشكل اللي «مواعيدي» بتفتح بيه: calendar | list | kanban | timeline.
+  /// فاضي = المستخدم لسه ما اختارش، والشاشة بتفتح على الافتراضي بتاعها.
+  final String agendaViewMode;
   final bool isPro;
 
   /// خطوة «خلّي ميرا تعرفك» اتفتحت مرة بعد التسجيل. مش شرط اكتمال
@@ -530,6 +533,7 @@ class AppSettings {
     this.linkedFacebook = false,
     this.linkedPhone = false,
     this.themeMode = 'light',
+    this.agendaViewMode = '',
     this.isPro = false,
     this.profileIntroSeen = false,
     this.dailyBriefEnabled = true,
@@ -576,6 +580,7 @@ class AppSettings {
     bool? linkedFacebook,
     bool? linkedPhone,
     String? themeMode,
+    String? agendaViewMode,
     bool? isPro,
     bool? profileIntroSeen,
     bool? dailyBriefEnabled,
@@ -624,6 +629,7 @@ class AppSettings {
       linkedFacebook: linkedFacebook ?? this.linkedFacebook,
       linkedPhone: linkedPhone ?? this.linkedPhone,
       themeMode: themeMode ?? this.themeMode,
+      agendaViewMode: agendaViewMode ?? this.agendaViewMode,
       isPro: isPro ?? this.isPro,
       profileIntroSeen: profileIntroSeen ?? this.profileIntroSeen,
       dailyBriefEnabled: dailyBriefEnabled ?? this.dailyBriefEnabled,

@@ -134,7 +134,8 @@ void main() {
   });
 
   testWidgets('wallet lines', (t) async {
-    final now = DateTime.now();
+    // تاريخ ثابت: المحفظة بتكتب يوم العملية، ولو خدت النهارده الصورة بتفشل بكره.
+    final now = DateTime(2026, 12, 9, 10, 0);
     final tx = [
       FekraTransaction(
         id: 't1', type: TransactionType.expense, amount: 850, category: 'دروس',

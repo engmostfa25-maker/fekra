@@ -29,7 +29,13 @@ class CalendarScreen extends ConsumerStatefulWidget {
   /// الشكل اللي الأجندة تفتح بيه: قائمة، كالندر، كانبان، تايم لاين.
   final AgendaViewMode initialMode;
 
-  const CalendarScreen({Key? key, this.initialMode = AgendaViewMode.calendar})
+  /// ساعة قابلة للتثبيت للصور والاختبارات؛ فاضية = ساعة الموبايل.
+  final DateTime Function()? clock;
+
+  const CalendarScreen(
+      {Key? key,
+      this.initialMode = AgendaViewMode.calendar,
+      this.clock})
       : super(key: key);
 
   @override
@@ -42,11 +48,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _selectedDay;
   late DateTime _timelineStart;
 
+  /// الوقت اللي الشاشة بتحسب بيه كل حاجة (النهارده، الشهر، «دلوقتي»).
+  DateTime get _now => widget.clock?.call() ?? DateTime.now();
+
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _mode = widget.initialMode;
+    final now = _now;
+    // الشكل اللي المستخدم اختاره آخر مرة، وإلا الافتراضي اللي الشاشة جت بيه.
+    _mode = agendaModeFromName(ref.read(fekraProvider).settings.agendaViewMode) ??
+        widget.initialMode;
     _visibleMonth = DateTime(now.year, now.month, 1);
     _selectedDay = agendaDayOf(now);
     _timelineStart = agendaDayOf(now);
@@ -67,7 +78,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       notifier.setEventCompleted(event.id, !event.isCompleted);
       return;
     }
-    final target = agendaTargetDateForBucket(bucket, DateTime.now());
+    final target = agendaTargetDateForBucket(bucket, _now);
     if (target == null) return;
     final start = DateTime(target.year, target.month, target.day,
         event.startTime.hour, event.startTime.minute);
@@ -87,7 +98,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final muslimSettings = ref.watch(muslimSettingsProvider);
     final todayPrayers = ref.watch(todayPrayersProvider);
     final theme = Theme.of(context);
-    final now = DateTime.now();
+    final now = _now;
     final hint = agendaViewHints[_mode] ?? '';
 
     return Scaffold(
@@ -101,7 +112,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             onPressed: () {
               // The same free-gap finder the evening suggestion uses, so this
               // button never drops a session on top of work or an appointment.
-              final tomorrow = DateTime.now().add(const Duration(days: 1));
+              final tomorrow = _now.add(const Duration(days: 1));
               final day = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
               final gap = state.bestGapFor(day);
               if (gap == null) {
@@ -150,7 +161,16 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
                 child: AgendaViewSwitcher(
                   value: _mode,
-                  onChanged: (mode) => setState(() => _mode = mode),
+                  onChanged: (mode) {
+                    setState(() => _mode = mode);
+                    // الاختيار بيتحفظ، فالشاشة تفتح تاني على نفس الشكل.
+                    ref.read(fekraProvider.notifier).updateSettings(
+                          ref
+                              .read(fekraProvider)
+                              .settings
+                              .copyWith(agendaViewMode: mode.name),
+                        );
+                  },
                 ),
               ),
               if (hint.isNotEmpty)
@@ -516,7 +536,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
-          final base = day ?? DateTime.now();
+          final base = day ?? _now;
           final start = DateTime(
               base.year, base.month, base.day, selectedHour, selectedMinute);
           final end = start.add(const Duration(hours: 1));
