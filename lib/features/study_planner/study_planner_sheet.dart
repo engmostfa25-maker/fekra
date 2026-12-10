@@ -283,7 +283,7 @@ class _StudyPlannerSheetState extends ConsumerState<StudyPlannerSheet> {
                             children: [
                               Text(df.format(s.start), style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5)),
                               const SizedBox(width: 10),
-                              Text('${fmtTime12(s.start)} - ${fmtTime12(s.end)}',
+                              Text('من ${fmtTime12(s.start)} لـ ${fmtTime12(s.end)}',
                                   style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 12.5)),
                               const SizedBox(width: 10),
                               Expanded(child: Text(s.subject, style: TextStyle(fontWeight: FontWeight.w700, color: theme.colorScheme.onSurface))),

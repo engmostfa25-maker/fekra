@@ -97,9 +97,11 @@ String agendaTwo(int v) => v.toString().padLeft(2, '0');
 
 String agendaTimeText(DateTime t) => fmtTime12(t);
 
-/// النطاق ملفوف في علامات عزل LTR عشان "10:00 - 11:30" ميتقلبش جوه نص عربي.
+/// النطاق بكلمات عربي: «من 10:00 ص لـ 11:30 ص».
+/// الشرطة كانت بتتقرأ مقلوبة في سياق RTL («11:30 - 10:00»)، فالكلمات هي اللي
+/// بتثبت الترتيب في كل الشاشات (قايمة، كانبان، تايم لاين).
 String agendaTimeRange(FekraEvent e) =>
-    '\u2066${agendaTimeText(e.startTime)} - ${agendaTimeText(e.endTime)}\u2069';
+    'من ${agendaTimeText(e.startTime)} لـ ${agendaTimeText(e.endTime)}';
 
 String agendaCountLabel(int count) {
   if (count == 0) return '';
@@ -125,9 +127,9 @@ String agendaDayMonthLabel(DateTime d) => DateFormat('d MMMM', 'ar').format(d);
 String agendaRangeLabel(DateTime start, int days) {
   final end = start.add(Duration(days: days - 1));
   if (start.month == end.month) {
-    return '${DateFormat('d', 'ar').format(start)} - ${DateFormat('d MMMM', 'ar').format(end)}';
+    return 'من ${DateFormat('d', 'ar').format(start)} لـ ${DateFormat('d MMMM', 'ar').format(end)}';
   }
-  return '${agendaDayMonthLabel(start)} - ${agendaDayMonthLabel(end)}';
+  return 'من ${agendaDayMonthLabel(start)} لـ ${agendaDayMonthLabel(end)}';
 }
 
 String agendaRelativeDayLabel(DateTime day, DateTime now) {

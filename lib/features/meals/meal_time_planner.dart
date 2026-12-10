@@ -109,7 +109,7 @@ MealPlan planMealTimes({
     wakePhrase = 'من آخر ساعات الهدوء عندك (${_h(wake)})';
     wakeSource = 'quiet_hours';
     known.add(
-        'ساعات الهدوء (${_h(settings.quietStartHour * 60)} - ${_h(wake)})');
+        'ساعات الهدوء (من ${_h(settings.quietStartHour * 60)} لـ ${_h(wake)})');
   } else if (settings.dailyBriefEnabled) {
     wake = settings.dailyBriefMinuteOfDay;
     wakeReason = 'موجزك الصباحي (${_h(wake)})';
@@ -122,7 +122,7 @@ MealPlan planMealTimes({
     wakePhrase = 'قبل شغلك بساعة (${_h(wake)})';
     wakeSource = 'work_hours';
     known.add(
-        'ساعات الشغل (${_h(profile.workStartHour * 60)} - ${_h(profile.workEndHour * 60)})');
+        'ساعات الشغل (من ${_h(profile.workStartHour * 60)} لـ ${_h(profile.workEndHour * 60)})');
   } else {
     wake = 7 * 60;
     wakePhrase = 'على 7:00 ص كافتراض';
@@ -160,7 +160,7 @@ MealPlan planMealTimes({
   final workOk = _workHoursConfigured(profile);
   if (workOk) {
     final workLabel =
-        'ساعات الشغل (${_h(profile.workStartHour * 60)} - ${_h(profile.workEndHour * 60)})';
+        'ساعات الشغل (من ${_h(profile.workStartHour * 60)} لـ ${_h(profile.workEndHour * 60)})';
     if (!known.contains(workLabel)) known.add(workLabel);
   }
   if (workOk) {
@@ -182,7 +182,7 @@ MealPlan planMealTimes({
     // ساعات الشغل أقوى إشارة من نص اليوم، فبنحسب عليها.
     lunch = (profile.workStartHour + profile.workEndHour) * 30;
     lunchReason =
-        'نص يوم شغلك (${_h(profile.workStartHour * 60)} - ${_h(profile.workEndHour * 60)})';
+        'نص يوم شغلك (من ${_h(profile.workStartHour * 60)} لـ ${_h(profile.workEndHour * 60)})';
     lunchSource = 'work_hours';
   } else {
     final foodHour = _foodLogHour(transactions, now ?? day);

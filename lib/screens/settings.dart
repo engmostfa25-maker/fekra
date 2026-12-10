@@ -197,7 +197,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF5856D6),
                     title: 'جدول العمل الرسمي',
                     subtitle:
-                        '${profile.workDays.length} أيام • ${fmtHour12(profile.workStartHour)} - ${fmtHour12(profile.workEndHour)}',
+                        '${profile.workDays.length} أيام • من ${fmtHour12(profile.workStartHour)} لـ ${fmtHour12(profile.workEndHour)}',
                     onTap: () => _configureWorkScheduleDialog(context, ref),
                   ),
                   _SettingsTile(

@@ -252,14 +252,19 @@ class WorkHoursBandRow extends StatelessWidget {
                     ),
                   ),
                   if (sample != null)
-                    Text(
-                      sample.rangeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w500,
-                          color: colors.ink.withValues(alpha: 0.8)),
+                    // «من 12:00 م لـ 10:00 م» أطول من العمود، فبنصغّرها بدل
+                    // ما آخر رقم يتقطع.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        sample.rangeLabel,
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w500,
+                            color: colors.ink.withValues(alpha: 0.8)),
+                      ),
                     ),
                 ],
               ),
