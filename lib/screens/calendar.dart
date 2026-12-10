@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../features/agenda/agenda_common.dart';
+import '../features/agenda/agenda_expander.dart';
+import '../features/agenda/edit_time_sheet.dart';
 import '../widgets/time_picker_12h.dart';
 import '../features/agenda/views/agenda_view_switcher.dart';
 import '../features/agenda/views/calendar_month_view.dart';
@@ -70,6 +72,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   void _toggleIfUser(FekraEvent event, FekraNotifier notifier) {
     if (event.isFixed) return;
     notifier.toggleEventCompleted(event.id);
+  }
+
+  /// تغيير وقت ميعاد. لو بيتكرر بنسأل: اليوم ده بس ولا كل الأيام.
+  Future<void> _editTime(FekraEvent ev) async {
+    if (ev.isFixed) return;
+    final repeats = parseOccurrenceId(ev.id) != null ||
+        ev.id.startsWith('meal-') ||
+        ev.isSeries;
+    final res = await showEditTimeSheet(context, event: ev, repeats: repeats);
+    if (res == null || !mounted) return;
+    ref.read(fekraProvider.notifier).changeEventTime(ev,
+        hour: res.hour,
+        minute: res.minute,
+        wholeSeries: res.scope == EditTimeScope.wholeSeries);
   }
 
   void _moveEventToBucket(FekraEvent event, AgendaBucket bucket) {
@@ -432,7 +448,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       BuildContext context, FekraEvent ev, String cur, FekraNotifier notifier) {
     final theme = Theme.of(context);
     final color = _colorFor(ev.type);
-    return Padding(
+    return InkWell(
+      onTap: ev.isFixed ? null : () => _editTime(ev),
+      child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       child: Row(
         children: [
@@ -497,7 +515,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
         ],
       ),
-    );
+    ));
   }
 
   Color _colorFor(EventType type) {

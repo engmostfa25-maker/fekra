@@ -1483,16 +1483,37 @@ class FekraNotifier extends StateNotifier<FekraState> {
         break;
       }
     }
-    final baseStart = startTime ?? existing?.startTime ?? dateOnly;
-    final baseEnd =
-        endTime ?? existing?.endTime ?? baseStart.add(const Duration(hours: 1));
+    // أول تعديل لنسخة من سلسلة محفوظة: النسخة بتبدأ من بيانات السلسلة
+    // (العنوان والنوع والمدة والمبلغ)، مش من فاضي.
+    FekraEvent? parent;
+    for (final e in state.events) {
+      if (e.id == seriesId && e.isSeries) {
+        parent = e;
+        break;
+      }
+    }
+    final seed = existing ?? parent;
+    final seedStart = existing?.startTime ??
+        (parent == null
+            ? dateOnly
+            : DateTime(dateOnly.year, dateOnly.month, dateOnly.day,
+                parent.startTime.hour, parent.startTime.minute));
+    final baseStart = startTime ?? seedStart;
+    final seedDuration = parent == null
+        ? const Duration(hours: 1)
+        : parent.endTime.difference(parent.startTime);
+    final baseEnd = endTime ??
+        existing?.endTime ??
+        baseStart.add(seedDuration.isNegative ? const Duration(hours: 1) : seedDuration);
     final row = FekraEvent(
       id: rowId,
-      title: title ?? existing?.title ?? '',
-      type: type ?? existing?.type ?? EventType.personal,
-      source: existing?.source ?? EventSource.user,
+      title: title ?? seed?.title ?? '',
+      type: type ?? seed?.type ?? EventType.personal,
+      source: seed?.source ?? EventSource.user,
       startTime: baseStart,
       endTime: baseEnd,
+      linkedAmount: seed?.linkedAmount,
+      linkedTxType: seed?.linkedTxType,
       isCompleted: isCompleted ?? existing?.isCompleted ?? false,
       seriesId: seriesId,
       occurrenceDate: dateOnly,
@@ -1557,6 +1578,62 @@ class FekraNotifier extends StateNotifier<FekraState> {
       );
     }).toList();
     _setStateAndPersist(state.copyWith(events: updated));
+  }
+
+  /// تغيير وقت ميعاد بنطاق: [wholeSeries] false = اليوم ده بس (استثناء)،
+  /// true = كل الأيام (السلسلة نفسها، أو وقت الوجبة لكل الأيام).
+  /// الاستثناءات اللي المستخدم عملها بإيده في أيام تانية بتفضل زي ما هي.
+  void changeEventTime(FekraEvent event,
+      {required int hour, required int minute, required bool wholeSeries}) {
+    final day = DateTime(
+        event.startTime.year, event.startTime.month, event.startTime.day);
+    final newStart = DateTime(day.year, day.month, day.day, hour, minute);
+    final parsed = parseOccurrenceId(event.id);
+    if (parsed != null) {
+      if (!wholeSeries) {
+        editOccurrence(event.id, startTime: newStart);
+        return;
+      }
+      // السلسلة تتحرك لوقت جديد في نفس يوم بدايتها، والنسخة اللي اتعدلت
+      // قبل كده لنفس اليوم بتتشال عشان تتبع السلسلة.
+      for (final e in state.events) {
+        if (e.id == parsed.seriesId) {
+          updateSeries(parsed.seriesId,
+              startTime: DateTime(e.startTime.year, e.startTime.month,
+                  e.startTime.day, hour, minute));
+          break;
+        }
+      }
+      _setStateAndPersist(state.copyWith(events: [
+        for (final e in state.events)
+          if (e.id != exceptionRowId(parsed.seriesId, parsed.day)) e,
+      ]));
+      return;
+    }
+    final meal = _parseMealEventId(event.id);
+    if (meal != null) {
+      if (!wholeSeries) {
+        rescheduleEvent(event.id, newStart);
+        return;
+      }
+      final overrides = Map<String, int>.from(state.settings.mealDayOverrides)
+        ..remove(mealOverrideKey(meal.slot, meal.day));
+      _setStateAndPersist(state.copyWith(
+        events: [
+          for (final e in state.events)
+            if (e.id != exceptionRowId(mealSeriesId(meal.slot), meal.day)) e,
+        ],
+        settings: state.settings.copyWith(
+          mealDayOverrides: overrides,
+          mealCustomMinutes: {
+            ...state.settings.mealCustomMinutes,
+            meal.slot: hour * 60 + minute,
+          },
+        ),
+      ));
+      return;
+    }
+    rescheduleEvent(event.id, newStart);
   }
 
   /// حذف ميعاد: نسخة واحدة بتتشال من يومها، والسلسلة كلها بتتشال بكل نسخها.
