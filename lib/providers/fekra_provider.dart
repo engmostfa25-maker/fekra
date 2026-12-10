@@ -1463,6 +1463,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
+  /// اسم الوجبة (فطار، غدا، سناك، عشا) زي ما الخطة طالعاه لليوم ده، أو زي
+  /// ما استثناء محفوظ كاتبه. عشان أي استثناء يمسك اسم وجبته مش اسم عام.
+  String _mealTitle(String slotKey, DateTime day) {
+    for (final e in state.eventsOn(day)) {
+      if (e.source != EventSource.meal) continue;
+      if (e.id == 'meal-$slotKey-${dayKey(day)}' ||
+          (e.seriesId == mealSeriesId(slotKey) && e.title.isNotEmpty)) {
+        return e.title;
+      }
+    }
+    return 'وجبة';
+  }
+
   /// صف الاستثناء لنسخة واحدة في يوم: بيستبدل النسخة المتولدة لليوم ده بس.
   void _writeException({
     required String seriesId,
@@ -1507,9 +1520,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
         baseStart.add(seedDuration.isNegative ? const Duration(hours: 1) : seedDuration);
     final row = FekraEvent(
       id: rowId,
-      title: title ?? seed?.title ?? '',
+      title: title ??
+          seed?.title ??
+          (seriesId.startsWith('meal-')
+              ? _mealTitle(seriesId.substring(5), dateOnly)
+              : ''),
       type: type ?? seed?.type ?? EventType.personal,
-      source: seed?.source ?? EventSource.user,
+      source: seed?.source ??
+          (seriesId.startsWith('meal-') ? EventSource.meal : EventSource.user),
       startTime: baseStart,
       endTime: baseEnd,
       linkedAmount: seed?.linkedAmount,
@@ -1610,10 +1628,27 @@ class FekraNotifier extends StateNotifier<FekraState> {
       ]));
       return;
     }
-    final meal = _parseMealEventId(event.id);
+    var meal = _parseMealEventId(event.id);
+    if (meal == null &&
+        event.seriesId != null &&
+        event.seriesId!.startsWith('meal-') &&
+        event.occurrenceDate != null) {
+      meal = (slot: event.seriesId!.substring(5), day: event.occurrenceDate!);
+    }
     if (meal != null) {
       if (!wholeSeries) {
-        rescheduleEvent(event.id, newStart);
+        _writeException(
+          seriesId: mealSeriesId(meal.slot),
+          day: meal.day,
+          startTime: newStart,
+          endTime: newStart.add(const Duration(minutes: 30)),
+        );
+        _setStateAndPersist(state.copyWith(
+          settings: state.settings.copyWith(mealDayOverrides: {
+            ...state.settings.mealDayOverrides,
+            mealOverrideKey(meal.slot, meal.day): hour * 60 + minute,
+          }),
+        ));
         return;
       }
       final overrides = Map<String, int>.from(state.settings.mealDayOverrides)
@@ -1638,6 +1673,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   /// حذف ميعاد: نسخة واحدة بتتشال من يومها، والسلسلة كلها بتتشال بكل نسخها.
   void deleteEvent(String id) {
+    for (final e in state.events) {
+      if (e.id == id && e.isException && e.occurrenceDate != null) {
+        _writeException(
+            seriesId: e.seriesId!, day: e.occurrenceDate!, skip: true);
+        return;
+      }
+    }
     final parsed = parseOccurrenceId(id);
     if (parsed != null) {
       _writeException(seriesId: parsed.seriesId, day: parsed.day, skip: true);
@@ -1750,7 +1792,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
             if (e.id != exceptionRowId(mealSeriesId(meal.slot), day)) e,
           FekraEvent(
             id: exceptionRowId(mealSeriesId(meal.slot), day),
-            title: 'وجبة',
+            title: _mealTitle(meal.slot, day),
             type: EventType.personal,
             source: EventSource.meal,
             startTime: newStart,

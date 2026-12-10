@@ -79,6 +79,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     if (ev.isFixed) return;
     final repeats = parseOccurrenceId(ev.id) != null ||
         ev.id.startsWith('meal-') ||
+        ev.isException ||
         ev.isSeries;
     final res = await showEditTimeSheet(context, event: ev, repeats: repeats);
     if (res == null || !mounted) return;

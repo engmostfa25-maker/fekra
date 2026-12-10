@@ -198,6 +198,37 @@ void main() {
     expect(doctor(DateTime(2027, 2, 15)).title, 'دكتور');
   });
 
+  testWidgets('meal exception keeps the meal name (edit, complete, delete)', (tester) async {
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 9));
+    });
+    final n = PreviewNotifier(_state(clock));
+    final original = lunch(n, saturday).title;
+    expect(original, 'غدا');
+    n.changeEventTime(lunch(n, saturday), hour: 15, minute: 30, wholeSeries: false);
+    expect(lunch(n, saturday).title, 'غدا');
+    expect(lunch(n, saturday).startTime.hour, 15);
+    // علّمها خلصت: الاسم يفضل.
+    n.toggleEventCompleted(lunch(n, saturday).id);
+    expect(lunch(n, saturday).title, 'غدا');
+    expect(lunch(n, saturday).isCompleted, isTrue);
+    // تعديل تاني على نفس اليوم ثم كل الأيام: الاسم يفضل وكل الأيام تتحرك.
+    n.changeEventTime(lunch(n, saturday), hour: 16, minute: 0, wholeSeries: true);
+    expect(lunch(n, saturday).title, 'غدا');
+    expect(lunch(n, saturday).startTime.hour, 16);
+    expect(lunch(n, sunday).startTime.hour, 16);
+    // مسح النسخة المتحركة بيخفي اليوم ده بس، مش بيرجّعها وقت الخطة.
+    n.deleteEvent(lunch(n, saturday).id);
+    expect(n.state.eventsOn(saturday).where((e) => e.id.contains('meal-lunch')), isEmpty);
+    expect(lunch(n, sunday).title, 'غدا');
+    // مسح نسخة مولدة عادية: نفس الشيء، واسم الباقي سليم.
+    final dinner = n.state.eventsOn(sunday).firstWhere((e) => e.id.contains('meal-dinner'));
+    n.deleteEvent(dinner.id);
+    expect(n.state.eventsOn(sunday).where((e) => e.id.contains('meal-dinner')), isEmpty);
+    expect(n.state.eventsOn(DateTime(2026, 12, 14)).where((e) => e.id.contains('meal-dinner')), isNotEmpty);
+  });
+
   testWidgets('render: after this day only', (tester) async {
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox.shrink());
