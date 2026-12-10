@@ -11,6 +11,7 @@ class KanbanBoardView extends StatelessWidget {
   final DateTime now;
   final void Function(FekraEvent event, AgendaBucket bucket) onMoveTo;
   final ValueChanged<FekraEvent> onToggleComplete;
+  final ValueChanged<FekraEvent>? onEditTime;
 
   const KanbanBoardView({
     Key? key,
@@ -19,6 +20,7 @@ class KanbanBoardView extends StatelessWidget {
     required this.now,
     required this.onMoveTo,
     required this.onToggleComplete,
+    this.onEditTime,
   }) : super(key: key);
 
   @override
@@ -51,6 +53,7 @@ class KanbanBoardView extends StatelessWidget {
                 width: columnWidth,
                 onMoveTo: onMoveTo,
                 onToggleComplete: onToggleComplete,
+                onEditTime: onEditTime,
               ),
           ],
         );
@@ -66,6 +69,7 @@ class _KanbanColumn extends StatelessWidget {
   final DateTime now;
   final void Function(FekraEvent event, AgendaBucket bucket) onMoveTo;
   final ValueChanged<FekraEvent> onToggleComplete;
+  final ValueChanged<FekraEvent>? onEditTime;
   final double width;
 
   const _KanbanColumn({
@@ -77,6 +81,7 @@ class _KanbanColumn extends StatelessWidget {
     required this.width,
     required this.onMoveTo,
     required this.onToggleComplete,
+    this.onEditTime,
   }) : super(key: key);
 
   @override
@@ -224,6 +229,16 @@ class _KanbanColumn extends StatelessWidget {
                     onToggleComplete(event);
                   },
                 ),
+                if (onEditTime != null && !event.isFixed)
+                  _SheetAction(
+                    icon: CupertinoIcons.clock,
+                    label: 'غيّر الوقت',
+                    color: const Color(0xFFF59E0B),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      onEditTime!(event);
+                    },
+                  ),
                 for (final target in [AgendaBucket.today, AgendaBucket.tomorrow, AgendaBucket.later])
                   _SheetAction(
                     icon: CupertinoIcons.arrow_right_arrow_left,

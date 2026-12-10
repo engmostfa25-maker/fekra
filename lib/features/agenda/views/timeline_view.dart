@@ -18,6 +18,7 @@ class TimelineAgendaView extends StatelessWidget {
   final DateTime now;
   final ValueChanged<int> onShiftDays;
   final ValueChanged<FekraEvent> onToggleComplete;
+  final ValueChanged<FekraEvent>? onEditTime;
 
   const TimelineAgendaView({
     Key? key,
@@ -28,6 +29,7 @@ class TimelineAgendaView extends StatelessWidget {
     required this.now,
     required this.onShiftDays,
     required this.onToggleComplete,
+    this.onEditTime,
   }) : super(key: key);
 
   static const double _labelWidth = 96;
@@ -147,6 +149,9 @@ class TimelineAgendaView extends StatelessWidget {
                               labelWidth: _labelWidth,
                               now: now,
                               onTap: () => onToggleComplete(event),
+                              onEdit: onEditTime == null || event.isFixed
+                                  ? null
+                                  : () => onEditTime!(event),
                             ),
                         ],
                       ),
@@ -257,6 +262,7 @@ class _TimelineRow extends StatelessWidget {
   final double labelWidth;
   final DateTime now;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
 
   const _TimelineRow({
     Key? key,
@@ -268,6 +274,7 @@ class _TimelineRow extends StatelessWidget {
     required this.labelWidth,
     required this.now,
     required this.onTap,
+    this.onEdit,
   }) : super(key: key);
 
   @override
@@ -294,7 +301,9 @@ class _TimelineRow extends StatelessWidget {
         children: [
           SizedBox(
             width: labelWidth,
-            child: Padding(
+            child: InkWell(
+              onTap: onEdit,
+              child: Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: Text(
                 event.title,
@@ -310,6 +319,7 @@ class _TimelineRow extends StatelessWidget {
                   decoration: event.isCompleted ? TextDecoration.lineThrough : null,
                 ),
               ),
+            ),
             ),
           ),
           SizedBox(
@@ -340,6 +350,7 @@ class _TimelineRow extends StatelessWidget {
                   top: 9,
                   child: GestureDetector(
                     onTap: onTap,
+                    onLongPress: onEdit,
                     child: Container(
                       height: 28,
                       padding: const EdgeInsets.symmetric(horizontal: 5),

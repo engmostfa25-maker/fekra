@@ -71,7 +71,8 @@ Widget _app(FekraState state, AgendaViewMode mode, DateTime clock) =>
       ),
     );
 
-Widget _appN(PreviewNotifier n, DateTime clock) => ProviderScope(
+Widget _appN(PreviewNotifier n, DateTime clock,
+        [AgendaViewMode mode = AgendaViewMode.list]) => ProviderScope(
       overrides: [fekraProvider.overrideWith((ref) => n)],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -79,7 +80,7 @@ Widget _appN(PreviewNotifier n, DateTime clock) => ProviderScope(
         locale: const Locale('ar'),
         builder: (context, child) =>
             Directionality(textDirection: TextDirection.rtl, child: child!),
-        home: CalendarScreen(initialMode: AgendaViewMode.list, clock: () => clock),
+        home: CalendarScreen(initialMode: mode, clock: () => clock),
       ),
     );
 
@@ -228,6 +229,46 @@ void main() {
     expect(n.state.eventsOn(sunday).where((e) => e.id.contains('meal-dinner')), isEmpty);
     expect(n.state.eventsOn(DateTime(2026, 12, 14)).where((e) => e.id.contains('meal-dinner')), isNotEmpty);
   });
+
+  for (final mode in [
+    AgendaViewMode.calendar,
+    AgendaViewMode.kanban,
+    AgendaViewMode.timeline,
+  ]) {
+    testWidgets('sheet opens from ${mode.name} on a repeating meal', (tester) async {
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 9));
+      });
+      final n = PreviewNotifier(_state(clock));
+      tester.view.physicalSize = const Size(780, 1688);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_appN(n, clock, mode));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('غدا').first);
+      await tester.pump(const Duration(milliseconds: 700));
+      if (mode == AgendaViewMode.kanban) {
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text('غيّر الوقت'));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.pump(const Duration(milliseconds: 700));
+      }
+      expect(find.byKey(const Key('scope_this_day')), findsOneWidget);
+      expect(find.byKey(const Key('scope_series')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(find.byType(Navigator).first,
+          matchesGoldenFile('goldens/edit_time_sheet_${mode.name}.png'));
+      // الاختيار بيقفل الشيت من غير أخطاء.
+      await tester.tap(find.byKey(const Key('scope_this_day')));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('scope_this_day')), findsNothing);
+    });
+  }
 
   testWidgets('render: after this day only', (tester) async {
     addTearDown(() async {

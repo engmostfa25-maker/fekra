@@ -252,6 +252,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           onToggleComplete: (event) => _toggleIfUser(event, notifier),
           onAddEvent: () =>
               _showAddEventDialog(context, ref, day: _selectedDay),
+          onEditTime: _editTime,
         );
       case AgendaViewMode.kanban:
         return KanbanBoardView(
@@ -263,6 +264,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           currency: state.profile.currency,
           now: now,
           onMoveTo: _moveEventToBucket,
+          onEditTime: _editTime,
           onToggleComplete: (event) => _toggleIfUser(event, notifier),
         );
       case AgendaViewMode.timeline:
@@ -280,6 +282,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           onShiftDays: (delta) => setState(
               () => _timelineStart = _timelineStart.add(Duration(days: delta))),
           onToggleComplete: (event) => _toggleIfUser(event, notifier),
+          onEditTime: _editTime,
         );
     }
   }

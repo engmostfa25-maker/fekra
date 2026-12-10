@@ -16,6 +16,7 @@ class CalendarMonthView extends StatelessWidget {
   final ValueChanged<DateTime> onShiftMonth;
   final ValueChanged<FekraEvent> onToggleComplete;
   final VoidCallback onAddEvent;
+  final ValueChanged<FekraEvent>? onEditTime;
 
   const CalendarMonthView({
     Key? key,
@@ -28,6 +29,7 @@ class CalendarMonthView extends StatelessWidget {
     required this.onShiftMonth,
     required this.onToggleComplete,
     required this.onAddEvent,
+    this.onEditTime,
   }) : super(key: key);
 
   @override
@@ -170,6 +172,9 @@ class CalendarMonthView extends StatelessWidget {
                     event: dayEvents[i],
                     currency: currency,
                     onToggle: () => onToggleComplete(dayEvents[i]),
+                    onTap: onEditTime == null || dayEvents[i].isFixed
+                        ? null
+                        : () => onEditTime!(dayEvents[i]),
                   ),
                 ],
             ],
