@@ -334,24 +334,36 @@ class _DraggableCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(CupertinoIcons.clock, size: 11, color: theme.colorScheme.onSurfaceVariant),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  agendaRelativeDayLabel(event.startTime, now),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
-                ),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(CupertinoIcons.clock,
+                    size: 11, color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  agendaTimeRange(event),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, color: theme.colorScheme.onSurfaceVariant),
+              // اليوم في سطر والنطاق في سطر تحته: النطاق «من … لـ …» أطول من
+              // إنه يتقطع في كارت ضيق.
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      agendaRelativeDayLabel(event.startTime, now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                    Text(
+                      agendaTimeRange(event),
+                      maxLines: 1,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -353,16 +353,21 @@ class _TimelineRow extends StatelessWidget {
                             const Icon(CupertinoIcons.checkmark_alt, size: 10, color: Colors.white),
                             const SizedBox(width: 2),
                           ],
-                          Text(
-                            agendaTimeText(event.startTime),
-                            maxLines: 1,
-                            softWrap: false,
-                            style: const TextStyle(
-                              fontFamily: 'Cairo',
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                              height: 1.1,
+                          // البار ممكن يبقى يوم واحد بالعرض، فبنصغّر الوقت
+                          // بدل ما يتقطع من أول رقم.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              agendaTimeText(event.startTime),
+                              maxLines: 1,
+                              softWrap: false,
+                              style: const TextStyle(
+                                fontFamily: 'Cairo',
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                                height: 1.1,
+                              ),
                             ),
                           ),
                           if (showTitle) ...[
