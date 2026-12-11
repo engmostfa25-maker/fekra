@@ -560,6 +560,7 @@ class CommandExecutionRouter {
         txs: txs,
         debts: debts,
         commitments: commitments,
+        contextDay: utteranceDay,
       );
       if (events.length > before) {
         // «وفكرني قبلها بأسبوع» في نفس الجملة: تذكير تاني على الميعاد ده.
@@ -1726,6 +1727,7 @@ class CommandExecutionRouter {
     required List<ParsedTransactionItem> txs,
     required List<ParsedDebtItem> debts,
     required List<ParsedCommitmentItem> commitments,
+    DateTime? contextDay,
   }) {
     // الأرقام زي ما بتتقال: «خمسين»، «ألفين ومية»، «تلات تلاف».
     final clause = digitsForSpokenNumbers(rawClause);
@@ -1927,9 +1929,14 @@ class CommandExecutionRouter {
               ? 'موعد تمرين ورياضة'
               : (clause.contains('مقابلة') || clause.contains('مقابله')
                   ? 'مقابلة هامة'
-                  : (clause.contains('موعد') || clause.contains('ميعاد')
-                      ? 'موعد'
-                      : 'مشوار وميعاد شخصي'))),
+                  : (RegExp(r'(?:فرح|عزومة|عزومه|سبوع|كتب\s+كتاب)\s+([\u0621-\u064A ]{2,22})')
+                              .firstMatch(clause)
+                              ?.group(0)
+                              ?.replaceAll(RegExp(r'\s*(?:الساعة|الساعه).*$'), '')
+                              .trim() ??
+                          (clause.contains('موعد') || clause.contains('ميعاد')
+                              ? 'موعد'
+                              : 'مشوار وميعاد شخصي')))),
           category: 'appointment',
           instructorOrPlace: saidPlace,
           startTime: startTime,

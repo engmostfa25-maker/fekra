@@ -2,6 +2,7 @@ import '../../../core/content/stage_vocabulary.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../people/person_ledger.dart';
+import 'money_verdict.dart';
 
 /// Compact snapshot of the user's real state, sent with every companion turn.
 /// Every number comes from [state]; the server prompt forbids inventing any
@@ -213,6 +214,24 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     // تاريخ الشهور اللي فاتت: إجمالي كل شهر، مش الشهر ده بس.
     'monthly_history': _monthlyHistory(state.transactions, now),
     'monthly_commitments_total': state.totalCommitments.round(),
+    // حكم الفلوس محسوب بأجزائه، عشان أي رد (محلي أو من الموديل) يبني عليه
+    // بدل ما يهوّل أو يلطّف من غير حساب.
+    'money_verdict': () {
+      final v = moneyVerdict({
+        'currency': state.profile.currency,
+        'monthly_salary': state.profile.monthlySalary,
+        'monthly_commitments_total': state.totalCommitments,
+        'available_balance': state.availableBalance,
+        'spent_this_month': spentMonth,
+        'income_this_month': incomeMonth,
+      });
+      return {
+        'kind': v.kind.name,
+        'sentence': v.sentence,
+        'parts': v.parts,
+        'missing': v.missing,
+      };
+    }(),
     'monthly_salary': state.profile.monthlySalary.round(),
     'free_after_commitments': (state.profile.monthlySalary - state.totalCommitments).round(),
     'days_left_in_month': DateTime(now.year, now.month + 1, 0).day - now.day,

@@ -10,6 +10,7 @@
 import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/utils/iso_time.dart';
+import 'money_verdict.dart';
 
 class OfflineReply {
   final String reply;
@@ -113,6 +114,13 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
               has(r'(قبضت|دخل|رجعت|خدت|أخدت|أديت|اديت|سلفت|استلفت|دفعت)'))) ||
       has(r'(فكرني|فكّرني|ذكرني|ذكّرني)') ||
       has(r'(موعد|ميعاد|دكتور|حجز|حقنة|حقنه|اجتماع|امتحان|مشوار|درس|حصة|حصه|تحليل|دواء)');
+
+  // ---- «أنا مزنوق»: الأرقام هي اللي تحكم، مش الكلام ----
+  // ما نهوّلش وما نلطّفش: لو الأرقام فيها نقص بنقوله بأجزائه، ولو سليمة
+  // بنقول إنها مش بتقول كده، وبنعرض الحساب.
+  if (has(r'(مزنوق|مزنوقه|مزنوقة|مفلس|مش لاحق|مش لاحقة|مفيش معايا|مش معايا فلوس|الحال واقف|قافل معايا|مش عارف أصرف|مش عارف اصرف)')) {
+    return OfflineReply(moneyVerdict(ctx).sentence, '');
+  }
 
   // ---- Queries (answered from local data) ----
   if (has(r'(مصاريفي|مصاريفى|مصاريف الشهر|مصاريفى الشهر|مصاريفي الشهر)') &&

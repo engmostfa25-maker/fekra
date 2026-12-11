@@ -719,6 +719,23 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
   }) {
     final txIdsBefore = notifier.transactionIdSnapshot;
     final eventIdsBefore = notifier.eventIdSnapshot;
+    // «الغيه» / «الغي ميعاد الدكتور»: بنلغي الميعاد اللي اتقال عليه، ومش
+    // بنسجّل ميعاد جديد مكانه. لو مفيش ميعاد مطابق، بنسيبه للسؤال.
+    final cancelTitle = response.cancelTitle;
+    if (cancelTitle != null && cancelTitle.trim().isNotEmpty) {
+      final wanted = cancelTitle
+          .replaceAll(RegExp(r'^(?:ميعاد|موعد)\s+'), '')
+          .replaceAll(RegExp(r'^(?:ال)?(?:دكتور|الدكتور)\s+'), '')
+          .trim();
+      final matches = notifier.state.events
+          .where((e) => e.title.contains(wanted) || wanted.contains(e.title))
+          .where((e) => !e.isCompleted)
+          .toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      if (matches.isNotEmpty) {
+        notifier.deleteEvent(matches.first.id);
+      }
+    }
     for (final ev in response.events) {
       final evType = eventTypeForStored(ev.category, title: ev.title);
       notifier.addEvent(

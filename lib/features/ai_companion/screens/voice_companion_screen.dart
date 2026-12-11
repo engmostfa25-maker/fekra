@@ -33,6 +33,7 @@ import '../services/companion_gates.dart';
 import '../services/companion_tools.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
+import '../../ai_router/widgets/confirm_chips.dart';
 import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
 import '../../../core/services/latency_probe.dart';
@@ -1013,7 +1014,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                                 if (index == _messages.length) {
                                   return _buildThinking(theme);
                                 }
-                                return _buildMessage(_messages[index], theme);
+                                return _buildMessage(_messages[index], theme,
+                                    showChips: _pendingProposalText != null &&
+                                        index == _messages.length - 1);
                               },
                             ),
             ),
@@ -1161,7 +1164,45 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     );
   }
 
-  Widget _buildMessage(CompanionMessage message, ThemeData theme) {
+  /// «تثبيت» بيثبت من غير دور كلام وبدون نداء موديل: نفس مسار «أيوه».
+  Future<void> _confirmFromChips() async {
+    final pending = _pendingProposalText;
+    if (pending == null) return;
+    _pendingProposalText = null;
+    await _replyLocally('تمام، فتحتلك الشاشة. راجعها ودوس حفظ وهتتسجل.');
+    if (!mounted) return;
+    await VoiceTextCaptureSheet.show(context,
+        initialText: pending, localOnly: true, proposal: true);
+    _resumeListening = false;
+  }
+
+  /// «تعديل» بيفتح نفس الشاشة وهي مليانة باللي اتقال.
+  Future<void> _editFromChips() async {
+    final pending = _pendingProposalText;
+    if (pending == null) return;
+    _pendingProposalText = null;
+    if (!mounted) return;
+    await VoiceTextCaptureSheet.show(context,
+        initialText: pending, localOnly: true, proposal: true);
+    _resumeListening = false;
+  }
+
+  /// «تأجيل» بيأجّل الاقتراح. لو مالهوش وقت بيسأل عن الوقت بس.
+  Future<void> _postponeFromChips() async {
+    final pending = _pendingProposalText;
+    if (pending == null) return;
+    final hasTime = RegExp(r'(الساعة|الساعه)\s*\d|\d{1,2}\s*[:.]\s*\d{2}|بكرة|بكره|يوم\s*\d')
+        .hasMatch(pending);
+    if (hasTime) {
+      _pendingProposalText = null;
+      await _replyLocally('أجّلته. قولي إمتى تحبه وأنا أظبطه.');
+    } else {
+      await _replyLocally('تأجله لإمتى؟');
+    }
+  }
+
+  Widget _buildMessage(CompanionMessage message, ThemeData theme,
+      {bool showChips = false}) {
     final scheme = theme.colorScheme;
     final isAssistant = message.role == 'assistant';
     final radius = BorderRadiusDirectional.only(
@@ -1220,6 +1261,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 label: 'خطوة مقترحة',
                 value: message.nextStep!,
                 color: const Color(0xFF2563EB),
+              ),
+            if (showChips)
+              ConfirmChips(
+                onConfirm: _confirmFromChips,
+                onEdit: _editFromChips,
+                onLater: _postponeFromChips,
               ),
           ],
         ],

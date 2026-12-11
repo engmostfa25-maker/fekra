@@ -5,6 +5,7 @@
 library;
 
 import 'companion_tools.dart';
+import 'money_verdict.dart';
 
 class GateViolation {
   final String gate;
@@ -95,8 +96,15 @@ GateOutcome applyCompanionGates({
   String? personName,
   List<String> otherPeopleNames = const [],
   bool wroteThisTurn = false,
+  MoneyVerdict? moneyVerdictForTurn,
 }) {
   final violations = <GateViolation>[];
+
+  // G5/G6: الفلوس. مفيش تلطيف ومفيش تهويل — الحكم من الأرقام وبأجزائه.
+  if (moneyVerdictForTurn != null) {
+    final money = _moneyGate(draft, moneyVerdictForTurn);
+    if (money != null) return money;
+  }
   final allowed = <String>{};
   var rowsSeen = false;
   for (final r in results) {
@@ -179,6 +187,72 @@ GateOutcome applyCompanionGates({
   }
 
   return GateOutcome(text: draft, violations: violations, replaced: false);
+}
+
+/// كلمات بتلطّف من غير حساب.
+const _softeners = [
+  'بسيطة',
+  'بسيطه',
+  'مش مشكلة',
+  'مش مشكله',
+  'متقلقش',
+  'متقلقيش',
+  'ولا يهمك',
+  'مفيش مشكلة',
+  'مفيش مشكله',
+  'كلها هتتحل',
+  'هتعدي',
+];
+
+/// كلمات بتقول إنه في مشكلة.
+const _troubleClaims = [
+  'مزنوق',
+  'مزنوقة',
+  'مزنوقه',
+  'ناقص',
+  'مش هتقدر',
+  'مش هينفع',
+  'مش لاحق',
+  'مفلس',
+  'قافل معاك',
+];
+
+/// بوابات الفلوس: بترجع null لو الرد مطابق، أو رد بديل فيه الحساب.
+GateOutcome? _moneyGate(String draft, MoneyVerdict v) {
+  final t = _norm(draft);
+  final saysProblem = _troubleClaims.any(t.contains);
+  final saysSoft = _softeners.any(t.contains);
+
+  if (v.kind == MoneyVerdictKind.unknown && saysProblem) {
+    return GateOutcome(
+      text: v.sentence,
+      violations: const [
+        GateViolation('G6', 'حكم على الفلوس من غير أرقام كفاية'),
+      ],
+      replaced: true,
+    );
+  }
+  if (v.kind == MoneyVerdictKind.shortfall && saysSoft) {
+    return GateOutcome(
+      text: v.sentence,
+      violations: const [
+        GateViolation('G5', 'لطّف الوضع وأرقامه فيها نقص'),
+      ],
+      replaced: true,
+    );
+  }
+  if ((v.kind == MoneyVerdictKind.ok || v.kind == MoneyVerdictKind.tight) &&
+      _troubleClaims.any(t.contains)) {
+    // «مش هتقدر» و«ناقص» على أرقام سليمة = تهويل.
+    return GateOutcome(
+      text: v.sentence,
+      violations: const [
+        GateViolation('G6', 'هوّل الوضع وأرقامه مش بتقول كده'),
+      ],
+      replaced: true,
+    );
+  }
+  return null;
 }
 
 String _norm(String s) {
