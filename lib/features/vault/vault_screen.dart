@@ -196,8 +196,12 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
                 children: [
                   GestureDetector(
                     onTap: () => showVaultEntrySheet(context, ref),
-                    child: Text('+ جديد',
-                        style: vaultStyle(14, weight: FontWeight.w700, color: kVaultBlue)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.add, size: 16, color: kVaultBlue),
+                      Text('جديد',
+                          style: vaultStyle(14,
+                              weight: FontWeight.w700, color: kVaultBlue)),
+                    ]),
                   ),
                   const SizedBox(width: 6),
                   _menu(context, controller),
@@ -269,9 +273,13 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12)),
                           ),
-                          child: Text('+ جديد',
-                              style: vaultStyle(13.5,
-                                  weight: FontWeight.w700, color: Colors.white)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.add, size: 16, color: Colors.white),
+                            Text('جديد',
+                                style: vaultStyle(13.5,
+                                    weight: FontWeight.w700,
+                                    color: Colors.white)),
+                          ]),
                         ),
                       ),
                     ],

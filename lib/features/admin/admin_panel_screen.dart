@@ -860,7 +860,19 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
                                   borderRadius: BorderRadius.circular(10),
                                   padding: const EdgeInsets.symmetric(vertical: 8),
                                   onPressed: () => _manuallyGrantPro(userId, 30),
-                                  child: const Text('+ منح شهر Pro', style: TextStyle(color: Color(0xFF007AFF), fontWeight: FontWeight.bold, fontSize: 12, fontFamily: 'Cairo')),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.add,
+                                          size: 13, color: Color(0xFF007AFF)),
+                                      Text('منح شهر Pro',
+                                          style: TextStyle(
+                                              color: Color(0xFF007AFF),
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              fontFamily: 'Cairo')),
+                                    ],
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -870,7 +882,19 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
                                   borderRadius: BorderRadius.circular(10),
                                   padding: const EdgeInsets.symmetric(vertical: 8),
                                   onPressed: () => _manuallyGrantPro(userId, 365),
-                                  child: const Text('+ منح سنة Pro', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 12, fontFamily: 'Cairo')),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.add,
+                                          size: 13, color: Color(0xFF10B981)),
+                                      Text('منح سنة Pro',
+                                          style: TextStyle(
+                                              color: Color(0xFF10B981),
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              fontFamily: 'Cairo')),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],

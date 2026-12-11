@@ -149,7 +149,7 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(_app(service, const VaultScreen()));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('+ جديد'));
+    await t.tap(find.text('جديد'));
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/vault_real_4_add.png'));
   });
