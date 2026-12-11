@@ -582,6 +582,12 @@ class CommandExecutionRouter {
         contextDay: utteranceDay,
       );
       if (events.length > before) {
+        // «كل يوم» / «كل شهر»: الميعاد بيتكرر.
+        final rule = _recurrenceRuleFromClause(clause, events.last.startTime);
+        if (rule != null) {
+          final e = events.removeLast();
+          events.add(e.copyWith(recurrenceRule: rule));
+        }
         // «وفكرني قبلها بأسبوع» في نفس الجملة: تذكير تاني على الميعاد ده.
         if (RegExp(r'(?:قبلها|قبله)').hasMatch(clause)) {
           final off = _reminderOffsetBefore(clause);
@@ -1626,6 +1632,22 @@ class CommandExecutionRouter {
     // now + ساعتين ولا 18:00 ثابتة تتحسب كأنه قالها.
     return _ClauseTime(
         DateTime(baseDay.year, baseDay.month, baseDay.day), false);
+  }
+
+  /// قاعدة التكرار من الكلام: «كل يوم»، «كل أسبوع»، «كل شهر»، «كل سبت».
+  String? _recurrenceRuleFromClause(String clause, DateTime start) {
+    if (RegExp(r'(كل يوم|يوميا|يوميًا|كل يومين)').hasMatch(clause)) {
+      return 'daily';
+    }
+    if (RegExp(r'(كل اسبوع|كل أسبوع|اسبوعيا|أسبوعيًا|كل جمعة|كل خميس)')
+        .hasMatch(clause)) {
+      return 'weekly';
+    }
+    if (RegExp(r'(كل شهر|شهريا|شهريًا|يوم\s+\d{1,2}\s+كل شهر)')
+        .hasMatch(clause)) {
+      return 'monthly';
+    }
+    return null;
   }
 
   /// «قبلها بأسبوع» -> 10080 دقيقة. بيرجع null لو الوحدة مش معروفة.
