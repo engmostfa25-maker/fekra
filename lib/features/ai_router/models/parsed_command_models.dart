@@ -425,6 +425,10 @@ class ParsedCommandResponse {
   /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
   final String? mergeNote;
 
+  /// «الغيه» / «الغي ميعاد الدكتور»: اسم الميعاد اللي بيتلغي. الشاشة هي اللي
+  /// بتلاقيه في التقويم وتلغيه، والتحليل مش بينشئ حاجة مكانه.
+  final String? cancelTitle;
+
   /// لما نفس الحاجة تتقال مرتين في نفس الكلام: بنسجلها مرة واحدة وبنقول إيه
   /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
   final String? mergeNote;
@@ -441,6 +445,7 @@ class ParsedCommandResponse {
     this.queryScope,
     this.replyMessage,
     this.mergeNote,
+    this.cancelTitle,
     this.mergeNote,
     this.skillPlanRequest,
     this.events = const [],
@@ -471,6 +476,7 @@ class ParsedCommandResponse {
     String? queryScope,
     String? replyMessage,
     String? mergeNote,
+    String? cancelTitle,
     String? mergeNote,
     ParsedSkillPlanRequest? skillPlanRequest,
     List<ParsedEventItem>? events,
@@ -485,6 +491,7 @@ class ParsedCommandResponse {
       queryScope: queryScope ?? this.queryScope,
       replyMessage: replyMessage ?? this.replyMessage,
       mergeNote: mergeNote ?? this.mergeNote,
+      cancelTitle: cancelTitle ?? this.cancelTitle,
       mergeNote: mergeNote ?? this.mergeNote,
       skillPlanRequest: skillPlanRequest ?? this.skillPlanRequest,
       events: events ?? this.events,

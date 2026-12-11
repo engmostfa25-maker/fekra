@@ -505,6 +505,28 @@ class CommandExecutionRouter {
       // تصحيح جوّه نفس الكلام: «لأ خلّيها 9»، «لأ مش 200 خلّيها 250»،
       // «قصدي محمد». بيعدّل اللي قبله بدل ما يزوّد حاجة جديدة.
       if (_applyCorrectionClause(clause, events, txs, debts, now)) continue;
+      // «الغيه» / «الغي ميعاد الدكتور»: مفيش ميعاد جديد، وبنقول هنلغي إيه.
+      // لو الميعاد اتقال في نفس النفس، بيتشال من اللي هيتسجل.
+      final cancelMatch = RegExp(
+              r'(?:الغيه|ألغيه|الغيه|ألغى|الغي|ألغي|بلاش|مش\s+هروح|مش\s+رايح|مش\s+هعمل)\s*(?:ميعاد|موعد)?\s*([\u0621-\u064A ]{2,25})?')
+          .firstMatch(clause.trim());
+      if (cancelMatch != null) {
+        final subject = (cancelMatch.group(1) ?? '').trim();
+        // نفس النفس: لو فيه ميعاد بيتكلم عن نفس الحاجة، بنشيله.
+        final idx = events.lastIndexWhere((e) =>
+            subject.isEmpty ||
+            subject.split(' ').any((w) => w.length > 2 && e.title.contains(w)) ||
+            RegExp(r'(دكتور|موعد|ميعاد)').hasMatch(e.title));
+        if (idx >= 0 && subject.isNotEmpty) {
+          events.removeAt(idx);
+        } else if (idx >= 0 && events.length == 1) {
+          events.removeAt(idx);
+        }
+        if (cancelTitle == null && subject.isNotEmpty) {
+          cancelTitle = 'ميعاد $subject';
+        }
+        continue;
+      }
       // «فكرني قبلها بأسبوع»: تذكير مرتبط باللي قبله، مش ميعاد لوحده.
       if (RegExp(r'(?:قبلها|قبله|قبل\s+ميعادها|قبل\s+ما\s+ينزلوا)')
               .hasMatch(clause) &&
@@ -2265,6 +2287,14 @@ class CommandExecutionRouter {
                 r'(?:بكرة|بكره|النهارده|النهاردة|الساع[ةه]\s*\d{1,2}(?:[:.]\d{2})?|\d{1,2}\s*[:.]\s*\d{2}|بعد\s+(?:نص|ربع|ساعتين|ساعه|ساعة|\d{1,2})\s*(?:ساعتين|ساعه|ساعة|ساعات|دقيقه|دقيقة|دقايق|دقائق)?|\d{1,2}\s*(?:الصبح|العصر|بالليل|بليل|الظهر|بعد الضهر))'),
             '')
         .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    // الحشو في أول العنوان: «فكرني... آه فكرني أدفع الكهربا» -> «أدفع الكهربا».
+    body = body
+        .replaceAll(
+            RegExp(
+                r'^(?:[.\u2026،,\s]+|آه\s+|أه\s+|يعني\s+|بص\s+|بقولك\s+(?:إيه|ايه)?\s*|يا\s+سيدي\s+|طيب\s+|خلاص\s+|المهم\s+)+'),
+            '')
+        .replaceAll(RegExp(r'^(?:فكرني|فكّرني|ذكرني|ذكّرني)\s*'), '')
         .trim();
     if (body.isEmpty) return 'تذكير';
     return body.length > 40 ? body.substring(0, 40) : body;
