@@ -498,12 +498,18 @@ class CommandExecutionRouter {
 
     // 2. Split into independent semantic clauses so each intent is analyzed cleanly
     final clauses = _splitIntoClauses(normalizedFull);
+    DateTime? pendingDay;
 
     for (final clause in clauses) {
       if (clause.isEmpty) continue;
       // تصحيح جوّه نفس الكلام: «لأ خلّيها 9»، «لأ مش 200 خلّيها 250»،
       // «قصدي محمد». بيعدّل اللي قبله بدل ما يزوّد حاجة جديدة.
       if (_applyCorrectionClause(clause, events, txs, debts, now)) continue;
+      // «فكرني قبلها بأسبوع»: تذكير مرتبط باللي قبله، مش ميعاد لوحده.
+      if (RegExp(r'(?:قبلها|قبله|قبل\s+ميعادها|قبل\s+ما\s+ينزلوا)')
+          .hasMatch(clause)) {
+        continue;
+      }
       // «ميعاد الحجز بتاع القاعة، الساعة 5 العصر»: الوقت جه في جملة لوحده،
       // بيروح للميعاد اللي قبله بدل ما يضيع.
       final onlyTime = RegExp(r'^(?:الساعة|الساعه)\s*\d{1,2}')
@@ -519,6 +525,7 @@ class CommandExecutionRouter {
         events.add(last.copyWith(startTime: t.at));
         continue;
       }
+      final before = events.length;
       _parseSingleClause(
         rawClause: clause,
         now: now,
@@ -529,6 +536,25 @@ class CommandExecutionRouter {
         debts: debts,
         commitments: commitments,
       );
+      if (events.length > before) {
+        // التاريخ اللي جه في جملة لوحده بيروح للميعاد ده.
+        if (pendingDay != null) {
+          final e = events.removeLast();
+          events.add(e.copyWith(
+            startTime: DateTime(pendingDay.year, pendingDay.month,
+                pendingDay.day, e.startTime.hour, e.startTime.minute),
+          ));
+          pendingDay = null;
+        }
+      } else {
+        final dateOnly = RegExp(
+                r'^(?:و)?(?:بكرة|بكره|بعد بكرة|بعد بكره|بعد أسبوع|بعد اسبوع|بعد أسبوعين|بعد اسبوعين|الأسبوع اللي جاي|الاسبوع الجاي|الشهر الجاي|بعد شهر|آخر الشهر|اخر الشهر|أول الشهر الجاي|اول الشهر الجاي|يوم \d{1,2}(?: الشهر الجاي)?|(?:الخميس|السبت|الجمعة|الجمعه|الأحد|الاحد|الاتنين|التلات|الأربع|الاربع) اللي (?:جاي|جاية|جاى))$')
+            .hasMatch(clause.trim());
+        if (dateOnly) {
+          final t = _resolveClauseDateTime(clause, now, prayerTimes);
+          pendingDay = DateTime(t.at.year, t.at.month, t.at.day);
+        }
+      }
     }
 
     // مبلغ على شكل مدى أو اختيار: مفيش تخمين، بنسأل.
@@ -1302,15 +1328,49 @@ class CommandExecutionRouter {
       }
     }
 
-    var baseDay =
-        DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
-    if (dayOfMonth > 0 && dayOffset == 0) {
+    // الشهر والأسبوع اللي جايين: «بعد أسبوع»، «الشهر الجاي»، «آخر الشهر»،
+    // «أول الشهر الجاي»، «يوم 15 الشهر الجاي».
+    final monthNext = RegExp(
+            r'(?:الشهر\s+(?:ال)?(?:جاي|جاى|جي|قادم)|بعد\s+شهر|شهر\s+من\s+دلوقتي)')
+        .hasMatch(clause);
+    final weekTwo = RegExp(r'(?:بعد\s+(?:أسبوعين|اسبوعين)|أسبوعين|اسبوعين)')
+        .hasMatch(clause);
+    final daysAhead = RegExp(r'بعد\s*(\d{1,2})\s*(?:أيام|ايام|يوم)')
+        .firstMatch(clause);
+    final weekNext = RegExp(
+            r'(?:بعد\s+(?:أسبوع|اسبوع)|(?:الأسبوع|الاسبوع)\s+(?:اللي\s+)?(?:جاي|جاى|جي)|كمان\s+أسبوع)')
+        .hasMatch(clause);
+    final monthEnd = RegExp(r'(?:آخر|اخر|نهاية|نهايه)\s+الشهر').hasMatch(clause);
+    final monthStartNext = RegExp(
+            r'(?:أول|اول)\s+الشهر\s+(?:ال)?(?:جاي|جاى|جي|قادم)')
+        .hasMatch(clause);
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime baseDay;
+    if (monthEnd && monthNext) {
+      baseDay = DateTime(now.year, now.month + 2, 0); // آخر يوم في الشهر الجاي
+    } else if (monthStartNext) {
+      baseDay = DateTime(now.year, now.month + 1, 1); // أول الشهر الجاي
+    } else if (monthEnd) {
+      baseDay = DateTime(now.year, now.month + 1, 0); // آخر الشهر ده
+    } else if (monthNext && dayOffset == 0) {
+      final lastNext = DateTime(now.year, now.month + 2, 0).day;
+      final d = (dayOfMonth > 0 ? dayOfMonth : now.day).clamp(1, lastNext);
+      baseDay = DateTime(now.year, now.month + 1, d);
+    } else if (dayOfMonth > 0 && dayOffset == 0) {
       final thisMonth = DateTime(now.year, now.month,
           dayOfMonth.clamp(1, DateTime(now.year, now.month + 1, 0).day));
-      baseDay = thisMonth.isBefore(DateTime(now.year, now.month, now.day))
+      baseDay = thisMonth.isBefore(today)
           ? DateTime(now.year, now.month + 1,
               dayOfMonth.clamp(1, DateTime(now.year, now.month + 2, 0).day))
           : thisMonth;
+    } else if (weekTwo && dayOffset == 0) {
+      baseDay = today.add(const Duration(days: 14));
+    } else if (daysAhead != null && dayOffset == 0) {
+      baseDay = today.add(Duration(days: int.parse(daysAhead.group(1)!)));
+    } else if (weekNext && dayOffset == 0) {
+      baseDay = today.add(const Duration(days: 7));
+    } else {
+      baseDay = today.add(Duration(days: dayOffset));
     }
 
     // 2. Check Prayer Time Anchor (use defaults if Muslim Mode is off)
@@ -1695,6 +1755,7 @@ class CommandExecutionRouter {
         clause.contains('ميعاد') ||
         clause.contains('موعد') ||
         clause.contains('حجزت') ||
+        RegExp(r'(احجزلي|احجزلى|احجز\s)').hasMatch(clause) ||
         clause.contains('مشوار') ||
         clause.contains('مقابلة') ||
         clause.contains('مقابله') ||
@@ -1702,7 +1763,9 @@ class CommandExecutionRouter {
         (clause.contains('سفر') &&
             !RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause)) ||
         // «فرح بنت خالتي الساعة 8»: مناسبة بوقت، بتتسجل ميعاد.
-        (RegExp(r'(فرح|عزومة|عزومه|سبوع|كتب\s+كتاب)').hasMatch(clause) && hasWhen);
+        (RegExp(r'(فرح|عزومة|عزومه|سبوع|كتب\s+كتاب)').hasMatch(clause) &&
+            hasWhen &&
+            !RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause));
 
     if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
       final resolvedTime = _resolveClauseDateTime(clause, now, prayerTimes);
