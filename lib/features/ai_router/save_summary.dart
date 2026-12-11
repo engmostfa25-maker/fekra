@@ -40,8 +40,6 @@ String buildSaveSummary(ParsedCommandResponse r) {
   if (r.skillPlanRequest != null) parts.add('خطة مهارة');
   final note = r.mergeNote;
   if (note != null && note.trim().isNotEmpty) parts.add(note.trim());
-  final note = r.mergeNote;
-  if (note != null && note.trim().isNotEmpty) parts.add(note.trim());
   if (parts.isEmpty) return 'تم الحفظ';
   if (parts.length > 3) {
     return 'تم حفظ ${parts.length} عمليات: ${parts.take(3).join(' • ')} …';

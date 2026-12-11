@@ -499,6 +499,15 @@ class CommandExecutionRouter {
     // 2. Split into independent semantic clauses so each intent is analyzed cleanly
     final clauses = _splitIntoClauses(normalizedFull);
     DateTime? pendingDay;
+    int? askReminderFor;
+    String? cancelTitle;
+    // تاريخ اتقال مرة في أول الكلام: بيسري على الالتزامات اللي بعده.
+    DateTime? utteranceDay;
+    if (RegExp(r'(آخر|اخر|أول|اول)\s+الشهر|الشهر\s+(?:ال)?(?:جاي|جاى|جي)|بعد\s+شهر|يوم\s+\d{1,2}')
+        .hasMatch(normalizedFull)) {
+      final t = _resolveClauseDateTime(normalizedFull, now, prayerTimes);
+      utteranceDay = DateTime(t.at.year, t.at.month, t.at.day);
+    }
 
     for (final clause in clauses) {
       if (clause.isEmpty) continue;
@@ -533,6 +542,16 @@ class CommandExecutionRouter {
           RegExp(r'^(?:و)?\s*(?:فكرني|فكّرني|ذكرني|ذكّرني)')
               .hasMatch(clause.trim()) &&
           !RegExp(r'(عندي|ميعاد|موعد|تجديد|حجز|اجتماع|فرح)').hasMatch(clause)) {
+        final offset = _reminderOffsetBefore(clause);
+        if (offset != null && events.isNotEmpty) {
+          final last = events.removeLast();
+          events.add(last.copyWith(reminderOffsetsMinutes: [
+            ...last.reminderOffsetsMinutes,
+            offset,
+          ]));
+          continue;
+        }
+        if (offset != null) askReminderFor = offset;
         continue;
       }
       // «ميعاد الحجز بتاع القاعة، الساعة 5 العصر»: الوقت جه في جملة لوحده،
@@ -592,6 +611,12 @@ class CommandExecutionRouter {
       }
     }
 
+    // «فكرني قبلها بأسبوع» من غير ميعاد قبله: بنسأل.
+    String? reminderQuestion;
+    if (askReminderFor != null) {
+      reminderQuestion =
+          'التذكير قبل الميعاد ده بأسبوع يخص أنهي ميعاد؟ مفيش ميعاد بتاريخ قبله.';
+    }
     // مبلغ على شكل مدى أو اختيار: مفيش تخمين، بنسأل.
     String? rangeQuestion;
     if (txs.isEmpty &&
@@ -607,7 +632,8 @@ class CommandExecutionRouter {
       intentType: skillPlan != null ? 'skill_plan_request' : 'general_command',
       skillPlanRequest: skillPlan,
       mergeNote: mergeNote,
-      replyMessage: rangeQuestion,
+      cancelTitle: cancelTitle,
+      replyMessage: rangeQuestion ?? reminderQuestion,
       events: events,
       transactions: txs,
       debts: debts,
@@ -1602,6 +1628,20 @@ class CommandExecutionRouter {
         DateTime(baseDay.year, baseDay.month, baseDay.day), false);
   }
 
+  /// «قبلها بأسبوع» -> 10080 دقيقة. بيرجع null لو الوحدة مش معروفة.
+  int? _reminderOffsetBefore(String clause) {
+    final m = RegExp(
+            r'(?:بأسبوع|باسبوع|أسبوع|اسبوع|بيوم|يوم|بشهر|شهر|بساعة|بساعه|ساعتين)')
+        .firstMatch(clause);
+    final unit = m?.group(0) ?? '';
+    if (unit.contains('أسبوع') || unit.contains('اسبوع')) return 7 * 24 * 60;
+    if (unit.contains('شهر')) return 30 * 24 * 60;
+    if (unit.contains('ساعتين')) return 120;
+    if (unit.contains('ساعة') || unit.contains('ساعه')) return 60;
+    if (unit.contains('يوم')) return 24 * 60;
+    return null;
+  }
+
   /// نفس الحاجة مرتين في نفس الكلام: بتتسجل مرة واحدة، والرد بيقول إيه
   /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
   String? _mergeDuplicates(
@@ -1989,6 +2029,28 @@ class CommandExecutionRouter {
     }
     final amount = _extractClauseAmount(clause);
     if (amount <= 0) return;
+    // «قسط العربية 1200 آخر الشهر»: التزام بمبلغ وتاريخ استحقاق، مش مصروف.
+    final isDueThing = RegExp(
+            r'(قسط|اقساط|أقساط|تأمين|تامين|التزام|ايجار|إيجار|فاتورة|فاتوره|جمعية|جمعيه)')
+        .hasMatch(clause);
+    final paidNow = RegExp(r'(دفعت|سددت|سلمت)').hasMatch(clause);
+    final hasDueDate = RegExp(
+            r'(بكرة|بكره|بعد|الشهر|شهر|آخر|اخر|أول|اول|يوم|النهاردة|النهارده|الجمعة|الجمعه|الخميس|السبت|الأحد|الاحد|الاتنين|التلات|الأربع|الاربع)')
+        .hasMatch(clause);
+    if (isDueThing && !paidNow && (hasDueDate || contextDay != null)) {
+      final t = hasDueDate
+          ? _resolveClauseDateTime(clause, now, prayerTimes)
+          : _ClauseTime(contextDay!, true);
+      final title = _cleanClauseNote(clause);
+      commitments.add(ParsedCommitmentItem(
+        title: title.isEmpty ? 'التزام' : title,
+        type: 'installment',
+        monthlyAmount: amount,
+        totalMonths: 1,
+        dueDay: t.at.day,
+      ));
+      return;
+    }
 
     // 1. Repayments: "أحمد رجعلي 300 جنيه" or "سددت لمحمد 200"
     if (clause.contains('رجعلي') ||

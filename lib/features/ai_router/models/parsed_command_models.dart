@@ -117,6 +117,7 @@ class ParsedEventItem {
     String? reminderType,
     bool? timeNeedsConfirm,
     bool? durationNeedsConfirm,
+    List<int>? reminderOffsetsMinutes,
   }) {
     return ParsedEventItem(
       id: id,
@@ -129,6 +130,8 @@ class ParsedEventItem {
       reminderType: reminderType ?? this.reminderType,
       timeNeedsConfirm: timeNeedsConfirm ?? this.timeNeedsConfirm,
       durationNeedsConfirm: durationNeedsConfirm ?? this.durationNeedsConfirm,
+      reminderOffsetsMinutes:
+          reminderOffsetsMinutes ?? this.reminderOffsetsMinutes,
     );
   }
 }
@@ -429,9 +432,6 @@ class ParsedCommandResponse {
   /// بتلاقيه في التقويم وتلغيه، والتحليل مش بينشئ حاجة مكانه.
   final String? cancelTitle;
 
-  /// لما نفس الحاجة تتقال مرتين في نفس الكلام: بنسجلها مرة واحدة وبنقول إيه
-  /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
-  final String? mergeNote;
   final ParsedSkillPlanRequest? skillPlanRequest;
   final List<ParsedEventItem> events;
   final List<ParsedTransactionItem> transactions;
@@ -446,7 +446,6 @@ class ParsedCommandResponse {
     this.replyMessage,
     this.mergeNote,
     this.cancelTitle,
-    this.mergeNote,
     this.skillPlanRequest,
     this.events = const [],
     this.transactions = const [],
@@ -477,7 +476,6 @@ class ParsedCommandResponse {
     String? replyMessage,
     String? mergeNote,
     String? cancelTitle,
-    String? mergeNote,
     ParsedSkillPlanRequest? skillPlanRequest,
     List<ParsedEventItem>? events,
     List<ParsedTransactionItem>? transactions,
@@ -492,7 +490,6 @@ class ParsedCommandResponse {
       replyMessage: replyMessage ?? this.replyMessage,
       mergeNote: mergeNote ?? this.mergeNote,
       cancelTitle: cancelTitle ?? this.cancelTitle,
-      mergeNote: mergeNote ?? this.mergeNote,
       skillPlanRequest: skillPlanRequest ?? this.skillPlanRequest,
       events: events ?? this.events,
       transactions: transactions ?? this.transactions,
