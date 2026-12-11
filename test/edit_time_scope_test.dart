@@ -100,7 +100,7 @@ void main() {
     await _loadFont('packages/cupertino_icons/CupertinoIcons',
         '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf');
     await _loadFont('MaterialIcons',
-        '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
   final clock = DateTime(2026, 12, 12, 10);

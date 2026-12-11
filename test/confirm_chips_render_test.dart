@@ -63,7 +63,7 @@ void main() {
     await _loadFont(
         'Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
     await _loadFont('MaterialIcons',
-        '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
   Future<void> shot(WidgetTester tester, Widget child, String file,

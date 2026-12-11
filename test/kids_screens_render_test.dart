@@ -113,7 +113,7 @@ void main() {
     await _loadFont('CupertinoIcons', cupertino);
     await _loadFont('packages/cupertino_icons/CupertinoIcons', cupertino);
     await _loadFont('MaterialIcons',
-        '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
   testWidgets('kids list', (t) async {
