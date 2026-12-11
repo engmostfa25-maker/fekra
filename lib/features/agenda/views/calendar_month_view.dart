@@ -277,12 +277,25 @@ class _DayCell extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                     ),
+                  // «+2»: علامة الزائد مش موجودة في خط التطبيق، فبتطلع مربع
+                  // فاضي على الموبايل. بنرسمها أيقونة بدلها.
                   if (events.length > 3)
                     Padding(
                       padding: const EdgeInsets.only(right: 2),
-                      child: Text(
-                        '+${events.length - 3}',
-                        style: TextStyle(fontSize: 8, color: theme.colorScheme.onSurfaceVariant, height: 1),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add,
+                              size: 7,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          Text(
+                            '${events.length - 3}',
+                            style: TextStyle(
+                                fontSize: 8,
+                                color: theme.colorScheme.onSurfaceVariant,
+                                height: 1),
+                          ),
+                        ],
                       ),
                     ),
                 ],
