@@ -507,7 +507,10 @@ class CommandExecutionRouter {
       if (_applyCorrectionClause(clause, events, txs, debts, now)) continue;
       // «فكرني قبلها بأسبوع»: تذكير مرتبط باللي قبله، مش ميعاد لوحده.
       if (RegExp(r'(?:قبلها|قبله|قبل\s+ميعادها|قبل\s+ما\s+ينزلوا)')
-          .hasMatch(clause)) {
+              .hasMatch(clause) &&
+          RegExp(r'^(?:و)?\s*(?:فكرني|فكّرني|ذكرني|ذكّرني)')
+              .hasMatch(clause.trim()) &&
+          !RegExp(r'(عندي|ميعاد|موعد|تجديد|حجز|اجتماع|فرح)').hasMatch(clause)) {
         continue;
       }
       // «ميعاد الحجز بتاع القاعة، الساعة 5 العصر»: الوقت جه في جملة لوحده،
@@ -537,6 +540,15 @@ class CommandExecutionRouter {
         commitments: commitments,
       );
       if (events.length > before) {
+        // «وفكرني قبلها بأسبوع» في نفس الجملة: تذكير تاني على الميعاد ده.
+        if (RegExp(r'(?:قبلها|قبله)').hasMatch(clause)) {
+          final off = _reminderOffsetBefore(clause);
+          if (off != null) {
+            final e = events.removeLast();
+            events.add(e.copyWith(
+                reminderOffsetsMinutes: [...e.reminderOffsetsMinutes, off]));
+          }
+        }
         // التاريخ اللي جه في جملة لوحده بيروح للميعاد ده.
         if (pendingDay != null) {
           final e = events.removeLast();
@@ -1054,7 +1066,7 @@ class CommandExecutionRouter {
     // Split on conjunctions before new intent triggers or numbers
     s = s.replaceAllMapped(
       RegExp(
-        r'\s+(?:و\s*|w\s+)(?=(?:\d+|عندي|معايا|انا|أنا|في|بكرة|بكره|النهاردة|النهارده|بعد\s+بكر[ةه]|صرفت|دفعت|اشتريت|قبضت|جالي|خدت|اخدت|أخدت|عليا|ليا|سلفت|سددت|رجع|ميعاد|موعد|درس|حصة|حصه|محاضرة|محاضره|سكشن|كورس|دكتور|كشف|عيادة|عياده|شغل|مذاكرة|مذاكره|هذاكر|مشوار|مقابلة|مقابله|اجتماع|تمرين|حجزت|حقنة|حقنه|اصرف|أصرف|سجل|ضيف|احسب|عايز|عاوز|3ali|3leya|3alaya|3andi|sarft))',
+        r'\s+(?:و\s*|w\s+)(?=(?:\d+|عندي|معايا|انا|أنا|في|بكرة|بكره|النهاردة|النهارده|بعد\s+بكر[ةه]|صرفت|دفعت|اشتريت|قبضت|جالي|خدت|اخدت|أخدت|عليا|ليا|سلفت|سددت|رجع|ميعاد|موعد|درس|حصة|حصه|محاضرة|محاضره|سكشن|كورس|دكتور|كشف|عيادة|عياده|شغل|مذاكرة|مذاكره|هذاكر|مشوار|مقابلة|مقابله|اجتماع|تمرين|حجزت|حقنة|حقنه|اصرف|أصرف|سجل|ضيف|احسب|فكرني|فكّرني|ذكرني|ذكّرني|عايز|عاوز|3ali|3leya|3alaya|3andi|sarft))',
         caseSensitive: false,
       ),
       (m) => ' | ',
@@ -1254,9 +1266,15 @@ class CommandExecutionRouter {
       String clause, DateTime now, Map<String, String>? prayerTimes) {
     // 0. «بعد ساعتين»، «بعد نص ساعة»، «بعد 20 دقيقة»: مدة من دلوقتي،
     // مش ساعة على الساعة. الرقم والوحدة هما اللي بيحددوها.
-    final rel = RegExp(
-            r'بعد\s+(نص|ربع|ساعتين|ساعه|ساعة|\d{1,2})\s*(ساعتين|ساعه|ساعة|ساعات|دقيقه|دقيقة|دقايق|دقائق)?')
-        .firstMatch(clause);
+    // «بعد 3 أيام» / «بعد أسبوعين» / «بعد شهر» مش مدة ساعات: دول تواريخ.
+    final dayUnitAfter = RegExp(
+            r'بعد\s*(?:\d{1,2}|نص|ربع)\s*(?:أيام|ايام|يوم|أسبوع|اسبوع|أسابيع|اسابيع|شهر|شهور)')
+        .hasMatch(clause);
+    final rel = dayUnitAfter
+        ? null
+        : RegExp(
+                r'بعد\s+(نص|ربع|ساعتين|ساعه|ساعة|\d{1,2})\s*(ساعتين|ساعه|ساعة|ساعات|دقيقه|دقيقة|دقايق|دقائق)?')
+            .firstMatch(clause);
     if (rel != null) {
       final qtyRaw = rel.group(1)!;
       final unit = rel.group(2) ?? 'ساعة';
@@ -1747,8 +1765,8 @@ class CommandExecutionRouter {
         !RegExp(r'^ب?(?:يهم|يه|ها|هم|حاجة|حاجه|كذا|موضوع|حاجات|شي|اللي|الي|كده)(?:\s|$)')
             .hasMatch(reminderTitle);
     // «صرفت 200 على الدوا» مصروف، مش ميعاد. الدوا ميعاد بس لو فيه وقت.
-    final medicalIsAppt = medicalWord != null &&
-        (!RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause) || hasWhen);
+    final medicalIsAppt =
+        medicalWord != null && !RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause);
     final isGeneralAppt = medicalIsAppt ||
         isExam ||
         (isReminder && reminderIsReal) ||
@@ -1756,6 +1774,7 @@ class CommandExecutionRouter {
         clause.contains('موعد') ||
         clause.contains('حجزت') ||
         RegExp(r'(احجزلي|احجزلى|احجز\s)').hasMatch(clause) ||
+        RegExp(r'(تجديد|رخصة|رخصه|استخراج)').hasMatch(clause) ||
         clause.contains('مشوار') ||
         clause.contains('مقابلة') ||
         clause.contains('مقابله') ||

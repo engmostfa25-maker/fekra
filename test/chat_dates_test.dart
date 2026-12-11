@@ -67,7 +67,7 @@ String _key(DateTime d) => '${d.year}-${d.month}-${d.day}';
 const _monos = <_M>[
   _M('d01',
       'بص يا سيدي، عندي ميعاد مع الدكتور بكرة الساعة 5، وصرفت 200 على الدوا النهاردة، وفكرني أدفع الكهربا بعد أسبوع، وفي آخر الشهر عندي قسط العربية 1200، وأول الشهر الجاي لازم أسدد التأمين 300',
-      ['ev:+1:17', 'tx:expense:200:today', 'ev:+7:0', 'tx:expense:1200:eom', 'tx:expense:300:fom']),
+      ['ev:+1:17', 'tx:expense:200:today', 'ev:+7:0', 'cm:1200:31', 'cm:300:1']),
   _M('d02',
       'عندي ميعاد يوم 15 الشهر الجاي الساعة 10 الصبح، وميعاد تاني يوم 5 الشهر الجاي الساعة 3 العصر',
       ['ev:n15:10', 'ev:n5:15']),
@@ -115,7 +115,7 @@ const _monos = <_M>[
       ['ev:sat:11', 'tx:expense:150:today']),
   _M('d17',
       'عندي ميعاد بكرة الساعة 5، وقسط الشهر الجاي 800، وفكرني أدفعه قبلها بأسبوع',
-      ['ev:+1:17', 'tx:expense:800:+1m']),
+      ['ev:+1:17', 'cm:800:11']),
   _M('d18',
       'خدت من كريم 500 النهاردة، وخدت من كريم 500 الشهر الجاي مش النهاردة',
       ['debt:borrowed_from_them:500', 'debt:borrowed_from_them:500']),
@@ -136,7 +136,7 @@ const _monos = <_M>[
       ['ev:+1:20', 'ev:+1:0']),
   _M('d24',
       'آخر الشهر الجاي عندي تجديد الرخصة، وفكرني قبلها بأسبوع',
-      ['ev:eom+1:0', 'ev:+1m:0']),
+      ['ev:eom+1:0', 'rem:10080']),
   _M('d25',
       'عندي ميعاد يوم 5 الشهر الجاي، وصرفت 250 النهاردة على الهدوم',
       ['ev:n5:0', 'tx:expense:250:today']),
@@ -166,6 +166,7 @@ void main() {
         localOnly: true,
       );
       final evUsed = <String>[];
+      var remUsed = 0;
       final txUsed = <String>[];
       final misses = <String>[];
       for (final e in m.expect) {
@@ -177,6 +178,26 @@ void main() {
               _key(x.startTime) == _key(want) && x.startTime.hour == hour);
           if (hit) {
             evUsed.add(e);
+          } else {
+            misses.add(e);
+          }
+        } else if (e.startsWith('cm:')) {
+          final p = e.split(':');
+          final hit = r.commitments.any((x) =>
+              x.monthlyAmount == double.parse(p[1]) &&
+              x.dueDay == int.parse(p[2]));
+          if (hit) {
+            txUsed.add(e);
+          } else {
+            misses.add(e);
+          }
+        } else if (e.startsWith('rem:')) {
+          // rem:<دقايق قبل الميعاد>
+          final mins = int.parse(e.split(':')[1]);
+          final hit =
+              r.events.any((x) => x.reminderOffsetsMinutes.contains(mins));
+          if (hit) {
+            remUsed++;
           } else {
             misses.add(e);
           }
@@ -205,7 +226,9 @@ void main() {
       }
       final ok = misses.isEmpty &&
           r.events.length == evUsed.length &&
-          r.transactions.length + r.debts.length == txUsed.length;
+          r.transactions.length + r.debts.length + r.commitments.length ==
+              txUsed.length &&
+          remUsed == (m.expect.where((e) => e.startsWith('rem:')).length);
       if (ok) passed++;
       out.writeln('### ${m.id} ${ok ? 'PASS' : 'FAIL'}');
       out.writeln('«${m.text}»');
@@ -217,6 +240,8 @@ void main() {
           'tx:${x.type} ${x.amount} ${_key(x.transactionDate)}',
         for (final x in r.debts)
           'debt:${x.direction} ${x.amount} ${x.personName}',
+        for (final x in r.commitments)
+          'cm:${x.monthlyAmount} due=${x.dueDay} «${x.title}»',
       ];
       out.writeln('اللي طلع: ${got.join(' | ')}');
       if (misses.isNotEmpty) out.writeln('ناقص: ${misses.join('، ')}');

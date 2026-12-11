@@ -16,6 +16,10 @@ class ParsedEventItem {
   final int durationMinutes;
   final String reminderType; // 'notification', 'voice_call'
 
+  /// تذكيرات زيادة على الميعاد، بالدقايق قبل معاده. «فكرني قبلها بأسبوع»
+  /// بيضيف 10080 هنا، ومش بيشيل التذكير الأصلي.
+  final List<int> reminderOffsetsMinutes;
+
   /// الجملة قالت «الساعة» بس الرقم اللي بعدها مش مقروء. الوقت اللي في
   /// [startTime] مجرد مكان فاضي، ولازم المستخدم يختار الوقت في شاشة
   /// المراجعة قبل الحفظ. وقت غلط أوحش من وقت ناقص.
@@ -33,6 +37,7 @@ class ParsedEventItem {
     required this.startTime,
     this.durationMinutes = 60,
     this.reminderType = 'voice_call',
+    this.reminderOffsetsMinutes = const [],
     this.timeNeedsConfirm = false,
     this.durationNeedsConfirm = false,
   }) : id = id ?? _uuid.v4();
