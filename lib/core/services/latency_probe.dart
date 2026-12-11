@@ -81,7 +81,10 @@ class LatencyProbe {
     final line = 'قياس الرد: ${parts.join('  ')}';
     lastLine.value = line;
     debugPrint('$_tag ${parts.join(' ')}');
-    _lastTurn = {
+    // نفس حقول الطلب + اللي عرفناه بعد الرد، عشان الـ patch ما يمسحش اللي
+    // اتبعت جوه الطلب.
+    _lastTurn = <String, dynamic>{
+      ...preRequestTiming(),
       if (stt != null) 'stt_ms': stt,
       if (model != null) 'model_ms': model,
       if (tts != null) 'tts_ms': tts,
@@ -96,25 +99,47 @@ class LatencyProbe {
     final timing = _lastTurn;
     if (timing == null) return;
     _lastTurn = null;
-    try {
-      await Supabase.instance.client.functions.invoke(
-        'companion-chat',
-        body: {
-          'timing_patch': {
-            'usage_id': _usageId,
-            'route': _route ?? 'text',
-            'is_voice': timing['voice'] == true,
-            'timing': timing,
-          },
-        },
-      ).timeout(const Duration(seconds: 15));
-      debugPrint('$_tag shipped route=${_route ?? "text"}');
-    } catch (e) {
-      debugPrint('$_tag ship failed: $e');
+    final body = {
+      'timing_patch': {
+        'usage_id': _usageId,
+        'route': _route ?? 'text',
+        'is_voice': timing['voice'] == true,
+        'timing': timing,
+      },
+    };
+    // محاولة تانية بعد ثانية ونص: patch ضايع = رقم ضايع، والتيرن مش بيتكرر.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await Supabase.instance.client.functions
+            .invoke('companion-chat', body: body)
+            .timeout(const Duration(seconds: 15));
+        debugPrint('$_tag shipped route=${_route ?? "text"}');
+        return;
+      } catch (e) {
+        debugPrint('$_tag ship failed (attempt ${attempt + 1}): $e');
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 1500));
+        }
+      }
     }
   }
 
   static Map<String, dynamic>? _lastTurn;
+
+  /// اللي معروف قبل ما الطلب يخرج: leg الـ stt في التيرن الصوتي، والوقت اللي
+  /// قعد قبل الطلب. بيروح جوه الطلب نفسه عشان يتكتب على نفس السطر حتى لو
+  /// الـ patch اللي بعد الرد ما وصلش. أرقام ومسارات بس، مفيش كلام المستخدم.
+  static Map<String, dynamic> preRequestTiming() {
+    final stt = _delta('end_of_speech', 'transcript');
+    final started = _marks['end_of_speech'] ?? _marks['turn_start'];
+    final sent = _marks['request_sent'];
+    return <String, dynamic>{
+      if (stt != null) 'stt_ms': stt,
+      if (started != null && sent != null) 'pre_request_ms': sent - started,
+      'voice': isVoiceTurn,
+      if (started != null) 'turn_started_at': started,
+    };
+  }
 
   /// تفصيل آخر تيرن، مرة واحدة بس: بعد ما يتبعت بيتشال عشان ما يتكررش.
   static Map<String, dynamic>? takeLastTurn() {

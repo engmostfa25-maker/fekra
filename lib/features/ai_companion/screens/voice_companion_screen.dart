@@ -543,6 +543,30 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         localContext.remove('debts_owed_to_user');
         localContext.remove('debts_user_owes');
       }
+      // تصحيح لاقتراح لسه مفتوح: «لأ مش بكرة، الجمعة». بنعدّل نفس الاقتراح
+      // ونعيد فتحه، بدل ما نبدأ من الأول أو نبعت التصحيح للموديل.
+      final pendingProposal = _pendingProposalText;
+      if (pendingProposal != null && isCorrection(text)) {
+        final merged = applyCorrection(pendingProposal, text);
+        if (merged != null) {
+          _pendingProposalText = merged;
+          _messages.add(CompanionMessage(
+            role: 'assistant',
+            text: 'تمام، عدّلت الاقتراح. راجعه.',
+            createdAt: DateTime.now(),
+          ));
+          await _persistConversation();
+          if (!mounted) return;
+          setState(() {
+            _failedText = null;
+            _status = 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
+          });
+          _scrollToBottom();
+          await VoiceTextCaptureSheet.show(context,
+              initialText: merged, localOnly: true, proposal: true);
+          return;
+        }
+      }
       var localHit = offlineLayer0(text, localContext);
       // «جهزته. أثبته؟» ما تتقالش إلا لو الشاشة هتلاقي حاجة تتحفظ فعلًا.
       if (localHit != null && localHit.actionText.isNotEmpty) {

@@ -415,6 +415,14 @@ class ParsedCommandResponse {
   final String intentType; // 'general_command', 'skill_plan_request', or 'query_summary'
   final String? queryScope; // 'today', 'this_week', 'debts', 'budget', 'skills', 'general'
   final String? replyMessage;
+
+  /// لما نفس الحاجة تتقال مرتين في نفس الكلام: بنسجلها مرة واحدة وبنقول إيه
+  /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
+  final String? mergeNote;
+
+  /// لما نفس الحاجة تتقال مرتين في نفس الكلام: بنسجلها مرة واحدة وبنقول إيه
+  /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
+  final String? mergeNote;
   final ParsedSkillPlanRequest? skillPlanRequest;
   final List<ParsedEventItem> events;
   final List<ParsedTransactionItem> transactions;
@@ -427,6 +435,8 @@ class ParsedCommandResponse {
     this.intentType = 'general_command',
     this.queryScope,
     this.replyMessage,
+    this.mergeNote,
+    this.mergeNote,
     this.skillPlanRequest,
     this.events = const [],
     this.transactions = const [],
@@ -455,6 +465,8 @@ class ParsedCommandResponse {
     String? intentType,
     String? queryScope,
     String? replyMessage,
+    String? mergeNote,
+    String? mergeNote,
     ParsedSkillPlanRequest? skillPlanRequest,
     List<ParsedEventItem>? events,
     List<ParsedTransactionItem>? transactions,
@@ -467,6 +479,8 @@ class ParsedCommandResponse {
       intentType: intentType ?? this.intentType,
       queryScope: queryScope ?? this.queryScope,
       replyMessage: replyMessage ?? this.replyMessage,
+      mergeNote: mergeNote ?? this.mergeNote,
+      mergeNote: mergeNote ?? this.mergeNote,
       skillPlanRequest: skillPlanRequest ?? this.skillPlanRequest,
       events: events ?? this.events,
       transactions: transactions ?? this.transactions,

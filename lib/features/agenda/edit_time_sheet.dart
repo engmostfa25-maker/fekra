@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../../models/fekra_models.dart';
 import '../../widgets/time_picker_12h.dart';
 import 'agenda_common.dart';
+import 'recurrence.dart';
+import 'repeat_sheet.dart';
 
 enum EditTimeScope { thisDay, wholeSeries }
 
@@ -16,19 +18,39 @@ Future<EditTimeResult?> showEditTimeSheet(
   BuildContext context, {
   required FekraEvent event,
   required bool repeats,
+  Recurrence? initialRule,
+  void Function(Recurrence rule)? onSetRepeat,
 }) {
   return showModalBottomSheet<EditTimeResult>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => EditTimeSheet(event: event, repeats: repeats),
+    builder: (_) => EditTimeSheet(
+      event: event,
+      repeats: repeats,
+      initialRule: initialRule,
+      onSetRepeat: onSetRepeat,
+    ),
   );
 }
 
 class EditTimeSheet extends StatefulWidget {
   final FekraEvent event;
   final bool repeats;
-  const EditTimeSheet({super.key, required this.event, required this.repeats});
+
+  /// التكرار الحالي للميعاد (أو للسلسلة اللي هو نسخة منها).
+  final Recurrence? initialRule;
+
+  /// لما المستخدم يغيّر التكرار من الشيت. مش موجود = الشيت من غير سطر تكرار.
+  final void Function(Recurrence rule)? onSetRepeat;
+
+  const EditTimeSheet({
+    super.key,
+    required this.event,
+    required this.repeats,
+    this.initialRule,
+    this.onSetRepeat,
+  });
 
   @override
   State<EditTimeSheet> createState() => _EditTimeSheetState();
@@ -37,6 +59,21 @@ class EditTimeSheet extends StatefulWidget {
 class _EditTimeSheetState extends State<EditTimeSheet> {
   late int _hour = widget.event.startTime.hour;
   late int _minute = widget.event.startTime.minute;
+  late Recurrence _rule = widget.initialRule ?? Recurrence.none;
+
+  /// اختيار التكرار بيحفظ فورًا، والشيت بيفضل مفتوح عشان الوقت.
+  Future<void> _pickRepeat() async {
+    final onSet = widget.onSetRepeat;
+    if (onSet == null) return;
+    final picked = await showRepeatSheet(
+      context,
+      current: _rule,
+      startsAt: widget.event.startTime,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _rule = picked);
+    onSet(picked);
+  }
 
   void _done(EditTimeScope scope) =>
       Navigator.pop(context, (hour: _hour, minute: _minute, scope: scope));
@@ -80,6 +117,53 @@ class _EditTimeSheetState extends State<EditTimeSheet> {
                 _minute = m;
               }),
             ),
+            if (widget.onSetRepeat != null) ...[
+              const SizedBox(height: 10),
+              InkWell(
+                key: const Key('edit_repeat_row'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: _pickRepeat,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    color: theme.colorScheme.surfaceContainerHighest
+                        .withValues(alpha: 0.5),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(CupertinoIcons.repeat,
+                          size: 18, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Text(
+                        'يتكرر',
+                        style: TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        _rule.repeats ? _rule.label : 'مش متكرر',
+                        key: const Key('edit_repeat_value'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: _rule.repeats
+                              ? const Color(0xFF007AFF)
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(CupertinoIcons.chevron_left,
+                          size: 16, color: theme.colorScheme.onSurfaceVariant),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             if (widget.repeats) ...[
               _ScopeButton(

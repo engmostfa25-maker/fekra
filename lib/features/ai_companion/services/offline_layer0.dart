@@ -7,6 +7,7 @@
 /// real extraction. Anything unmatched returns null and goes to the model.
 /// Pure Dart, no I/O.
 
+import '../../../core/utils/arabic_numbers.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/utils/iso_time.dart';
 
@@ -32,7 +33,7 @@ String _normalize(String s) {
 }
 
 OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
-  final text = _normalize(raw.trim());
+  final text = digitsForSpokenNumbers(_normalize(raw.trim()));
   if (text.isEmpty) return null;
   double? num0(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
   String egp(double n) => '${n.round()} جنيه';
@@ -42,11 +43,52 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   final moneyText = text
       .replaceAll(RegExp(r'\d{1,2}\s*[:٫]\s*\d{2}'), ' ')
       .replaceAll(RegExp(r'(?:الساعة|الساعه|الساعة)\s*\d{1,2}'), ' ');
+  // «دفعت ألف ومية» من غير رقم: الكلام نفسه فيه المبلغ.
+  double? wordAmount() {
+    var total = 0.0;
+    var found = false;
+    final words = <String, double>{
+      'مليون': 1000000,
+      'ألفين': 2000,
+      'الفين': 2000,
+      'ألف': 1000,
+      'الف': 1000,
+      'مية': 100,
+      'مائة': 100,
+      'ميه': 100,
+      'ميتين': 200,
+      'مئتين': 200,
+    };
+    for (final entry in words.entries) {
+      if (RegExp('(?:^|\\s)و?${RegExp.escape(entry.key)}(?:\\s|\$)').hasMatch(text)) {
+        total += entry.value;
+        found = true;
+      }
+    }
+    return found && total > 0 ? total : null;
+  }
+
   final m = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(moneyText.replaceAll(RegExp(r'(?<=\d),(?=\d)'), '.'));
-  final amount = m == null ? null : double.tryParse(m.group(1)!);
+  final amount = m == null ? wordAmount() : double.tryParse(m.group(1)!);
   final hasQ = RegExp(r'[؟?]').hasMatch(text);
   bool has(String p) => RegExp(p).hasMatch(text);
   String amt(double a) => a == a.roundToDouble() ? '${a.round()}' : '$a';
+  // اليوم اللي قاله، عشان ما يضيعش في إعادة الصياغة: «يوم 15»، «امبارح».
+  String dayPhrase() {
+    final m = RegExp(
+            r'(?:يوم\s*\d{1,2}|امبارح|أمس|النهارده|النهاردة|بكرة|بكره)')
+        .firstMatch(text);
+    return m?.group(0) ?? '';
+  }
+
+  // العملة زي ما قالها، مش جنيه على طول.
+  String currencyWord() {
+    if (has(r'(دولار|dollar|usd)')) return 'دولار';
+    if (has(r'(ريال|riyal|sar)')) return 'ريال';
+    if (has(r'(يورو|euro|eur)')) return 'يورو';
+    if (has(r'(درهم|aed)')) return 'درهم';
+    return 'جنيه';
+  }
   String topCat() {
     final cats = ctx['top_categories_this_month'];
     return (cats is List && cats.isNotEmpty && cats.first is Map)
@@ -54,19 +96,39 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
         : '';
   }
 
-  OfflineReply handOff(String reply) =>
-      OfflineReply(reply, text.length > 200 ? text.substring(0, 200) : text);
+  // مفيش قص: مونولوج طويل بيتقطع يعني نية ضاعت. الشيت بيتعامل مع الطول.
+  OfflineReply handOff(String reply) => OfflineReply(reply, text);
 
   // Open advice / planning goes to the model.
   final advice = has(
       r'(رأيك|رايك|نصيحة|انصحني|خطة|قرار|مش عارف|محتار|إزاي أ|ازاي ا|أحوش|احوش|أوفر|اوفر|ميزانية|استثمر|نظم|نظّم|رتب يومي|جدول يومي|جدولة|فوايد|فوائد|مميزات)');
   final spendVerb = has(r'(صرفت|دفعت|اشتريت)');
 
+  // فيه حاجة تتنفذ في نفس الرسالة؟ ساعتها السؤال مابيلغيش الأمر.
+  // فعل فلوس لوحده مش دليل: «صرفت كام النهارده» سؤال. لازم رقم معاه.
+  final hasNumber = RegExp(r'\d+(?:[.,]\d+)?').hasMatch(text);
+  final hasActionIntent =
+      (hasNumber &&
+          (spendVerb ||
+              has(r'(قبضت|دخل|رجعت|خدت|أخدت|أديت|اديت|سلفت|استلفت|دفعت)'))) ||
+      has(r'(فكرني|فكّرني|ذكرني|ذكّرني)') ||
+      has(r'(موعد|ميعاد|دكتور|حجز|حقنة|حقنه|اجتماع|امتحان|مشوار|درس|حصة|حصه|تحليل|دواء)');
+
   // ---- Queries (answered from local data) ----
-  if (has(r'(صرفت كام|كام النهارده|مصروفي النهارده|صرفت قد إيه|صرفت قد ايه)')) {
+  if (has(r'(مصاريفي|مصاريفى|مصاريف الشهر|مصاريفى الشهر|مصاريفي الشهر)') &&
+      has(r'(كام|قد إيه|قد ايه)')) {
+    final spent = num0(ctx['spent_this_month']);
+    final top = topCat();
+    if (spent != null) {
+      return OfflineReply(
+          'صرفت ${egp(spent)} الشهر ده${top.isNotEmpty ? '، أغلبها $top' : ''}.', '');
+    }
+  } else if (!hasActionIntent &&
+      has(r'(صرفت كام|كام النهارده|مصروفي النهارده|صرفت قد إيه|صرفت قد ايه)')) {
     final spent = num0(ctx['spent_today']);
     if (spent != null) return OfflineReply('صرفت ${egp(spent)} النهارده.', '');
-  } else if (has(r'(فاضل كام|المتبقي|فاضل معايا|باقي كام|رصيدي|الرصيد)')) {
+  } else if (!hasActionIntent &&
+      has(r'(فاضل كام|المتبقي|فاضل معايا|باقي كام|رصيدي|الرصيد)')) {
     final bal = num0(ctx['available_balance']);
     final days = num0(ctx['days_until_salary']);
     if (bal != null) {
@@ -188,7 +250,9 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   }
 
   // ---- Commands (handed to the confirm sheet, which parses locally) ----
-  if (hasQ || advice) return null;
+  // «مش عارف» أو «؟» مش سبب كفاية عشان الكلام كله يروح للموديل: لو فيه حاجة
+  // تتسجل في نفس الجملة، المحلل المحلي بيشوفها الأول.
+  if ((hasQ || advice) && !hasActionIntent) return null;
 
   // Freelance project entry: needs a delivery time, otherwise ask for it.
   if (has(r'(مشروع|شغلة|شغلانة|عميل)') && has(r'(هسلم|هسلّم|أسلم|اسلم|تسليم)')) {
@@ -209,15 +273,54 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
         'الجمعية هتبقى لكام شهر؟ ابعتلي المبلغ الشهري وعدد الشهور، مثلاً: جمعية 5000 جنيه 10 شهور.',
         '');
   }
-  // Appointment / reminder entry (needs a time hint, no spending verb).
-  if (!spendVerb &&
-      has(r'(موعد|ميعاد|كشف|دكتور|عيادة|اجتماع|محاضرة|امتحان|مقابلة|حجز|حقنة|حقنه|تحليل|تحاليل|علاج|دواء|أشعة|اشعة|سونار|تطعيم|فحص|عملية|فكرني|فكّرني|ذكرني|ذكّرني)') &&
-      has(r'(بكرة|بكره|النهارده|النهاردة|الساعة|الساعه|يوم|بعد|الأسبوع|الاسبوع|\d)')) {
+  // Reminder: «فكرني أدفع الكهربا بكرة» فيه فعل فلوس جوه، بس اللي مطلوب
+  // تذكير مش تسجيل مصروف. كلمة التذكير بتحكم.
+  if (has(r'(فكرني|فكّرني|ذكرني|ذكّرني|افتكرني)')) {
     return handOff('تمام يا $name0، جهزته. أثبته؟');
   }
-  if (amount != null && has(r'(قبضت|سجل دخل|سجّل دخل|دخل|راتب|مرتب)')) {
-    return OfflineReply('تمام يا $name0، جهزت تسجيل دخل ${egp(amount)}. أثبته؟',
-        'سجل دخل ${amt(amount)} جنيه');
+  // Appointment entry. الوقت مش شرط: لو قال «عندي دكتور» من غير وقت،
+  // الشاشة بتسأل عن الناقص بدل ما الكلام يروح للموديل.
+  final incomeWord = has(r'(قبضت|دخل|دخلت|وارد|إيراد|ايراد|جالي|جايلي|كسبت|اتحولي|بعتلي|رجعت|رجعلي|استرجعت)');
+  final currencyWord_ = has(r'(جنيه|جنية|دولار|ريال|يورو|درهم|ج\.م)');
+  // فلوس صريحة: فعل فلوس أو عملة مع فعل. الرقم لوحده مش دليل — «5 العصر» رقم
+  // مش مبلغ، و«ميعاد يوم 15» يوم مش فلوس.
+  final moneySignal = incomeWord || spendVerb || (currencyWord_ && has(r'(دفعت|صرفت|قبضت|دخل|خدت)'));
+  if (!moneySignal &&
+      has(r'(موعد|ميعاد|كشف|دكتور|دكتورة|عيادة|عياده|اجتماع|محاضرة|محاضره|امتحان|مقابلة|مقابله|حجز|حجزت|حقنة|حقنه|تحليل|تحاليل|علاج|دواء|أشعة|اشعة|سونار|تطعيم|فحص|عملية|مشوار|شغل|شفت|حصة|حصه|درس|سنتر)')) {
+    return handOff('تمام يا $name0، جهزته. أثبته؟');
+  }
+  // ديون: «خدت من أحمد ٢٠٠»، «أديت كريم ٣٠٠»، «سلفت محمود ١٠٠».
+  if (has(r'(?:خدت|أخدت|اخدت|استلفت)[^.،]{0,15}?من\s|(?:سلفت|أديت|اديت|ليا عند|عليا لـ|سددت|رديت)')) {
+    return handOff('تمام يا $name0، جهزت الحساب. أثبته؟');
+  }
+  // رقم لوحده من غير عملة: «50». بنجهز مصروف ونقوله إيه اللي فهمناه.
+  if (amount != null && !incomeWord && RegExp(r'^\s*\d+(?:[.,]\d+)?\s*$').hasMatch(text)) {
+    return OfflineReply(
+        'فهمت ${egp(amount)} مصروف. أثبتها؟', 'سجل مصروف ${amt(amount)} جنيه');
+  }
+  // رقم لوحده: «50» أو «5 جنيه». مش هنسجله بإسم من عندنا — بنجهز مصروف
+  // ونقوله إننا فهمناه كده، وهو يعدّل أو يقول دخل.
+  if (amount != null &&
+      !incomeWord &&
+      has(r'(جنيه|جنية|دولار|ريال|يورو|درهم|ج\.م)') &&
+      !has(r'(موعد|ميعاد|الساعة|الساعه|دكتور|حجز|صرفت|دفعت|قبضت|دخل|رجعت)')) {
+    return OfflineReply(
+        'فهمتها ${egp(amount)} مصروف. أثبتها؟', 'سجل مصروف ${amt(amount)} ${currencyWord()}');
+  }
+  // أكتر من رقم في الرسالة: إعادة الصياغة بتسجّل رقم واحد وتسيب الباقي.
+  // بنبعت الكلام زي ما هو والمحلل يقسمه.
+  if (RegExp(r'\d+(?:[.,]\d+)?').allMatches(text).length > 1) {
+    return handOff('تمام يا $name0، جهزت اللي فهمته. راجعه وأثبته.');
+  }
+  // جملة فيها ميعاد وفلوس مع بعض: بنبعت الجملة زي ما هي والمحلل يقسمها،
+  // بدل ما نختار نصفها.
+  if (moneySignal &&
+      has(r'(موعد|ميعاد|دكتور|حجز|حجزت|حقنة|حقنه|اجتماع|درس|حصة|حصه|امتحان|مشوار)')) {
+    return handOff('تمام يا $name0، جهزت الاتنين. أثبتهم؟');
+  }
+  if (amount != null && has(r'(قبضت|سجل دخل|سجّل دخل|دخل|راتب|مرتب|رجعت|رجعلي|رجعلى|استرجعت|وارد|إيراد|ايراد)')) {
+    return OfflineReply('تمام يا $name0، جهزت تسجيل دخل ${amt(amount)} ${currencyWord()}. أثبته؟',
+        'سجل دخل ${amt(amount)} ${currencyWord()}${dayPhrase().isEmpty ? '' : ' ${dayPhrase()}'}');
   }
   if (has(r'(خلصت حصة|خلصت مذاكرة|ذاكرت|كمّلت حصة|كملت حصة)')) {
     return OfflineReply(
@@ -231,10 +334,95 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     if (title.length > 60) title = title.substring(0, 60);
-    return OfflineReply('تمام يا $name0، جهزت تسجيل ${egp(amount)}. أثبتها؟',
-        'سجل مصروف ${amt(amount)} جنيه${title.isNotEmpty ? ' $title' : ''}');
+    return OfflineReply('تمام يا $name0، جهزت تسجيل ${amt(amount)} ${currencyWord()}. أثبتها؟',
+        'سجل مصروف ${amt(amount)} ${currencyWord()}${dayPhrase().isEmpty ? '' : ' ${dayPhrase()}'}${title.isNotEmpty ? ' $title' : ''}');
   }
   return null;
+}
+
+/// جملة تصحيح لاقتراح لسه مفتوح: «لأ مش بكرة، الجمعة»، «خليها الساعة 6»،
+/// «لأ 200 مش 300».
+bool isCorrection(String raw) {
+  final t = _normalize(raw.trim());
+  if (t.isEmpty || t.length > 60) return false;
+  return RegExp(r'^(?:لأ|لا|مش|خليها|خليها|بدلها|غيرها|غيّرها)').hasMatch(t) ||
+      RegExp(r'(?:مش|مِش)\s*\d').hasMatch(t) ||
+      RegExp(r'(?:خليها|خليها|بدلها)\s*(?:الساعة|الساعه)?\s*\d')
+          .hasMatch(t);
+}
+
+const _dayWords = [
+  'بكرة', 'بكره', 'النهاردة', 'النهارده', 'امبارح', 'بعد بكرة', 'بعد بكره',
+  'السبت', 'الأحد', 'الاحد', 'الإتنين', 'الاتنين', 'الثلاثاء', 'التلات',
+  'الأربع', 'الاربع', 'الأربعاء', 'الخميس', 'الجمعة', 'الجمعه',
+];
+
+/// تصحيح بيعدّل الاقتراح المفتوح بدل ما يبدأ من الأول. بترجع النص المعدّل،
+/// أو null لو مفيش حاجة مفهومة تتغيّر.
+String? applyCorrection(String pending, String correction) {
+  final fix = _normalize(correction.trim());
+  var out = pending.trim();
+  var changed = false;
+
+  // 1. اليوم: اليوم الجديد بيشيل اليوم القديم.
+  // «مش بكرة» = اليوم الغلط، «الجمعة» = اليوم الصح. بناخد آخر يوم مش
+  // مسبوق بـ«مش».
+  String? newDay;
+  for (final m in RegExp(
+          '((?:^|[\\s،,])(${_dayWords.map(RegExp.escape).join('|')})(?=[\\s،,!.؟?]|\$))')
+      .allMatches(fix)) {
+    final before = fix.substring(0, m.start).trimRight();
+    if (before.endsWith('مش')) continue;
+    newDay = m.group(2);
+  }
+  for (final m in RegExp(r'يوم\s*\d{1,2}').allMatches(fix)) {
+    final before = fix.substring(0, m.start).trimRight();
+    if (before.endsWith('مش')) continue;
+    newDay = m.group(0);
+  }
+  if (newDay != null) {
+    for (final w in _dayWords) {
+      out = out.replaceAll(
+          RegExp('(?:^|[\\s،,])${RegExp.escape(w)}(?=[\\s،,!.؟?]|\$)'), ' ');
+    }
+    out = out.replaceAll(RegExp(r'يوم\s*\d{1,2}'), ' ');
+    out = '$out $newDay';
+    changed = true;
+  }
+
+  // 2. الوقت: «خليها الساعة 6» أو «لأ 7 مش 6».
+  final clock = RegExp(
+          r'(?:الساع[ةه]|ساع[ةه])\s*(\d{1,2})(?:[:.](\d{2}))?|(\d{1,2})\s*(?:الصبح|العصر|بالليل|بليل|الظهر|الضهر)')
+      .firstMatch(fix);
+  if (clock != null) {
+    final phrase = clock.group(0)!;
+    out = out
+        .replaceAll(
+            RegExp(
+                r'(?:الساع[ةه]|ساع[ةه])\s*\d{1,2}(?:[:.]\d{2})?'),
+            ' ')
+        .replaceAll(
+            RegExp(
+                r'\d{1,2}\s*(?:الصبح|العصر|بالليل|بليل|الظهر|الضهر)'),
+            ' ');
+    out = '$out $phrase';
+    changed = true;
+  }
+
+  // 3. المبلغ: «لأ 200 مش 300» — الرقم اللي بعد «مش» هو الصح.
+  final amtFix = RegExp(r'(?:مش|مِش)\s*(\d+(?:[.,]\d+)?)').firstMatch(fix);
+  final amtNew = RegExp(r'(?:لأ|لا)?\s*(\d+(?:[.,]\d+)?)\s+(?:مش|مِش)')
+      .firstMatch(fix);
+  if (amtFix != null && amtNew != null) {
+    final oldVal = amtFix.group(1)!;
+    final newVal = amtNew.group(1)!;
+    out = out.replaceAll(RegExp('(?<![\\d.])${RegExp.escape(oldVal)}(?![\\d.])'),
+        newVal);
+    changed = true;
+  }
+
+  if (!changed) return null;
+  return out.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
 /// رد بنعم على اقتراح لسه مفتوح («اه ثبته»، «ماشي»، «تمام»).

@@ -81,7 +81,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ev.id.startsWith('meal-') ||
         ev.isException ||
         ev.isSeries;
-    final res = await showEditTimeSheet(context, event: ev, repeats: repeats);
+    final notifier = ref.read(fekraProvider.notifier);
+    final res = await showEditTimeSheet(
+      context,
+      event: ev,
+      repeats: repeats,
+      initialRule: notifier.recurrenceFor(ev),
+      onSetRepeat: (rule) => notifier.setEventRecurrence(ev.id, rule),
+    );
     if (res == null || !mounted) return;
     ref.read(fekraProvider.notifier).changeEventTime(ev,
         hour: res.hour,

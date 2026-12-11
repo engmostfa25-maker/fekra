@@ -1463,6 +1463,43 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
+  /// تخلي ميعاد موجود يتكرر، أو توقّف تكراره لو [rule] فاضي/مش متكرر.
+  ///
+  /// القاعدة بس اللي بتتحفظ على الميعاد نفسه؛ النسخ بتتولد وقت العرض من
+  /// [expandStoredForDay]، فمفيش صفوف جديدة بتتكتب ومفيش نسخ مكررة.
+  /// لو جالها رقم نسخة متولدة ([occurrenceId]) بتحوّل على السلسلة الأم،
+  /// عشان التكرار يمسك السلسلة كلها مش اليوم ده.
+  void setEventRecurrence(String eventId, Recurrence? rule) {
+    final wanted = (rule == null || !rule.repeats) ? null : rule.toRule();
+    final occ = parseOccurrenceId(eventId);
+    final targetId = occ?.seriesId ?? eventId;
+    final idx = state.events.indexWhere((e) => e.id == targetId);
+    if (idx < 0) return;
+    final ev = state.events[idx];
+    // وقت الشغل والصلوات ثابتة، والاستثناء بيمسك يومه بس: مفيش سلسلة تتغير.
+    if (ev.isFixed || ev.isException) return;
+    if ((ev.recurrenceRule ?? '') == (wanted ?? '')) return;
+    final events = [...state.events];
+    events[idx] = ev.copyWith(
+      recurrenceRule: wanted,
+      clearRecurrence: wanted == null,
+    );
+    _setStateAndPersist(state.copyWith(events: events));
+  }
+
+  /// القاعدة الفعلية لميعاد زي ما هو معروض: لو هو نسخة متولدة، بنقرا قاعدة
+  /// السلسلة الأم بدل ما نقول «مش متكرر» وهو أصله متكرر.
+  Recurrence recurrenceFor(FekraEvent ev) {
+    if (ev.isSeries) return Recurrence.parse(ev.recurrenceRule);
+    final occ = parseOccurrenceId(ev.id);
+    final seriesId = occ?.seriesId ?? ev.seriesId;
+    if (seriesId == null) return Recurrence.none;
+    for (final e in state.events) {
+      if (e.id == seriesId) return Recurrence.parse(e.recurrenceRule);
+    }
+    return Recurrence.none;
+  }
+
   /// اسم الوجبة (فطار، غدا، سناك، عشا) زي ما الخطة طالعاه لليوم ده، أو زي
   /// ما استثناء محفوظ كاتبه. عشان أي استثناء يمسك اسم وجبته مش اسم عام.
   String _mealTitle(String slotKey, DateTime day) {

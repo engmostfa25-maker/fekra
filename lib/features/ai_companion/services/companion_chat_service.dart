@@ -230,6 +230,9 @@ class CompanionChatService {
                 })
                 .toList(),
             'memory_summary': memorySummary,
+            // أرقام التيرن اللي معروفة قبل الطلب (stt في الصوت، والوقت اللي
+            // قعد قبل ما نطلب). السيرفر بيكتبها على نفس سطر الاستخدام.
+            if (LatencyProbe.hasMarks) 'client_timing': LatencyProbe.preRequestTiming(),
             'app_context': appContext,
             if (tools != null && tools.isNotEmpty) 'tools': tools,
             if (toolResults != null && toolResults.isNotEmpty)

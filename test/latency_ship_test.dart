@@ -44,8 +44,11 @@ void main() {
     expect(service.contains('LatencyProbe.finish()'), true);
     expect(service.contains('LatencyProbe.ship()'), true);
     // مفيش تأجيل للطلب اللي بعده.
-    expect(service.contains("'client_timing'"), false);
     expect(service.contains('takeLastTurn()'), false);
+    // اللي بيروح جوه الطلب هو اللي معروف قبل الرد بس (stt والوقت قبل الطلب)،
+    // والباقي بيتبعت بعد الرد على نفس السطر.
+    expect(service.contains("'client_timing': LatencyProbe.preRequestTiming()"), true);
+    expect(probe.contains('preRequestTiming'), true);
     // التيرن الصوتي: بيشحن بعد أول صوت.
     expect(voice.contains('LatencyProbe.ship()'), true);
     // الشحن بيروح على مسار التوقيت اللي بيعدّل نفس السطر.
