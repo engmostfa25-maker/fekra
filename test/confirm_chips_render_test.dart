@@ -66,8 +66,9 @@ void main() {
         '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
-  Future<void> shot(WidgetTester tester, Widget child, String file) async {
-    tester.view.physicalSize = const Size(1080, 1500);
+  Future<void> shot(WidgetTester tester, Widget child, String file,
+      {Size size = const Size(1080, 1500)}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -98,7 +99,7 @@ void main() {
         tester,
         _bubble(
           text:
-              'عندي ميعاد مع الدكتور أحمد بكرة الساعة 6، وصرفت 200 على الدوا.',
+              'عندي ميعاد مع دكتور أسنان بكرة الساعة 6، وصرفت 200 على الدوا.',
           footer: ConfirmChips(
             onConfirm: () {},
             onEdit: () {},
@@ -115,7 +116,7 @@ void main() {
           mainAxisSize: MainAxisSize.min,
           children: [
             _bubble(
-              text: 'عندي ميعاد مع الدكتور أحمد بكرة الساعة 6.',
+              text: 'عندي ميعاد مع دكتور أسنان بكرة الساعة 6.',
               footer: ConfirmChips(
                 onConfirm: () {},
                 onEdit: () {},
@@ -125,7 +126,35 @@ void main() {
             EditTimeSheet(event: _event, repeats: false),
           ],
         ),
-        'chips_edit_sheet.png');
+        'chips_edit_sheet.png',
+        size: const Size(1080, 2400));
+  });
+
+  testWidgets('two items, two chip rows', (tester) async {
+    await shot(
+        tester,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _bubble(
+              text: 'عندي ميعاد مع دكتور أسنان بكرة الساعة 6.',
+              footer: ConfirmChips(
+                onConfirm: () {},
+                onEdit: () {},
+                onLater: () {},
+              ),
+            ),
+            _bubble(
+              text: 'وصرفت 200 على الدوا النهاردة.',
+              footer: ConfirmChips(
+                onConfirm: () {},
+                onEdit: () {},
+                onLater: () {},
+              ),
+            ),
+          ],
+        ),
+        'chips_two_items.png');
   });
 
   testWidgets('after commit', (tester) async {
