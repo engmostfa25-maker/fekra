@@ -503,7 +503,22 @@ class CommandExecutionRouter {
       if (clause.isEmpty) continue;
       // تصحيح جوّه نفس الكلام: «لأ خلّيها 9»، «لأ مش 200 خلّيها 250»،
       // «قصدي محمد». بيعدّل اللي قبله بدل ما يزوّد حاجة جديدة.
-      if (_applyCorrectionClause(clause, events, txs, now)) continue;
+      if (_applyCorrectionClause(clause, events, txs, debts, now)) continue;
+      // «ميعاد الحجز بتاع القاعة، الساعة 5 العصر»: الوقت جه في جملة لوحده،
+      // بيروح للميعاد اللي قبله بدل ما يضيع.
+      final onlyTime = RegExp(r'^(?:الساعة|الساعه)\s*\d{1,2}')
+              .hasMatch(clause.trim()) &&
+          !RegExp(r'(ميعاد|موعد|دكتور|حجز|درس|حصة|حصه|اجتماع|مشوار|فرح)')
+              .hasMatch(clause);
+      if (onlyTime &&
+          events.isNotEmpty &&
+          events.last.startTime.hour == 0 &&
+          events.last.startTime.minute == 0) {
+        final t = _resolveClauseDateTime(clause, now, prayerTimes);
+        final last = events.removeLast();
+        events.add(last.copyWith(startTime: t.at));
+        continue;
+      }
       _parseSingleClause(
         rawClause: clause,
         now: now,
@@ -1528,6 +1543,7 @@ class CommandExecutionRouter {
     String clause,
     List<ParsedEventItem> events,
     List<ParsedTransactionItem> txs,
+    List<ParsedDebtItem> debts,
     DateTime now,
   ) {
     final c = digitsForSpokenNumbers(clause);
@@ -1547,10 +1563,11 @@ class CommandExecutionRouter {
     }
 
     // ساعة: «خلّيها 9» — نفس النهار ونفس الصبح/بالليل بتاع الوقت القديم.
-    final clock = RegExp(r'(?:خلّيها|خليها|الساعة|الساعه)\s*(\d{1,2})').firstMatch(c);
+    final clock = RegExp(r'(?:خلّيها|خليها|الساعة|الساعه)\s*(\d{1,2})(?!\d)')
+        .firstMatch(c);
     final onlyNumber = RegExp(r'^(?:لأ|لا|مش|خلّيها|خليها)?\s*(\d{1,2})\s*$').firstMatch(c.trim());
     final hourRaw = clock?.group(1) ?? onlyNumber?.group(1);
-    if (hourRaw != null && events.isNotEmpty) {
+    if (hourRaw != null && events.isNotEmpty && int.parse(hourRaw) <= 23) {
       final h = int.parse(hourRaw);
       final last = events.removeLast();
       final old = last.startTime;
@@ -1566,6 +1583,29 @@ class CommandExecutionRouter {
 
     // مبلغ: «لأ مش 200 خلّيها 250».
     final amtFix = RegExp(r'(?:خلّيها|خليها)\s*(\d+(?:[.,]\d+)?)').firstMatch(c);
+    // «خدت من كريم 200، لأ مش 200 خلّيها 250»: التصحيح بيمسك الدين مش حركة.
+    if (amtFix != null && txs.isEmpty && debts.isEmpty) {
+      // تصحيح مبلغ أول مرة: الحركة نفسها بتتسجل بالمبلغ الصح.
+      final v = double.tryParse(amtFix.group(1)!.replaceAll(',', '.'));
+      if (v != null && v > 0) {
+        final isIncome = RegExp(r'(قبضت|دخل|جالي)').hasMatch(c);
+        txs.add(ParsedTransactionItem(
+          type: isIncome ? 'income' : 'expense',
+          amount: v,
+          category: isIncome ? 'دخل' : 'مصروف',
+          note: _cleanClauseNote(c),
+        ));
+        return true;
+      }
+    }
+    if (amtFix != null && txs.isEmpty && debts.isNotEmpty) {
+      final v = double.tryParse(amtFix.group(1)!.replaceAll(',', '.'));
+      if (v != null && v > 0) {
+        final last = debts.removeLast();
+        debts.add(last.copyWith(amount: v));
+        return true;
+      }
+    }
     if (amtFix != null && txs.isNotEmpty) {
       final v = double.tryParse(amtFix.group(1)!.replaceAll(',', '.'));
       if (v != null) {
@@ -1818,6 +1858,13 @@ class CommandExecutionRouter {
     // -------------------------------------------------------------------------
     // B. Financial & Debt Patterns inside this isolated clause
     // -------------------------------------------------------------------------
+    // «لأ مش 200 خلّيها 250» تصحيح، مش حركة جديدة.
+    if (RegExp(r'^(?:لأ|لا|مش)\s').hasMatch(clause.trim()) &&
+        (clause.contains('خلّيها') || clause.contains('خليها'))) {
+      return;
+    }
+    // «باقي عليه 150» بيعدّ اللي فاضل، مش مصروف.
+    if (RegExp(r'باقي\s+علي(?:ه|ها|هم|هما)').hasMatch(clause)) return;
     // «من 100 لـ200» / «20 أو 21»: مدى أو اختيار، مش مبلغ ولا يوم. بنسأل.
     if (RegExp(r'\d+\s*(?:لـ|ل\b|الى|إلى|-)\s*\d+|\d+\s*أو\s*\d+')
         .hasMatch(clause)) {
@@ -1964,7 +2011,10 @@ class CommandExecutionRouter {
     final lendsTo = RegExp(r'(?:أديت|اديت|سلفت|سلفته)\s').hasMatch(clause);
     final borrowsFrom = RegExp(r'(?:خدت|أخدت|اخدت|استلفت)\s+(?:من\s+)?')
             .hasMatch(clause) &&
-        (clause.contains('من ') || clause.contains('استلفت'));
+        (clause.contains('من ') ||
+            clause.contains('استلفت') ||
+            // «وخدت منها 300»: ضمير على آخر شخص اتكلم عنه.
+            RegExp(r'خدت\s+من(?:ها|ه|هم|هما)').hasMatch(clause));
     if (lendsTo) {
       final name = _extractPersonName(clause, ['أديت', 'اديت', 'سلفت', 'لـ', 'ل']);
       debts.add(ParsedDebtItem(
