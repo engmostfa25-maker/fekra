@@ -127,13 +127,16 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                   decoration: BoxDecoration(
                     color: pulling
                         ? widget.accent
-                        : widget.accent.withValues(alpha: 0.12),
+                        : widget.accent.withValues(alpha: 0.07),
                     shape: BoxShape.circle,
                   ),
+                  // الإلغاء إجراء تاني مش أساسي: أيقونة أصغر وأخفى من زر البعت.
                   child: Icon(
                     CupertinoIcons.xmark,
-                    size: 19,
-                    color: pulling ? Colors.white : widget.accent,
+                    size: 15,
+                    color: pulling
+                        ? Colors.white
+                        : widget.accent.withValues(alpha: 0.75),
                   ),
                 ),
               ),
@@ -154,15 +157,6 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 ),
                 child: Row(
                   children: [
-                    if (widget.level != null) ...[
-                      // علامة ميرا نفسها جوه الشريط، صغيرة وبنفس نسبتها.
-                      Image.asset('assets/brand/logo_white.png',
-                          height: 16,
-                          filterQuality: FilterQuality.high,
-                          color: widget.brand,
-                          colorBlendMode: BlendMode.srcIn),
-                      const SizedBox(width: 6),
-                    ],
                     if (widget.level != null)
                       _LevelBars(level: widget.level!, pulling: pulling)
                     else

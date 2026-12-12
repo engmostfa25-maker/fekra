@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,31 +88,18 @@ class CompanionComposer extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            // توهج أزرق خفيف تحت الشريط على حافة الشاشة، بيظهر بس وقت السماع.
-            Positioned(
-              left: 6,
-              right: 6,
-              bottom: -10,
-              height: 34,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(40),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x00007AFF), Color(0x3D007AFF)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
             Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
             color: _pillFill,
             borderRadius: BorderRadius.circular(40),
-            boxShadow: _pillShadow,
+            // التوهج الأزرق هو ظل البيل نفسه بلون أزرق: بيلزق في شكله
+            // وبيتلاشى بره من غير أي حد أو مستطيل بيتشاف.
+            boxShadow: const [
+              ..._pillShadow,
+              BoxShadow(color: Color(0x24007AFF), blurRadius: 30, offset: Offset(0, 12)),
+              BoxShadow(color: Color(0x12007AFF), blurRadius: 56, offset: Offset(0, 20)),
+            ],
           ),
           // نفس ارتفاع صف الكتابة (٥٠) عشان البيل ما يتغيرش حجمه لما التسجيل
           // يبدأ، والقفلة بين الحالتين تبقى ناعمة.
