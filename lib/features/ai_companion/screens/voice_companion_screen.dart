@@ -34,6 +34,7 @@ import '../services/companion_tools.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
 import '../../ai_router/widgets/confirm_chips.dart';
+import '../widgets/brand_avatar.dart';
 import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
 import '../../../core/services/latency_probe.dart';
@@ -891,23 +892,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _sendTurn(text);
   }
 
-  Widget _brandAvatar(double size) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [_brandBlue, _brandIndigo],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(size * 0.32),
-        ),
-        // شكله هو: الرسمة بتاعته، حبر أبيض على تدرّج التطبيق.
-        child: Padding(
-          padding: EdgeInsets.all(size * 0.14),
-          child: Image.asset('assets/brand/logo_white.png', fit: BoxFit.contain),
-        ),
-      );
+  Widget _brandAvatar(double size) => BrandAvatar(size: size);
 
   @override
   Widget build(BuildContext context) {

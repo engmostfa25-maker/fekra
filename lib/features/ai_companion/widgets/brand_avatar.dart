@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+
+/// شعار التطبيق زي ما بيظهر في الشات: الرسمة بتاعته بحبر أبيض على تدرّج
+/// التطبيق. مكوّن لوحده عشان الصور والتستات تشوف نفس اللي المستخدم بيشوفه.
+class BrandAvatar extends StatelessWidget {
+  const BrandAvatar({super.key, this.size = 28});
+
+  final double size;
+
+  static const Color brandBlue = Color(0xFF007AFF);
+  static const Color brandIndigo = Color(0xFF5856D6);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [brandBlue, brandIndigo],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(size * 0.32),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(size * 0.14),
+        child: Image.asset('assets/brand/logo_white.png', fit: BoxFit.contain),
+      ),
+    );
+  }
+}
