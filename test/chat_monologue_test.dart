@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:fekra/database/app_database.dart';
+import 'package:fekra/core/utils/app_clock.dart';
 import 'package:fekra/features/ai_companion/services/companion_context.dart';
 import 'package:fekra/features/ai_companion/services/offline_layer0.dart';
 import 'package:fekra/features/ai_router/models/parsed_command_models.dart';
@@ -97,8 +98,17 @@ FekraState _state() {
   );
 }
 
+/// وقت ثابت للاختبار: 11 ديسمبر 2026، 3 العصر. الاختبار ده بيسأل عن ساعات
+/// بتتعلّم من الوقت الحالي («الساعة 8» بقت 8 بالليل)، فلو سيبناها على ساعة
+/// الجهاز النتيجة بتتغيّر بعد نص الليل. تثبيتها هنا بيخلّي النتيجة واحدة في
+/// أي ساعة يتشغّل فيها الاختبار.
+final _fixedNow = DateTime(2026, 12, 11, 15, 0);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => AppClock.freezeAt(_fixedNow));
+  tearDown(AppClock.reset);
 
   test('مونولوجات', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -106,7 +116,7 @@ void main() {
         authOptions: const AuthClientOptions(autoRefreshToken: false));
     final router = CommandExecutionRouter(supabase: client, db: db);
     final state = _state();
-    final ctx = buildCompanionContext(state, DateTime.now());
+    final ctx = buildCompanionContext(state, _fixedNow);
     final out = StringBuffer();
     var passed = 0;
 

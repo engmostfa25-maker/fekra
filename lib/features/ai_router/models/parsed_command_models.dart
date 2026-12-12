@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
+import '../../../core/utils/app_clock.dart';
 import '../../../core/utils/iso_time.dart';
 import '../../../core/utils/relative_day.dart';
 
@@ -54,7 +55,7 @@ class ParsedEventItem {
     // مفيش وقت في رد الموديل: بنحط مكان فاضي (اللحظة الحالية) ونعلّم إن
     // الوقت لازم يتأكد في شاشة المراجعة. مفيش "النهاردة + ساعة" بالسكوت.
     final rawStart = parseIsoLocal(json['start_time']);
-    final parsedStart = rawStart ?? DateTime.now();
+    final parsedStart = rawStart ?? AppClock.now();
 
     // مدة مش موجودة = المستخدم مقلش مدة. مفيش 60 افتراضية.
     final rawDuration = json['duration_minutes'];
@@ -170,7 +171,7 @@ class ParsedTransactionItem {
     this.dateNeedsConfirm = false,
     this.amountNeedsConfirm = false,
   })  : id = id ?? _uuid.v4(),
-        transactionDate = transactionDate ?? DateTime.now();
+        transactionDate = transactionDate ?? AppClock.now();
 
   factory ParsedTransactionItem.fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final txDate = parseIsoLocal(json['transaction_date']);
@@ -194,7 +195,7 @@ class ParsedTransactionItem {
   /// تاريخ الفلوس من كلام المستخدم: "صرفت ٢٠٠ امبارح" يتسجل يوم امبارح حتى
   /// لو الموديل رجّع النهاردة. ولو الكلام فيه يوم مش واضح، بنعلّم إنه يسأل.
   ParsedTransactionItem withDayFromText(String text, {DateTime? now}) {
-    final ref = now ?? DateTime.now();
+    final ref = now ?? AppClock.now();
     final day = resolveRelativeDay(text, now: ref);
     if (day != null) {
       return copyWith(transactionDate: day, dateNeedsConfirm: false);
@@ -506,7 +507,7 @@ class ParsedCommandResponse {
   }
 
   factory ParsedCommandResponse.fromJson(Map<String, dynamic> json, {DateTime? now}) {
-    final ref = now ?? DateTime.now();
+    final ref = now ?? AppClock.now();
     final rawEvents = json['events'] as List<dynamic>? ?? [];
     final rawTx = json['transactions'] as List<dynamic>? ?? [];
     final rawDebts = json['debts'] as List<dynamic>? ?? [];

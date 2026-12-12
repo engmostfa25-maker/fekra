@@ -4,8 +4,12 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fekra/core/utils/app_clock.dart';
 import 'package:fekra/database/app_database.dart';
 import 'package:fekra/features/ai_router/services/command_execution_router.dart';
+
+/// وقت ثابت للاختبار: 11 ديسمبر 2026، 3 العصر — نفس توقيت كتابة التوقعات.
+final _fixedNow = DateTime(2026, 12, 11, 15, 0);
 
 class _M {
   final String id, text;
@@ -146,12 +150,14 @@ const _monos = <_M>[
 ];
 
 void main() {
+  setUp(() => AppClock.freezeAt(_fixedNow));
+  tearDown(AppClock.reset);
   test('تواريخ', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final client = SupabaseClient('https://example.supabase.co', 'anon-key',
         authOptions: const AuthClientOptions(autoRefreshToken: false));
     final router = CommandExecutionRouter(supabase: client, db: db);
-    final now = DateTime.now();
+    final now = _fixedNow;
     final out = StringBuffer()
       ..writeln('# تواريخ')
       ..writeln()

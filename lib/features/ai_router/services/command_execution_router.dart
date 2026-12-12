@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
 import '../../../providers/fekra_provider.dart';
+import '../../../core/utils/app_clock.dart';
 import '../../../core/utils/arabic_numbers.dart';
 import '../models/parsed_command_models.dart';
 import 'local_context_builder.dart';
@@ -55,7 +56,7 @@ class CommandExecutionRouter {
     FekraState? appState,
     bool localOnly = false,
   }) async {
-    final nowIso = DateTime.now().toIso8601String();
+    final nowIso = AppClock.now().toIso8601String();
     final scopeHint = (text != null && text.trim().isNotEmpty)
         ? LocalContextBuilder.detectScope(text)
         : 'general';
@@ -344,7 +345,7 @@ class CommandExecutionRouter {
   }) {
     return _offlineFallbackParse(
       text,
-      DateTime.now().toIso8601String(),
+      AppClock.now().toIso8601String(),
       prayerTimes,
       snapshot,
     );
@@ -363,7 +364,7 @@ class CommandExecutionRouter {
     );
     return _offlineFallbackParse(
       text,
-      DateTime.now().toIso8601String(),
+      AppClock.now().toIso8601String(),
       prayerTimes,
       snapshot,
       educationStageFrom(appState?.profile.educationStage),
@@ -389,7 +390,7 @@ class CommandExecutionRouter {
     final debts = <ParsedDebtItem>[];
     final commitments = <ParsedCommitmentItem>[];
 
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     // 0. Conversational Wake / Query Intent ("هي فكرة هو أنا النهاردة عندي إيه؟", "صرفت كام النهاردة؟", "مين ليه فلوس عندي؟")
     // سؤال في آخر مونولوج ما ياكلش المواعيد والفلوس اللي قبله.

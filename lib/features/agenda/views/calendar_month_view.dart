@@ -279,9 +279,11 @@ class _DayCell extends StatelessWidget {
                     ),
                   // "+2": علامة الزائد مش موجودة في خط التطبيق، فبتطلع مربع
                   // فاضي على الموبايل. بنرسمها أيقونة بدلها.
+                  // الشارة (+N) بعرض الخلية: على 320dp الأيقونة والرقم بيزيدوا
+                  // عن العرض بـ0.4px، فمن غير الـpadding بتقعد جوّه.
                   if (events.length > 3)
                     Padding(
-                      padding: const EdgeInsets.only(right: 2),
+                      padding: EdgeInsets.zero,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [

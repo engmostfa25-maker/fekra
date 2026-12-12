@@ -1,14 +1,20 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:fekra/core/utils/app_clock.dart';
 import 'package:fekra/database/app_database.dart';
 import 'package:fekra/features/ai_router/services/command_execution_router.dart';
+
+/// وقت ثابت للاختبار: 11 ديسمبر 2026، 3 العصر — نفس التوقيت اللي اتكتبت
+/// فيه التوقعات. «الساعة 8:00» من غير ص/م بتتعلّم من الوقت الحالي.
+final _fixedNow = DateTime(2026, 12, 11, 15, 0);
 
 void main() {
   late AppDatabase db;
   late CommandExecutionRouter router;
 
   setUp(() {
+    AppClock.freezeAt(_fixedNow);
     db = AppDatabase.forTesting(NativeDatabase.memory());
     router = CommandExecutionRouter(
       supabase: SupabaseClient('https://example.supabase.co', 'anon-key'),
@@ -17,6 +23,7 @@ void main() {
   });
 
   tearDown(() async {
+    AppClock.reset();
     await db.close();
   });
 
@@ -28,7 +35,7 @@ void main() {
     expect(res.events.length, 1);
     expect(res.events.first.title, 'موعد دكتور أسنان');
     expect(res.events.first.category, 'appointment');
-    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final tomorrow = _fixedNow.add(const Duration(days: 1));
     expect(res.events.first.startTime.day, tomorrow.day);
     expect(res.events.first.startTime.hour, 20);
     expect(res.events.first.startTime.minute, 0);
