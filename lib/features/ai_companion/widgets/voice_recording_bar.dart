@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../ai_router/widgets/voice_text_capture_sheet.dart';
+
 class VoiceRecordingBar extends StatefulWidget {
   const VoiceRecordingBar({
     super.key,
@@ -157,6 +159,20 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 ),
                 child: Row(
                   children: [
+                    // الزائد بيفتح شيت التسجيل السريع اللي في التطبيق.
+                    Semantics(
+                      button: true,
+                      label: 'تسجيل سريع',
+                      child: GestureDetector(
+                        onTap: _finished ? null : () => VoiceTextCaptureSheet.show(context),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: Icon(CupertinoIcons.plus,
+                              size: 17,
+                              color: widget.brand.withValues(alpha: 0.85)),
+                        ),
+                      ),
+                    ),
                     if (widget.level != null)
                       _LevelBars(level: widget.level!, pulling: pulling)
                     else
