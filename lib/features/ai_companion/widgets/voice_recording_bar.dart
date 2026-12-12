@@ -3,6 +3,7 @@
 /// والسحب على الجنب بيلغي.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 class VoiceRecordingBar extends StatefulWidget {
@@ -17,6 +18,8 @@ class VoiceRecordingBar extends StatefulWidget {
     this.cancelDistance = 96,
     this.accent = const Color(0xFFDC2626),
     this.brand = const Color(0xFF2563EB),
+    this.level,
+    this.embedded = false,
   });
 
   /// وقت ما بدأ التسجيل، والعدّاد بيتحسب منه.
@@ -31,6 +34,13 @@ class VoiceRecordingBar extends StatefulWidget {
   final double cancelDistance;
   final Color accent;
   final Color brand;
+
+  /// مستوى المايك الحقيقي (‎-1 وهي مش بتسمع، ومن ٠ لـ١ وهي بتسمع). لما يتبعت،
+  /// النص اللي في النص بيتحول لمؤشر بيتنفس مع الكلام بدل النقطة والكلام.
+  final ValueListenable<double>? level;
+
+  /// جوه الشريط العائم: من غير خلفية ولا حدود، عشان الحاوية تفضل هي هي.
+  final bool embedded;
 
   @override
   State<VoiceRecordingBar> createState() => _VoiceRecordingBarState();
