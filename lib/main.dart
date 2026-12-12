@@ -78,8 +78,6 @@ void main() async {
   // القياس بيبدأ قبل أي حاجة، وأول فريم بيتسجل بعد runApp.
   StartupProbe.start();
   WidgetsFlutterBinding.ensureInitialized();
-  // هل النسخة الطويلة من أنيميشن الفتح اتشغلت قبل كده؟ (مرة واحدة بعد التسطيب)
-  await primeIntroPlayedFlag();
 
   try {
     await initializeDateFormatting('ar', null);
