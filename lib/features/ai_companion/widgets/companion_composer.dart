@@ -47,9 +47,9 @@ class CompanionComposer extends StatelessWidget {
 
   static const double _buttonSize = 46;
 
-  /// الحلقة لوحدها على زرار المايك، زي صورة الشات تحت ٤٨dp بالظبط: قطرها
-  /// الخارجي حوالي ٢٢ جوه دايرة ٤٦، في النص. من غير رقبة ولا كتاف.
-  static const double _markSize = 22;
+  /// الشكل الكامل على زرار المايك، من نفس الأصل اللي في الشات: ارتفاع ٢٤
+  /// جوه دايرة ٤٦، في النص، بنفس المساحة اللي المايك كان واخدها.
+  static const double _markSize = 24;
   static const double _gap = 10;
 
   @override
@@ -255,7 +255,7 @@ class CompanionComposer extends StatelessWidget {
               ),
               child: Center(
                 child: Image.asset(
-                  'assets/brand/logo_head_white.png',
+                  'assets/brand/logo_white.png',
                   height: _markSize,
                   filterQuality: FilterQuality.high,
                 ),
