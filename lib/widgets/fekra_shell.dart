@@ -547,7 +547,15 @@ class FekraBottomNav extends ConsumerWidget {
                           ),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 18),
+                        // علامة ميرا نفسها اللي في الشات، بنفس النسبة للدايرة
+                        // (٢٤ في ٤٦ ← ٢٠ في ٣٨).
+                        child: Center(
+                          child: Image.asset(
+                            'assets/brand/logo_white.png',
+                            height: 20,
+                            filterQuality: FilterQuality.high,
+                          ),
+                        ),
                       ),
                     ),
                   ),

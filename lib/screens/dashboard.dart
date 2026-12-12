@@ -130,7 +130,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 17),
+                          // نفس علامة ميرا بالظبط، بنسبة ٢٤/٤٦ من قطر الدايرة.
+                          child: Center(
+                            child: Image.asset(
+                              'assets/brand/logo_white.png',
+                              height: 19,
+                              filterQuality: FilterQuality.high,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 11),
                         Expanded(
