@@ -47,10 +47,9 @@ class CompanionComposer extends StatelessWidget {
 
   static const double _buttonSize = 46;
 
-  /// الشكل الكامل على زرار المايك. ارتفاع الرسمة نفسها ٩٧٩ من الـ٥١٢ بتاعة
-  /// الأصل، فالـ١٨ دي بتخلي الحبر حوالي ١٧.٦ داخل دايرة ٤٦ — نفس المساحة
-  /// اللي كان المايك واخدها، من غير ما الشكل يتمط لي ملي الدايرة.
-  static const double _markSize = 24;
+  /// الحلقة لوحدها على زرار المايك، زي صورة الشات تحت ٤٨dp بالظبط: قطرها
+  /// الخارجي حوالي ٢٢ جوه دايرة ٤٦، في النص. من غير رقبة ولا كتاف.
+  static const double _markSize = 22;
   static const double _gap = 10;
 
   @override
@@ -243,7 +242,7 @@ class CompanionComposer extends StatelessWidget {
               ),
               child: Center(
                 child: Image.asset(
-                  'assets/brand/logo_white.png',
+                  'assets/brand/logo_head_white.png',
                   height: _markSize,
                   filterQuality: FilterQuality.high,
                 ),
