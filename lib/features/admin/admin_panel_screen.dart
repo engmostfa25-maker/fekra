@@ -194,7 +194,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('خطأ في منح الاشتراك: $e'),
+          content: Text('مقدرتش أمنح الاشتراك. جرّب تاني.'),
           backgroundColor: const Color(0xFFEF4444),
         ),
       );

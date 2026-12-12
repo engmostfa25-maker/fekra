@@ -168,7 +168,7 @@ class _QuickSetupWizardScreenState extends ConsumerState<QuickSetupWizardScreen>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('حدث خطأ أثناء الحفظ: $e')),
+          SnackBar(content: Text('مقدرتش أحفظ. جرّب تاني.')),
         );
       }
     } finally {

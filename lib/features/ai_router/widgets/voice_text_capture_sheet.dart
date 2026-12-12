@@ -689,7 +689,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
             if (scContext.mounted) {
               ScaffoldMessenger.of(scContext).showSnackBar(
                 SnackBar(
-                  content: Text('حدث خطأ أثناء الحفظ: $e',
+                  content: Text('مقدرتش أحفظ. جرّب تاني.',
                       style: const TextStyle(fontFamily: 'Cairo')),
                   backgroundColor: const Color(0xFFEF4444),
                 ),

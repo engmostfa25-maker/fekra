@@ -404,7 +404,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('التصدير فشل: $e', style: vaultStyle(12))),
+        SnackBar(content: Text('التصدير فشل. جرّب تاني.', style: vaultStyle(12))),
       );
     }
   }

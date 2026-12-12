@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -68,42 +69,46 @@ class CompanionComposer extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         border: Border(
-            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
+            top: BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: 0.6))),
       ),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ValueListenableBuilder<String?>(
-            valueListenable: LatencyProbe.lastLine,
-            builder: (context, latencyLine, _) {
-              if (latencyLine == null) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: GestureDetector(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: latencyLine));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('اتنسخ',
-                            style: TextStyle(fontFamily: 'Cairo')),
-                        duration: Duration(seconds: 1),
+          // سطر القياس ده بتاعنا إحنا، مش بتاع المستخدم. في الريليز الشرط ده
+          // ثابت false فالسطر كله بيتشال من الـ build.
+          if (LatencyProbe.readoutsEnabled)
+            ValueListenableBuilder<String?>(
+              valueListenable: LatencyProbe.lastLine,
+              builder: (context, latencyLine, _) {
+                if (latencyLine == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: GestureDetector(
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: latencyLine));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('اتنسخ',
+                              style: TextStyle(fontFamily: 'Cairo')),
+                          duration: Duration(seconds: 1),
+                        ),
+                      );
+                    },
+                    child: Text(
+                      latencyLine,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
                       ),
-                    );
-                  },
-                  child: Text(
-                    latencyLine,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           if (caption != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -149,7 +154,8 @@ class CompanionComposer extends StatelessWidget {
         filled: true,
         fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(24),
           borderSide: BorderSide.none,

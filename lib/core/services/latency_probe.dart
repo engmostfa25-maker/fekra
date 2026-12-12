@@ -10,8 +10,17 @@ class LatencyProbe {
 
   static const String _tag = 'FekraLatency';
 
-  /// آخر سطر مقروء/متنسخ للمستخدم.
+  /// آخر سطر مقروء/متنسخ — للتطوير بس. في الريليز السطر ده مش بيتحسب أصلاً،
+  /// عشان ما يتكتبش على شاشة المستخدم زي ما حصل.
   static final ValueNotifier<String?> lastLine = ValueNotifier<String?>(null);
+
+  /// للاختبارات بس: بتخلي الاختبار يشوف الشكل اللي الريليز بيطلع بيه من غير
+  /// ما نستنى build كامل. في الريليز السطر اللي تحت بيتشال وقت الـ compile.
+  @visibleForTesting
+  static bool hideReadoutsForTest = false;
+
+  /// السطر بيتشاف ويتحسب في الـ debug بس.
+  static bool get readoutsEnabled => kDebugMode && !hideReadoutsForTest;
 
   static final Map<String, int> _marks = <String, int>{};
 
@@ -64,8 +73,11 @@ class LatencyProbe {
         ? 'end_of_speech'
         : (_marks.containsKey('transcript')
             ? 'transcript'
-            : (_marks.containsKey('turn_start') ? 'turn_start' : 'request_sent'));
-    final end = _marks.containsKey('first_audio') ? 'first_audio' : 'reply_received';
+            : (_marks.containsKey('turn_start')
+                ? 'turn_start'
+                : 'request_sent'));
+    final end =
+        _marks.containsKey('first_audio') ? 'first_audio' : 'reply_received';
     final stt = _delta('end_of_speech', 'transcript');
     final model = _delta('request_sent', 'reply_received');
     final tts = _delta('tts_start', 'first_audio');
@@ -79,7 +91,7 @@ class LatencyProbe {
       'total=${total}ms',
     ];
     final line = 'قياس الرد: ${parts.join('  ')}';
-    lastLine.value = line;
+    if (readoutsEnabled) lastLine.value = line;
     debugPrint('$_tag ${parts.join(' ')}');
     // نفس حقول الطلب + اللي عرفناه بعد الرد، عشان الـ patch ما يمسحش اللي
     // اتبعت جوه الطلب.
