@@ -83,7 +83,29 @@ class CompanionComposer extends StatelessWidget {
       // جوه البيل بدل ما يستبدل الشريط كله، فالشكل ما بيتنطش.
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Container(
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // توهج أزرق خفيف تحت الشريط على حافة الشاشة، بيظهر بس وقت السماع.
+            Positioned(
+              left: 6,
+              right: 6,
+              bottom: -10,
+              height: 34,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(40),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00007AFF), Color(0x3D007AFF)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
             color: _pillFill,
@@ -103,6 +125,8 @@ class CompanionComposer extends StatelessWidget {
             level: micLevel,
           ),
           ),
+            ),
+          ],
         ),
       );
     }

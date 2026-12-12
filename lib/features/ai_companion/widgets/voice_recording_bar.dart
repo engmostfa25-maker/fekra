@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 class VoiceRecordingBar extends StatefulWidget {
@@ -130,8 +131,8 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.delete_outline,
-                    size: 21,
+                    CupertinoIcons.xmark,
+                    size: 19,
                     color: pulling ? Colors.white : widget.accent,
                   ),
                 ),
@@ -153,6 +154,15 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 ),
                 child: Row(
                   children: [
+                    if (widget.level != null) ...[
+                      // علامة ميرا نفسها جوه الشريط، صغيرة وبنفس نسبتها.
+                      Image.asset('assets/brand/logo_white.png',
+                          height: 16,
+                          filterQuality: FilterQuality.high,
+                          color: widget.brand,
+                          colorBlendMode: BlendMode.srcIn),
+                      const SizedBox(width: 6),
+                    ],
                     if (widget.level != null)
                       _LevelBars(level: widget.level!, pulling: pulling)
                     else
@@ -169,7 +179,9 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                       child: Text(
                         pulling
                             ? 'سيب عشان تلغي'
-                            : (widget.level != null ? 'بسمعك...' : widget.caption),
+                            : (widget.level != null
+                                ? 'اسألني...'
+                                : widget.caption),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
