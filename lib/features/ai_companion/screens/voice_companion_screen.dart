@@ -902,7 +902,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           ),
           borderRadius: BorderRadius.circular(size * 0.32),
         ),
-        child: Icon(CupertinoIcons.sparkles, color: Colors.white, size: size * 0.52),
+        // شكله هو: الرسمة بتاعته، حبر أبيض على تدرّج التطبيق.
+        child: Padding(
+          padding: EdgeInsets.all(size * 0.14),
+          child: Image.asset('assets/brand/logo_white.png', fit: BoxFit.contain),
+        ),
       );
 
   @override
