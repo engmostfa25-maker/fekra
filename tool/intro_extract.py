@@ -71,8 +71,8 @@ def ink_polys(gray, eps=0.9, min_area=12.0):
     """His ink as filled outlines, holes included."""
     thr = otsu(gray)
     mask = gray < thr
-    # a light close only: fills the lighter middle of a marker stroke without
-    # fusing separate loops together
+    # A light close only: it fills the lighter middle of a marker stroke without
+    # fusing the separate loops of the head scribble into one blob.
     mask = ndimage.binary_closing(mask, structure=np.ones((3, 3), bool))
     fig = plt.figure()
     ax = fig.add_subplot(111)

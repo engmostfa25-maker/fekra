@@ -75,6 +75,8 @@ void overlayMain() => runFloatingOverlay();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // هل النسخة الطويلة من أنيميشن الفتح اتشغلت قبل كده؟ (مرة واحدة بعد التسطيب)
+  await primeIntroPlayedFlag();
 
   try {
     await initializeDateFormatting('ar', null);
