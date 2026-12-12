@@ -24,6 +24,88 @@ class GeminiTtsService {
   /// so the reply starts with silence and the first word lands after it.
   static const int leadInMs = 300;
 
+  /// أقصى وقت نستنى فيه مسار الصوت. لو عدّى، بنقول الرد برضه ونسجّل إن
+  /// البوابة هي اللي فتحته، عشان التيرن ما يعلّقش لو الراوت اتزنق.
+  static const Duration routeTimeout = Duration(seconds: 2);
+
+  /// بوّابة المسار في الاختبارات: بنستبدل الـpre-roll بمحاكاة بتاخد وقت.
+  @visibleForTesting
+  static Future<void> Function()? preRollOverride;
+
+  /// أول جملة مش بتتقال غير لما مسار الصوت يبقى شغال فعلاً.
+  ///
+  /// المشكلة اللي بتحصل على الموبايل: بعد ما المستخدم يخلص كلام، السماعة
+  /// بترجع من مسار المايك. أي صوت بيتشغّل في اللحظة دي بيضيع، وأول كلمة في
+  /// الرد كانت بتضيع معاه. الصمت اللي في أول الملف (leadInMs) كان بيغطي
+  /// جزء من التحويل، ومدة ثابتة مش ضمان: على أجهزة التحويل فيها بياخد
+  /// أطول، فأول جملة كانت بتتبلع.
+  ///
+  /// هنا بنستنى حاجة تحصل فعلاً: بنشغّل [preRoll] (سكوت قصير) ونستنى
+  /// تشغيله يخلص. لما التشغيل يخلص يبقى المسار شغال ومفيش حاجة هتضيع،
+  /// وبعدها بنبدأ الرد. لو عدّى [routeTimeout] بنكمّل برضه وبنسجّل.
+  @visibleForTesting
+  static Future<bool> startFirstSentence({
+    required Future<void> Function() preRoll,
+    required Future<void> Function() start,
+    Duration timeout = routeTimeout,
+    void Function()? onTimeout,
+  }) async {
+    var routeLive = true;
+    try {
+      await preRoll().timeout(timeout);
+    } on TimeoutException {
+      routeLive = false;
+      onTimeout?.call();
+    } catch (e) {
+      routeLive = false;
+      debugPrint('TTS pre-roll failed, playing anyway: $e');
+    }
+    await start();
+    return routeLive;
+  }
+
+  /// سكوت قصير بنفس مسار الصوت، بنستنى تشغيله يخلص.
+  static Future<void> _preRoll(AudioPlayer player) async {
+    if (player.state == PlayerState.playing ||
+        player.state == PlayerState.paused) {
+      await player.stop();
+    }
+    final silent = _silentWav(const Duration(milliseconds: 120));
+    final done = player.onPlayerComplete.first;
+    await player.setSource(BytesSource(silent, mimeType: 'audio/wav'));
+    await player.resume();
+    await done;
+  }
+
+  /// WAV ساكت (PCM 16-bit مونو) بطول [d]، بنستخدمه في الـpre-roll.
+  @visibleForTesting
+  static Uint8List _silentWav(Duration d, {int rate = 24000}) {
+    final frames = (rate * d.inMilliseconds / 1000).round();
+    final dataLen = frames * 2;
+    final out = Uint8List(44 + dataLen);
+    final bd = ByteData.sublistView(out);
+    void ascii(int at, String v) {
+      for (var i = 0; i < v.length; i++) {
+        out[at + i] = v.codeUnitAt(i);
+      }
+    }
+
+    ascii(0, 'RIFF');
+    bd.setUint32(4, out.length - 8, Endian.little);
+    ascii(8, 'WAVE');
+    ascii(12, 'fmt ');
+    bd.setUint32(16, 16, Endian.little);
+    bd.setUint16(20, 1, Endian.little);
+    bd.setUint16(22, 1, Endian.little);
+    bd.setUint32(24, rate, Endian.little);
+    bd.setUint32(28, rate * 2, Endian.little);
+    bd.setUint16(32, 2, Endian.little);
+    bd.setUint16(34, 16, Endian.little);
+    ascii(36, 'data');
+    bd.setUint32(40, dataLen, Endian.little);
+    return out;
+  }
+
   /// Media playback that takes audio focus like a spoken reply, not a
   /// notification. Applied once, before the first reply is prepared, so the
   /// phone is not still in the voice-call route the microphone left it in.
@@ -341,12 +423,18 @@ class GeminiTtsService {
           }
         }
         if (i == 0) {
-          if (player.state == PlayerState.playing ||
-              player.state == PlayerState.paused) {
-            await player.stop();
-          }
-          onStart?.call();
-          announced = true;
+          // مش بنبدأ الرد غير لما المسار يبقى شغال: pre-roll قصير بنستنى
+          // تشغيله يخلص، بدل ما نعتمد على مدة صمت ثابتة.
+          await startFirstSentence(
+            preRoll: preRollOverride ?? () => _preRoll(player!),
+            start: () async {
+              onStart?.call();
+              announced = true;
+            },
+            onTimeout: () => debugPrint(
+                'TTS: route not live after ${routeTimeout.inMilliseconds}ms, '
+                'playing anyway'),
+          );
         }
         await player.setSource(BytesSource(bytes, mimeType: 'audio/wav'));
         if (token != _token) return true;
