@@ -1132,12 +1132,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AuroraAvatar(
-              state: _isListening
-                  ? AvatarState.listening
-                  : (_isSending ? AvatarState.thinking : AvatarState.idle),
-              size: 120,
-            ),
+            // علامة ميرا بدل الوش البنفسجي: نفس الرسمة بحبره الأسود زي ما
+            // رسمها، على ارتفاع ١٢٠ (أطول من ٢٤ في الشريط، ولسه علامة مش زرار).
+            Image.asset('assets/brand/logo.png', height: 120),
             const SizedBox(height: 18),
             Text('أنا هنا أسمعك',
                 style: theme.textTheme.headlineSmall
