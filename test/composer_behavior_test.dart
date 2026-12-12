@@ -52,9 +52,9 @@ void main() {
         onSend: () => sent++,
         onMic: () => mic++));
     await tester.pump();
-    expect(find.byIcon(CupertinoIconsShim.mic), findsOneWidget);
+    expect(find.byTooltip('اتكلم مع ميرا'), findsOneWidget);
     expect(find.byIcon(CupertinoIconsShim.arrowUp), findsNothing);
-    await tester.tap(find.byIcon(CupertinoIconsShim.mic));
+    await tester.tap(find.byTooltip('اتكلم مع ميرا'));
     expect(mic, 1);
     expect(sent, 0);
   });
@@ -84,6 +84,7 @@ void main() {
     expect(find.byIcon(CupertinoIconsShim.arrowUp), findsNothing);
     await tester.tap(find.byTooltip('ميرا بترد'));
     expect(sent, 0, reason: 'ضغطة زيادة وهي بترد مش بتبعت تاني');
+    // المايك اللي في المربع نفسه (مش الزرار الدائري، اللي بقى عليه الشكل).
     await tester.tap(find.byIcon(CupertinoIconsShim.mic));
     expect(mic, 1, reason: 'المايك بيفضل شغال عشان تقدر تتكلم فوقها');
   });
