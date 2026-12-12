@@ -22,7 +22,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       icon: CupertinoIcons.mic_fill,
       accentColor: Color(0xFF007AFF),
       gradient: [Color(0xFF007AFF), Color(0xFF5856D6)],
-      badgeText: '«كان يوم طويل، بس خلصت أول خطوة من هدفي»',
+      badgeText: '"كان يوم طويل، بس خلصت أول خطوة من هدفي"',
       featureTag: 'يوميات ومتابعة شخصية بالصوت',
     ),
     _OnboardingSlideData(

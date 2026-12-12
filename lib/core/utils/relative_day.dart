@@ -1,7 +1,7 @@
 /// اليوم من كلام المستخدم، مش من رد الموديل.
 ///
-/// «صرفت ٢٠٠ امبارح» لازم يتسجل يوم امبارح. قبل كده الموديل مكنش عنده
-/// «امبارح» في قايمة الأيام النسبية، وكان بيرجّع النهاردة، والتطبيق كان
+/// "صرفت ٢٠٠ امبارح" لازم يتسجل يوم امبارح. قبل كده الموديل مكنش عنده
+/// "امبارح" في قايمة الأيام النسبية، وكان بيرجّع النهاردة، والتطبيق كان
 /// بياخد كلامه ويسكت. القاعدة هنا: اللي المستخدم قاله هو اللي يتسجل.
 library;
 
@@ -83,7 +83,7 @@ String normalizeDayText(String text) {
 List<String> _tokens(String text) =>
     normalizeDayText(text).split(' ').where((t) => t.isNotEmpty).toList();
 
-/// كل الأيام المذكورة في الكلام. «اول امبارح» بيتحسب يوم واحد مش اتنين.
+/// كل الأيام المذكورة في الكلام. "اول امبارح" بيتحسب يوم واحد مش اتنين.
 List<RelativeDayKind> relativeDaysIn(String text) {
   final tokens = _tokens(text);
   final found = <RelativeDayKind>[];
@@ -107,7 +107,7 @@ List<RelativeDayKind> relativeDaysIn(String text) {
 }
 
 /// اليوم اللي الكلام بيقصده، أو null لو مفيش يوم واضح.
-/// كلام فيه أكتر من يوم مختلف («امبارح و٥٠ النهاردة») بيرجع null: بنسيب
+/// كلام فيه أكتر من يوم مختلف ("امبارح و٥٠ النهاردة") بيرجع null: بنسيب
 /// كل بند على حاله بدل ما نطبّق يوم واحد على الكل.
 RelativeDayKind? detectRelativeDay(String text) {
   final kinds = relativeDaysIn(text).toSet();
@@ -119,7 +119,7 @@ RelativeDayKind? detectRelativeDay(String text) {
 DateTime? resolveRelativeDay(String text, {required DateTime now}) {
   final kind = detectRelativeDay(text);
   if (kind == null) {
-    // «يوم 15»: يوم الشهر نفسه — الشهر ده لو لسه جاي، وإلا اللي بعده.
+    // "يوم 15": يوم الشهر نفسه — الشهر ده لو لسه جاي، وإلا اللي بعده.
     final dom = RegExp(r'(?:يوم|في يوم)\s*(\d{1,2})(?!\s*[:.])').firstMatch(text);
     if (dom != null) {
       final d = int.tryParse(dom.group(1) ?? '') ?? 0;

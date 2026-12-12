@@ -16,19 +16,19 @@ class ParsedEventItem {
   final int durationMinutes;
   final String reminderType; // 'notification', 'voice_call'
 
-  /// تذكيرات زيادة على الميعاد، بالدقايق قبل معاده. «فكرني قبلها بأسبوع»
+  /// تذكيرات زيادة على الميعاد، بالدقايق قبل معاده. "فكرني قبلها بأسبوع"
   /// بيضيف 10080 هنا، ومش بيشيل التذكير الأصلي.
   final List<int> reminderOffsetsMinutes;
 
   /// قاعدة التكرار اللي طلعت من كلامه: daily / weekly / monthly / weekday name.
   final String? recurrenceRule;
 
-  /// الجملة قالت «الساعة» بس الرقم اللي بعدها مش مقروء. الوقت اللي في
+  /// الجملة قالت "الساعة" بس الرقم اللي بعدها مش مقروء. الوقت اللي في
   /// [startTime] مجرد مكان فاضي، ولازم المستخدم يختار الوقت في شاشة
   /// المراجعة قبل الحفظ. وقت غلط أوحش من وقت ناقص.
   final bool timeNeedsConfirm;
 
-  /// true = المستخدم مقلش مدة، فالشاشة بتقول «مش محددة» وتطلبها منه.
+  /// true = المستخدم مقلش مدة، فالشاشة بتقول "مش محددة" وتطلبها منه.
   final bool durationNeedsConfirm;
 
   ParsedEventItem({
@@ -52,7 +52,7 @@ class ParsedEventItem {
     // الوقت بيرجع من الموديل بـ "+02:00" أو "Z"؛ لازم يرجع لساعة الجهاز
     // قبل أي عرض، وإلا الشاشة بتطبع ساعة UTC (12:05 بقت 10:05).
     // مفيش وقت في رد الموديل: بنحط مكان فاضي (اللحظة الحالية) ونعلّم إن
-    // الوقت لازم يتأكد في شاشة المراجعة. مفيش «النهاردة + ساعة» بالسكوت.
+    // الوقت لازم يتأكد في شاشة المراجعة. مفيش "النهاردة + ساعة" بالسكوت.
     final rawStart = parseIsoLocal(json['start_time']);
     final parsedStart = rawStart ?? DateTime.now();
 
@@ -151,7 +151,7 @@ class ParsedTransactionItem {
   final String note;
   final DateTime transactionDate;
 
-  /// اليوم مش معروف: الجملة قالت حاجة زي «الشهر اللي فات»، أو رد الموديل
+  /// اليوم مش معروف: الجملة قالت حاجة زي "الشهر اللي فات"، أو رد الموديل
   /// مجاش فيه تاريخ. بنسأل بدل ما نحسب النهاردة بالسكوت.
   final bool dateNeedsConfirm;
 
@@ -191,7 +191,7 @@ class ParsedTransactionItem {
     );
   }
 
-  /// تاريخ الفلوس من كلام المستخدم: «صرفت ٢٠٠ امبارح» يتسجل يوم امبارح حتى
+  /// تاريخ الفلوس من كلام المستخدم: "صرفت ٢٠٠ امبارح" يتسجل يوم امبارح حتى
   /// لو الموديل رجّع النهاردة. ولو الكلام فيه يوم مش واضح، بنعلّم إنه يسأل.
   ParsedTransactionItem withDayFromText(String text, {DateTime? now}) {
     final ref = now ?? DateTime.now();
@@ -264,7 +264,7 @@ class ParsedCommitmentItem {
   /// إجمالي الحاجة اللي اتقسمت (مثلاً تمن التليفون). صفر يعني مش معروف.
   final double totalAmount;
 
-  /// عدد الشهور مش معروف: بنسأل «على كام شهر؟» بدل ما نفترض 12.
+  /// عدد الشهور مش معروف: بنسأل "على كام شهر؟" بدل ما نفترض 12.
   final bool needsMonths;
 
   ParsedCommitmentItem({
@@ -324,7 +324,7 @@ class ParsedDebtItem {
   final double amount;
   final DateTime? dueDate;
   final String? note;
-  /// الوضع اللي حصلت فيه العملية («قاعدين على القهوة»). السيرفر بيرجّعها في
+  /// الوضع اللي حصلت فيه العملية ("قاعدين على القهوة"). السيرفر بيرجّعها في
   /// situation_mark، ولو ما رجّعهاش بنفصلها من الجملة نفسها في الشيت.
   final String? situationMark;
 
@@ -434,7 +434,7 @@ class ParsedCommandResponse {
   /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
   final String? mergeNote;
 
-  /// «الغيه» / «الغي ميعاد الدكتور»: اسم الميعاد اللي بيتلغي. الشاشة هي اللي
+  /// "الغيه" / "الغي ميعاد الدكتور": اسم الميعاد اللي بيتلغي. الشاشة هي اللي
   /// بتلاقيه في التقويم وتلغيه، والتحليل مش بينشئ حاجة مكانه.
   final String? cancelTitle;
 

@@ -117,7 +117,7 @@ class KidScreen extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: kKidsLine),
                   ),
-                  child: Text('لسه مفيش حصص. دوس «+ حصة» وتكتب المادة والمدرس والمكان واليوم والساعة.',
+                  child: Text('لسه مفيش حصص. دوس "+ حصة" وتكتب المادة والمدرس والمكان واليوم والساعة.',
                       style: kidsStyle(11.5, color: kKidsMuted)),
                 ),
               for (final l in lessons) ...[
@@ -210,11 +210,11 @@ class KidScreen extends ConsumerWidget {
                     Text(
                       monthly > 0
                           ? 'دروس ${k.name}، ${monthly.toStringAsFixed(0)} $cur، كل شهر (مصروف متكرر)'
-                          : 'لسه مفيش حصص «كل شهر»، فمفيش سطر شهري.',
+                          : 'لسه مفيش حصص "كل شهر"، فمفيش سطر شهري.',
                       style: kidsStyle(11.5),
                     ),
                     const SizedBox(height: 2),
-                    Text('بيتسجل لما تدوس «دفعت دروس الشهر»، مش لوحده.',
+                    Text('بيتسجل لما تدوس "دفعت دروس الشهر"، مش لوحده.',
                         style: kidsStyle(10.5, color: kKidsMuted)),
                   ],
                 ),
@@ -507,7 +507,7 @@ Future<void> showKidLessonSheet(
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '«كل شهر» هي الافتراضي لو ما اخترتش حاجة، عشان اللي مش بيفتح الإعدادات يلاقيها مظبوطة.',
+                        '"كل شهر" هي الافتراضي لو ما اخترتش حاجة، عشان اللي مش بيفتح الإعدادات يلاقيها مظبوطة.',
                         style: kidsStyle(10.5, color: kKidsMuted),
                       ),
                     ],
@@ -542,8 +542,8 @@ Future<void> showKidLessonSheet(
                       const SizedBox(height: 4),
                       Text(
                         billing == KidLesson.billingMonthly
-                            ? 'دروس ${kid?.name ?? ''}، ${amountCtrl.text.trim().isEmpty ? 'المبلغ' : amountCtrl.text.trim()} $cur، كل شهر، لما تدوس «دفعت دروس الشهر».'
-                            : '${subjectCtrl.text.trim().isEmpty ? 'الحصة' : subjectCtrl.text.trim()}، ${amountCtrl.text.trim().isEmpty ? 'المبلغ' : amountCtrl.text.trim()} $cur، كل جلسة، لما تدوس «دفعت الجلسة».',
+                            ? 'دروس ${kid?.name ?? ''}، ${amountCtrl.text.trim().isEmpty ? 'المبلغ' : amountCtrl.text.trim()} $cur، كل شهر، لما تدوس "دفعت دروس الشهر".'
+                            : '${subjectCtrl.text.trim().isEmpty ? 'الحصة' : subjectCtrl.text.trim()}، ${amountCtrl.text.trim().isEmpty ? 'المبلغ' : amountCtrl.text.trim()} $cur، كل جلسة، لما تدوس "دفعت الجلسة".',
                         style: kidsStyle(11.5),
                       ),
                     ],

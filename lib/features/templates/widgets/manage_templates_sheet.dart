@@ -68,7 +68,7 @@ Future<void> showManageTemplatesSheet(
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Text(
-                        'مفيش قوالب لسه. اكتب العملية عادي، وبعدها دوس «احفظ كقالب».',
+                        'مفيش قوالب لسه. اكتب العملية عادي، وبعدها دوس "احفظ كقالب".',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: 'Cairo',
@@ -205,7 +205,7 @@ Future<void> _confirmDelete(
       content: Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
-          '«${t.name}» هيتشال من القوالب. اللي اتسجل بالقالب قبل كده مش بيتأثر.',
+          '"${t.name}" هيتشال من القوالب. اللي اتسجل بالقالب قبل كده مش بيتأثر.',
           style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
         ),
       ),

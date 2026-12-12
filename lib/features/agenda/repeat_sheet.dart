@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'recurrence.dart';
 
 /// بترجع القاعدة اللي اختارها، أو null لو قفل الشيت من غير اختيار.
-/// [Recurrence.none] معناها «وقّف التكرار».
+/// [Recurrence.none] معناها "وقّف التكرار".
 Future<Recurrence?> showRepeatSheet(
   BuildContext context, {
   required Recurrence current,

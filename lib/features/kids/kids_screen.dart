@@ -82,7 +82,7 @@ class KidsScreen extends ConsumerWidget {
                               Text('لسه مفيش ولد في القسم',
                                   style: kidsStyle(14, weight: FontWeight.w700)),
                               const SizedBox(height: 4),
-                              Text('دوس «+ ولد» وتكتب اسمه، وبعدها تضيف حصصه وفلوسها.',
+                              Text('دوس "+ ولد" وتكتب اسمه، وبعدها تضيف حصصه وفلوسها.',
                                   textAlign: TextAlign.center,
                                   style: kidsStyle(11.5, color: kKidsMuted)),
                             ],

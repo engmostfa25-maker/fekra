@@ -52,7 +52,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _selectedDay;
   late DateTime _timelineStart;
 
-  /// الوقت اللي الشاشة بتحسب بيه كل حاجة (النهارده، الشهر، «دلوقتي»).
+  /// الوقت اللي الشاشة بتحسب بيه كل حاجة (النهارده، الشهر، "دلوقتي").
   DateTime get _now => widget.clock?.call() ?? DateTime.now();
 
   @override

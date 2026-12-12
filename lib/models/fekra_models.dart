@@ -143,7 +143,7 @@ class FekraEvent {
   /// تاريخ النسخة اللي الاستثناء بيخصها (يوم فقط، من غير ساعة).
   final DateTime? occurrenceDate;
 
-  /// استثناء بمعنى «النسخة دي مش موجودة».
+  /// استثناء بمعنى "النسخة دي مش موجودة".
   final bool isSkipped;
 
   const FekraEvent({
@@ -517,13 +517,13 @@ class AppSettings {
   final bool linkedPhone;
   // 7. Appearance & Subscription
   final String themeMode; // 'light' | 'dark' | 'system'
-  /// الشكل اللي «مواعيدي» بتفتح بيه: calendar | list | kanban | timeline.
+  /// الشكل اللي "مواعيدي" بتفتح بيه: calendar | list | kanban | timeline.
   /// فاضي = المستخدم لسه ما اختارش، والشاشة بتفتح على الافتراضي بتاعها.
   final String agendaViewMode;
   final bool isPro;
 
-  /// خطوة «خلّي ميرا تعرفك» اتفتحت مرة بعد التسجيل. مش شرط اكتمال
-  /// البروفايل: الشيت اختياري وبيتقفل بـ«بعدين».
+  /// خطوة "خلّي ميرا تعرفك" اتفتحت مرة بعد التسجيل. مش شرط اكتمال
+  /// البروفايل: الشيت اختياري وبيتقفل بـ"بعدين".
   final bool profileIntroSeen;
 
   /// موجز فكرة اليومي: إشعار واحد كل يوم في الوقت اللي يختاره المستخدم.
@@ -544,7 +544,7 @@ class AppSettings {
   /// نص الليل (450 = 7:30 ص). الوجبة اللي مش هنا بتاخد الوقت المحسوب.
   final Map<String, int> mealCustomMinutes;
 
-  /// تعديلات على وجبة يوم واحد بس: المفتاح «الوجبة|YYYY-MM-DD» والقيمة
+  /// تعديلات على وجبة يوم واحد بس: المفتاح "الوجبة|YYYY-MM-DD" والقيمة
   /// دقايق من نص الليل. ده استثناء على نسخة واحدة، والأساس بيفضل زي ما هو.
   final Map<String, int> mealDayOverrides;
 

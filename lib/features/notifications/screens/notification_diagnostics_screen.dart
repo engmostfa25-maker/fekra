@@ -7,7 +7,7 @@ import '../../ai_router/services/smart_reminder_service.dart';
 import '../services/notification_diagnostics.dart';
 import '../services/notification_ledger.dart';
 
-/// شاشة «تشخيص التنبيهات».
+/// شاشة "تشخيص التنبيهات".
 ///
 /// بتقرا حالة الموبايل الحقيقية: إذن التنبيهات، المنبهات الدقيقة، البطارية،
 /// القنوات وصوتها، وكام تنبيه متظبط فعلاً وأقرب واحد إمتى. الغرض إن أي حد
@@ -116,7 +116,7 @@ class _NotificationDiagnosticsScreenState
           title: const Text('اتظبط تنبيه بعد دقيقة',
               style: TextStyle(fontFamily: 'Cairo')),
           content: const Text(
-            'اقفل التطبيق خالص من الريسنت واستنى دقيقة. لو التنبيه وصلك، يبقى التنبيهات شغالة والتطبيق مقفول. لو موصلش، ارجع للشاشة دي وشوف «آخر خطأ».',
+            'اقفل التطبيق خالص من الريسنت واستنى دقيقة. لو التنبيه وصلك، يبقى التنبيهات شغالة والتطبيق مقفول. لو موصلش، ارجع للشاشة دي وشوف "آخر خطأ".',
             textAlign: TextAlign.right,
             style: TextStyle(fontFamily: 'Cairo'),
           ),
@@ -262,7 +262,7 @@ class _NotificationDiagnosticsScreenState
     required String value,
     String? actionLabel,
     VoidCallback? onAction,
-    /// «لسه مش موجودة» مش عطل، فالسطر بيتعرض رمادي هادي مش أحمر.
+    /// "لسه مش موجودة" مش عطل، فالسطر بيتعرض رمادي هادي مش أحمر.
     bool neutral = false,
   }) {
     final Color color = neutral

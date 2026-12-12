@@ -586,7 +586,7 @@ class PersonLedgerScreen extends ConsumerWidget {
         );
   }
 
-  /// «النهارده 7:40 م» لو نفس اليوم، وغير كده التاريخ والساعة.
+  /// "النهارده 7:40 م" لو نفس اليوم، وغير كده التاريخ والساعة.
   String _occurredLabel(DateTime t) {
     final now = DateTime.now();
     final sameDay = t.year == now.year && t.month == now.month && t.day == now.day;

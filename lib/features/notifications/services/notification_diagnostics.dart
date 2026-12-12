@@ -152,7 +152,7 @@ class NotificationDiagnostics {
     }
     final blockedChannel = channels.where((c) => c.blocked).toList();
     if (blockedChannel.isNotEmpty) {
-      return 'قناة «${blockedChannel.first.label}» مقفولة من إعدادات التنبيهات';
+      return 'قناة "${blockedChannel.first.label}" مقفولة من إعدادات التنبيهات';
     }
     if (pendingCount == 0) {
       return 'مفيش ولا تنبيه متظبط في النظام دلوقتي';
@@ -177,7 +177,7 @@ class NotificationDiagnostics {
     }
     for (final c in channels) {
       if (c.exists && c.importance > 0 && !c.hasSound) {
-        out.add('قناة «${c.label}» من غير صوت');
+        out.add('قناة "${c.label}" من غير صوت');
       }
     }
     return out;
@@ -193,7 +193,7 @@ class NotificationDiagnostics {
   }
 
   /// أيديهات التنبيهات اللي لسه في طابور النظام. دي أفضل إشارة عندنا على
-  /// «ضربت ولا لأ»: النظام بيفضل شايلها لحد ما ينفّذها.
+  /// "ضربت ولا لأ": النظام بيفضل شايلها لحد ما ينفّذها.
   static Future<Set<int>> pendingIds() async {
     try {
       final plugin = FlutterLocalNotificationsPlugin();

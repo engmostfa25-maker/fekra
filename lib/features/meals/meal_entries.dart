@@ -7,7 +7,7 @@ import '../../models/fekra_models.dart';
 import '../agenda/agenda_expander.dart' show dayKey;
 import 'meal_time_planner.dart';
 
-/// مفتاح استثناء وجبة في يوم: «lunch|2026-12-15»
+/// مفتاح استثناء وجبة في يوم: "lunch|2026-12-15"
 String mealOverrideKey(String slotKey, DateTime day) =>
     '$slotKey|${dayKey(day)}';
 

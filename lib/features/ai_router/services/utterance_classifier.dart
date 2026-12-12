@@ -3,7 +3,7 @@ import '../../../../models/fekra_models.dart';
 /// نوع الكلام: صحه، عمل، دراسه، رفاهيه، أو مصلحه شخصيه.
 ///
 /// الفكره إن التصنيف مايتسابش للموديل لوحده. الموديل بيرجع نص حر، ولو جه غامض
-/// أو غلط (زي ما حوّل «عندي دكتور» لرفاهيه) التطبيق بيصنّف محليًا من الكلمات
+/// أو غلط (زي ما حوّل "عندي دكتور" لرفاهيه) التطبيق بيصنّف محليًا من الكلمات
 /// نفسها. التصنيف ما بيكتبش حاجه ولا بيعمل حاجه: بيوصف بس.
 enum UtteranceKind { medical, work, study, leisure, personal }
 
@@ -204,7 +204,7 @@ UtteranceParts decomposeUtterance(String text, {UtteranceKind? modelHint}) {
 ///
 /// التصنيفات القديمة (appointment/class_lesson/study_session/career_skill/
 /// general) مالهاش مقابل مباشر، فبنتعامل معاها كتلميح ونصنّف من الكلمات.
-/// كده «موعد دكتور» بيتحول صحة و«كورة» بيتحول رفاهية بدل ما الاتنين
+/// كده "موعد دكتور" بيتحول صحة و"كورة" بيتحول رفاهية بدل ما الاتنين
 /// يبقوا نفس الحاجة.
 EventType eventTypeForStored(String category, {String title = ''}) {
   switch (category) {

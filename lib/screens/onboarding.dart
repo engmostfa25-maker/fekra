@@ -111,7 +111,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                       const SizedBox(height: 14),
                       const Text(
-                        '«قولها في ريكورد، وفكرة هترتبلك حياتك»',
+                        '"قولها في ريكورد، وفكرة هترتبلك حياتك"',
                         style: TextStyle(color: Color(0xFF64D2FF), fontSize: 15, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 6),

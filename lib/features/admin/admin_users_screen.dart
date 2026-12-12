@@ -26,7 +26,7 @@ class AdminUserProfileRow {
   final String? cvPath;
 
   /// المدينة/المحافظة من الموقع اللي المستخدم سمح بيه لمواقيت الصلاة.
-  /// فاضية يعني مفيش موقع خالص، والتطبيق بيعرض «غير معروف».
+  /// فاضية يعني مفيش موقع خالص، والتطبيق بيعرض "غير معروف".
   final String region;
 
   const AdminUserProfileRow({
@@ -51,10 +51,10 @@ class AdminUserProfileRow {
 
   String get displayName => fullName.trim().isNotEmpty ? fullName.trim() : email;
 
-  /// اللي مالوش موقع بيظهر «غير معروف» بدل أي تخمين من الـIP.
+  /// اللي مالوش موقع بيظهر "غير معروف" بدل أي تخمين من الـIP.
   String get regionLabel => region.trim().isEmpty ? 'غير معروف' : region.trim();
 
-  /// «موقعي الحالي (قرب القاهرة)» -> «القاهرة»، وأي اسم تاني زي ما هو.
+  /// "موقعي الحالي (قرب القاهرة)" -> "القاهرة"، وأي اسم تاني زي ما هو.
   static String _normalizeRegion(Object? raw) {
     var v = (raw ?? '').toString().trim();
     if (v.isEmpty) return '';

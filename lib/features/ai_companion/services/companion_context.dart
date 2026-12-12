@@ -52,7 +52,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'first_name': companionFirstName(fullName),
     'date': now.toIso8601String(),
     'profession': state.profile.profession,
-    // المرحلة وكلماتها: المساعد بيستخدم نفس كلام المستخدم بدل «حصة» للكل.
+    // المرحلة وكلماتها: المساعد بيستخدم نفس كلام المستخدم بدل "حصة" للكل.
     if (state.profile.educationStage.trim().isNotEmpty)
       'education_stage': state.profile.educationStage,
     'stage_terms': {
@@ -102,7 +102,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
           if (e.linkedAmount != null) 'amount': e.linkedAmount!.round(),
         }
     ],
-    // مواعيد بعد الأسبوع ده: المساعد ما يقولش «مفيش» وهو عنده مواعيد بعيدة.
+    // مواعيد بعد الأسبوع ده: المساعد ما يقولش "مفيش" وهو عنده مواعيد بعيدة.
     'later_events_count': state
         .eventsBetween(horizon, horizon.add(const Duration(days: 30)))
         .where((e) => !e.isCompleted && e.source != EventSource.workHours)
@@ -122,7 +122,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'debts_user_owes': [
       for (final p in youOwe.take(5)) {'person': p.name, 'amount': p.netBalance.abs().round()}
     ],
-    // الالتزامات واحدة واحدة: الإجمالي لوحده مش بيجاوب «أقرب قسط امتى».
+    // الالتزامات واحدة واحدة: الإجمالي لوحده مش بيجاوب "أقرب قسط امتى".
     'commitments_detail': [
       for (final c in state.commitments.take(10))
         {
@@ -182,7 +182,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
           ],
         }
     ],
-    // الاشتراك: الباقة وتاريخ الانتهاء، عشان «اشتراكي لحد امتى» يتجاوب.
+    // الاشتراك: الباقة وتاريخ الانتهاء، عشان "اشتراكي لحد امتى" يتجاوب.
     'subscription': {
       'is_pro': state.settings.isPro,
       if ((state.settings.proExpiresAt ?? '').isNotEmpty)
@@ -238,8 +238,8 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
   };
 }
 
-/// الألقاب اللي بتيجي قبل الاسم من جوجل أو من كتابة المستخدم. «Mr» كان بيطلع
-/// اسم أول، فالمساعد كان بينادي «Mr» بدل الاسم.
+/// الألقاب اللي بتيجي قبل الاسم من جوجل أو من كتابة المستخدم. "Mr" كان بيطلع
+/// اسم أول، فالمساعد كان بينادي "Mr" بدل الاسم.
 const Set<String> _nameHonorifics = {
   'mr', 'mrs', 'ms', 'miss', 'dr', 'eng', 'prof', 'professor', 'sir', 'captain',
   'sheikh', 'his', 'her',
@@ -248,7 +248,7 @@ const Set<String> _nameHonorifics = {
 };
 
 /// الاسم الأول اللي بيتقال للمساعد، من غير ألقاب. بيرجع فاضي لو الاسم كله
-/// ألقاب أو مفيش اسم أصلاً، والمساعد ساعتها بيقول «يا صاحبي» بدل ما يخترع اسم.
+/// ألقاب أو مفيش اسم أصلاً، والمساعد ساعتها بيقول "يا صاحبي" بدل ما يخترع اسم.
 String companionFirstName(String fullName) {
   final parts = fullName
       .trim()
@@ -277,7 +277,7 @@ String _normalizeArabic(String input) {
   s = s.replaceAll('ؤ', 'و');
   s = s.replaceAll('ئ', 'ي');
   // علامات الترقيم العربي (؟ ، ؛ ٫) جوّه نطاق الحروف، فكانت بتلزق في آخر
-  // الاسم وتمنع مطابقة «ايهاب؟».
+  // الاسم وتمنع مطابقة "ايهاب؟".
   s = s.replaceAll(RegExp(r'[\u060C\u061B\u061F\u066A-\u066D\u06D4]'), ' ');
   s = s.replaceAll(RegExp(r'[^\u0600-\u06FF0-9a-zA-Z\s]'), ' ');
   s = s.replaceAll(RegExp(r'\s+'), ' ');
@@ -310,7 +310,7 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
     if (hit) matches.add(person);
   }
 
-  // سؤال متابع زي «طيب الفلوس اللي ليا عنده» أو «متسجلين امتى» مفيهوش اسم،
+  // سؤال متابع زي "طيب الفلوس اللي ليا عنده" أو "متسجلين امتى" مفيهوش اسم،
   // وكان بيضيّع الشخص اللي اتكلمنا عنه في الدور اللي فات ويرجع للقايمة كلها.
   // بنكمّل على نفس الشخص طالما الكلام لسه عن فلوس أو حسابات.
   if (matches.isEmpty && previousName != null && previousName.trim().isNotEmpty) {
@@ -337,8 +337,8 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
 
   final p = matches.single;
   final balance = p.netBalance.round();
-  // الحركات نفسها، مش الرصيد بس: من غيرها سؤال «الفلوس اتسجلت امتى؟» مالوش
-  // إجابة، والمساعد كان بيقول «مش مسجلة» والحقيقة إنها مسجلة في التطبيق.
+  // الحركات نفسها، مش الرصيد بس: من غيرها سؤال "الفلوس اتسجلت امتى؟" مالوش
+  // إجابة، والمساعد كان بيقول "مش مسجلة" والحقيقة إنها مسجلة في التطبيق.
   final ledger = buildPersonLedger(person: p, transactions: state.transactions);
   final movements = <Map<String, dynamic>>[];
   for (final entry in ledger.entries.take(8)) {
@@ -353,7 +353,7 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
   }
   // حركات مسجلة على الشخص من غير اتجاه (اتسجلت من شاشة الناس أو من حركة
   // عادية مربوطة باسمه): موجودة وبتاريخها، وكانت بتضيع فالمساعد يقول
-  // «مفيش تفاصيل مسجلة» وهو عنده سطر فعلاً.
+  // "مفيش تفاصيل مسجلة" وهو عنده سطر فعلاً.
   for (final t in ledger.unclassified.take(8)) {
     movements.add({
       'date': t.date.toIso8601String().substring(0, 10),
@@ -381,7 +381,7 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
     // مجموع الحركات نفسها: لو اختلف عن الرصيد، الأرقام دي هي الصح.
     'records_total':
         movements.fold<num>(0, (a, m) => a + (m['amount'] as num)).round(),
-    // أقدم حركة مسجلة: بيجاوب «مسجلة من امتى».
+    // أقدم حركة مسجلة: بيجاوب "مسجلة من امتى".
     if (ledger.entries.isNotEmpty)
       'first_recorded_date':
           ledger.entries.last.transaction.date.toIso8601String().substring(0, 10),
@@ -392,8 +392,8 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
 }
 
 
-/// آخر 3 شهور (غير الشهر الحالي) كإجمالي مصروف ودخل، عشان «الشهر اللي فات
-/// صرفت فيه كام» يتجاوب من السجل مش من التخمين.
+/// آخر 3 شهور (غير الشهر الحالي) كإجمالي مصروف ودخل، عشان "الشهر اللي فات
+/// صرفت فيه كام" يتجاوب من السجل مش من التخمين.
 List<Map<String, dynamic>> _monthlyHistory(
     List<FekraTransaction> transactions, DateTime now) {
   final out = <Map<String, dynamic>>[];

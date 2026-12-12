@@ -173,11 +173,11 @@ class PrayerTimeService {
     }
   }
 
-  /// أسباب «مفيش حاجة متظبطة» اللي بتتسجل في الدفتر عشان تبان في التشخيص.
+  /// أسباب "مفيش حاجة متظبطة" اللي بتتسجل في الدفتر عشان تبان في التشخيص.
   static const String _prayerOffReason = 'مواقيت الصلاة متوقفة من إعدادات التطبيق';
   static const String _prayerAlertsOffReason = 'تنبيهات الصلاة متوقفة من إعدادات التطبيق';
 
-  /// لو آخر خطأ مسجل هو «متوقفة من الإعدادات» والتظبيط رجع شغال، بنشيله.
+  /// لو آخر خطأ مسجل هو "متوقفة من الإعدادات" والتظبيط رجع شغال، بنشيله.
   static Future<void> _clearPrayerOffReason() async {
     try {
       final last = await NotificationLedger.lastError();

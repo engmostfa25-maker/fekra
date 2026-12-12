@@ -24,7 +24,7 @@ String localPhoneFromContact(String raw) {
 const MethodChannel _settingsChannel = MethodChannel('com.fekra.app/mic_permission');
 
 /// بتفتح شاشة إعدادات التطبيق عند إذن جهات الاتصال، عشان لو رفض
-/// «متسألش تاني» يبقى قدامه طريق يفتحه بنفسه.
+/// "متسألش تاني" يبقى قدامه طريق يفتحه بنفسه.
 Future<void> _openAppSettings() async {
   try {
     await _settingsChannel.invokeMethod('openAppSettings');

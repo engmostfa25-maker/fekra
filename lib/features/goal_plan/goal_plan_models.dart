@@ -49,7 +49,7 @@ class PlanItem {
 class PlanStage {
   final String id;
   final String title;
-  /// «جاهز» = اتقرر وخلص، مش إنه مدفوع. مفيش أي حركة فلوس هنا.
+  /// "جاهز" = اتقرر وخلص، مش إنه مدفوع. مفيش أي حركة فلوس هنا.
   final bool ready;
   final List<PlanItem> items;
 

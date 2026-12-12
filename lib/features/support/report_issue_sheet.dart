@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// «ابلغ عن مشكلة»: رسالة واحدة بتروح تذكرة في لوحة الإدارة.
+/// "ابلغ عن مشكلة": رسالة واحدة بتروح تذكرة في لوحة الإدارة.
 ///
 /// التذكرة بتتكتب من حساب المستخدم نفسه (RLS: صاحبها بس اللي يكتبها)،
 /// فمفيش أي مفتاح خدمة في التطبيق.

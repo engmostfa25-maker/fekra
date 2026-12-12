@@ -92,7 +92,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   void initState() {
     super.initState();
     _loadConversation();
-    // بنسجّل «ثانية واحدة» بالصوت المتفق عليه من بدري، عشان أول صوت في
+    // بنسجّل "ثانية واحدة" بالصوت المتفق عليه من بدري، عشان أول صوت في
     // المكالمة يطلع بيه مش بصوت الجهاز.
     unawaited(GeminiTtsService.warmPhrase('ثانية واحدة'));
     GeminiTtsService.level.addListener(_syncAvatarLevel);
@@ -442,7 +442,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _sendTurn(text);
   }
 
-  /// الاقتراح اللي ميرا قالت «أثبته؟» عليه، لحد ما يرد.
+  /// الاقتراح اللي ميرا قالت "أثبته؟" عليه، لحد ما يرد.
   String? _pendingProposalText;
 
   /// رد محلي بسيط في المحادثة (من غير نموذج).
@@ -464,7 +464,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     }
   }
 
-  /// نفس شرط شاشة المراجعة: لو الأمر مفيهوش حاجة تتحفظ، الشاشة هتقول «مفيش».
+  /// نفس شرط شاشة المراجعة: لو الأمر مفيهوش حاجة تتحفظ، الشاشة هتقول "مفيش".
   Future<bool> _actionHasItems(String actionText) async {
     try {
       final router = CommandExecutionRouter(
@@ -511,8 +511,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     if (!mounted || turn != _turn) return;
 
     try {
-      // اقتراح لسه مفتوح من ميرا: «اه ثبته» بيفتح نفس شاشة المراجعة (الحفظ
-      // لسه بدوسة حفظ منه)، و«لا» بيقفله. الرد ده مبيروحش للنموذج.
+      // اقتراح لسه مفتوح من ميرا: "اه ثبته" بيفتح نفس شاشة المراجعة (الحفظ
+      // لسه بدوسة حفظ منه)، و"لا" بيقفله. الرد ده مبيروحش للنموذج.
       final pending = _pendingProposalText;
       if (pending != null) {
         if (isConfirmYes(text)) {
@@ -545,7 +545,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         localContext.remove('debts_owed_to_user');
         localContext.remove('debts_user_owes');
       }
-      // تصحيح لاقتراح لسه مفتوح: «لأ مش بكرة، الجمعة». بنعدّل نفس الاقتراح
+      // تصحيح لاقتراح لسه مفتوح: "لأ مش بكرة، الجمعة". بنعدّل نفس الاقتراح
       // ونعيد فتحه، بدل ما نبدأ من الأول أو نبعت التصحيح للموديل.
       final pendingProposal = _pendingProposalText;
       if (pendingProposal != null && isCorrection(text)) {
@@ -570,7 +570,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         }
       }
       var localHit = offlineLayer0(text, localContext);
-      // «جهزته. أثبته؟» ما تتقالش إلا لو الشاشة هتلاقي حاجة تتحفظ فعلًا.
+      // "جهزته. أثبته؟" ما تتقالش إلا لو الشاشة هتلاقي حاجة تتحفظ فعلًا.
       if (localHit != null && localHit.actionText.isNotEmpty) {
         final found = await _actionHasItems(localHit.actionText);
         if (!found) {
@@ -1153,7 +1153,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     );
   }
 
-  /// «تثبيت» بيثبت من غير دور كلام وبدون نداء موديل: نفس مسار «أيوه».
+  /// "تثبيت" بيثبت من غير دور كلام وبدون نداء موديل: نفس مسار "أيوه".
   Future<void> _confirmFromChips() async {
     final pending = _pendingProposalText;
     if (pending == null) return;
@@ -1165,7 +1165,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     _resumeListening = false;
   }
 
-  /// «تعديل» بيفتح نفس الشاشة وهي مليانة باللي اتقال.
+  /// "تعديل" بيفتح نفس الشاشة وهي مليانة باللي اتقال.
   Future<void> _editFromChips() async {
     final pending = _pendingProposalText;
     if (pending == null) return;
@@ -1176,7 +1176,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     _resumeListening = false;
   }
 
-  /// «تأجيل» بيأجّل الاقتراح. لو مالهوش وقت بيسأل عن الوقت بس.
+  /// "تأجيل" بيأجّل الاقتراح. لو مالهوش وقت بيسأل عن الوقت بس.
   Future<void> _postponeFromChips() async {
     final pending = _pendingProposalText;
     if (pending == null) return;

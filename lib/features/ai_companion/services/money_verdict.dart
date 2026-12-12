@@ -42,7 +42,7 @@ class MoneyVerdict {
   bool get isProblem =>
       kind == MoneyVerdictKind.shortfall || kind == MoneyVerdictKind.tight;
 
-  /// جملة واحدة فيها الحكم وأجزاؤه. من غير «بسيطة» ولا «مش مشكلة».
+  /// جملة واحدة فيها الحكم وأجزاؤه. من غير "بسيطة" ولا "مش مشكلة".
   String get sentence {
     switch (kind) {
       case MoneyVerdictKind.unknown:

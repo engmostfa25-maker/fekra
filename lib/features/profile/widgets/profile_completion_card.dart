@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../profile_completion.dart';
 
-/// كارت «بروفايلك ٤٠٪» في الرئيسية. بيقعد لحد ١٠٠٪، والمستخدم يقدر يقفله في
+/// كارت "بروفايلك ٤٠٪" في الرئيسية. بيقعد لحد ١٠٠٪، والمستخدم يقدر يقفله في
 /// أي وقت من غير ما يمنع أي حاجة في التطبيق.
 class ProfileCompletionCard extends StatelessWidget {
   final ProfileCompletion? completion;

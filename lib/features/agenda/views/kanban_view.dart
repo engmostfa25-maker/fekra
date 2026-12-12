@@ -357,7 +357,7 @@ class _DraggableCard extends StatelessWidget {
                     size: 11, color: theme.colorScheme.onSurfaceVariant),
               ),
               const SizedBox(width: 4),
-              // اليوم في سطر والنطاق في سطر تحته: النطاق «من … لـ …» أطول من
+              // اليوم في سطر والنطاق في سطر تحته: النطاق "من … لـ …" أطول من
               // إنه يتقطع في كارت ضيق.
               Expanded(
                 child: Column(

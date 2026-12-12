@@ -97,8 +97,8 @@ String agendaTwo(int v) => v.toString().padLeft(2, '0');
 
 String agendaTimeText(DateTime t) => fmtTime12(t);
 
-/// النطاق بكلمات عربي: «من 10:00 ص لـ 11:30 ص».
-/// الشرطة كانت بتتقرأ مقلوبة في سياق RTL («11:30 - 10:00»)، فالكلمات هي اللي
+/// النطاق بكلمات عربي: "من 10:00 ص لـ 11:30 ص".
+/// الشرطة كانت بتتقرأ مقلوبة في سياق RTL ("11:30 - 10:00")، فالكلمات هي اللي
 /// بتثبت الترتيب في كل الشاشات (قايمة، كانبان، تايم لاين).
 String agendaTimeRange(FekraEvent e) =>
     'من ${agendaTimeText(e.startTime)} لـ ${agendaTimeText(e.endTime)}';

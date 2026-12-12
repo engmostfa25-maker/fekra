@@ -243,7 +243,7 @@ GateOutcome? _moneyGate(String draft, MoneyVerdict v) {
   }
   if ((v.kind == MoneyVerdictKind.ok || v.kind == MoneyVerdictKind.tight) &&
       _troubleClaims.any(t.contains)) {
-    // «مش هتقدر» و«ناقص» على أرقام سليمة = تهويل.
+    // "مش هتقدر" و"ناقص" على أرقام سليمة = تهويل.
     return GateOutcome(
       text: v.sentence,
       violations: const [

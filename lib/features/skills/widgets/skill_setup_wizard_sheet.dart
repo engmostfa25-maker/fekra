@@ -430,7 +430,7 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
     );
   }
 
-  /// الزرار الأساسي في كل الخطوات: «التالي» بيتنقل، وفي الأخيرة بيولّد.
+  /// الزرار الأساسي في كل الخطوات: "التالي" بيتنقل، وفي الأخيرة بيولّد.
   void _onPrimaryPressed() {
     if (_currentStep < 3) {
       if (_currentStep == 1 && _skillCtrl.text.trim().isEmpty) {

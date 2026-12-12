@@ -94,7 +94,7 @@ class _EditTimeSheetState extends State<EditTimeSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'غيّر وقت «${widget.event.title}»',
+              'غيّر وقت "${widget.event.title}"',
               style: TextStyle(
                 fontFamily: 'Cairo',
                 fontSize: 15,

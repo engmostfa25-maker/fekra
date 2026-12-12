@@ -21,7 +21,7 @@ class CommitmentsScreen extends ConsumerWidget {
                 child: Padding(
                   padding: EdgeInsets.all(32),
                   child: Text(
-                    'مفيش جمعيات أو أقساط لسه.\nقول لفكرة: «جمعية 5000 جنيه 10 شهور».',
+                    'مفيش جمعيات أو أقساط لسه.\nقول لفكرة: "جمعية 5000 جنيه 10 شهور".',
                     textAlign: TextAlign.center,
                   ),
                 ),

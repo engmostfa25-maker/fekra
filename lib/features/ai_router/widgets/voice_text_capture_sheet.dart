@@ -605,8 +605,8 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
       if (!parsedResponse.hasAnyItems &&
           parsedResponse.skillPlanRequest == null) {
         _isProcessing = false;
-        // مصروف من غير مبلغ: بنسأل عن المبلغ زي مسار الدين، بدل ما نقول «مفيش
-        // حاجة» ونسد الطريق على المستخدم وهو قال اللي عنده.
+        // مصروف من غير مبلغ: بنسأل عن المبلغ زي مسار الدين، بدل ما نقول "مفيش
+        // حاجة" ونسد الطريق على المستخدم وهو قال اللي عنده.
         setState(() {
           _statusMessage = missingPieceQuestion(text ?? '');
         });
@@ -719,7 +719,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
   }) {
     final txIdsBefore = notifier.transactionIdSnapshot;
     final eventIdsBefore = notifier.eventIdSnapshot;
-    // «الغيه» / «الغي ميعاد الدكتور»: بنلغي الميعاد اللي اتقال عليه، ومش
+    // "الغيه" / "الغي ميعاد الدكتور": بنلغي الميعاد اللي اتقال عليه، ومش
     // بنسجّل ميعاد جديد مكانه. لو مفيش ميعاد مطابق، بنسيبه للسؤال.
     final cancelTitle = response.cancelTitle;
     if (cancelTitle != null && cancelTitle.trim().isNotEmpty) {
@@ -1411,7 +1411,7 @@ class _QuickReplyAction {
   const _QuickReplyAction(this.label, this.route, this.icon);
 }
 
-/// سؤال الناقص بدل «مفيش حاجة»: الشاشة تسأل عن الجزء اللي مش واضح بس، مش
+/// سؤال الناقص بدل "مفيش حاجة": الشاشة تسأل عن الجزء اللي مش واضح بس، مش
 /// تسيب المستخدم قدام شاشة فاضية.
 String missingPieceQuestion(String said) {
   if (looksLikeExpenseWithoutAmount(said)) {
@@ -1424,19 +1424,19 @@ String missingPieceQuestion(String said) {
           r'(\d{1,2}\s*[:٫]\s*\d{2}|(?:الساعة|الساعه|الساعه)\s*\d|\d\s*(?:ونص|والنص|وربع)|الصبح|بالليل|بعد الضهر|بعد الظهر|العصر|المغرب|العشا|الفجر)')
       .hasMatch(said);
   if (hasEventWord && !hasClock) {
-    return 'فهمت إن فيه ميعاد، بس الساعة كام؟ قولي مثلًا: «حقنة بكرة الساعة 5 العصر».';
+    return 'فهمت إن فيه ميعاد، بس الساعة كام؟ قولي مثلًا: "حقنة بكرة الساعة 5 العصر".';
   }
   if (hasClock && !hasEventWord) {
-    return 'الساعة دي لميعاد إيه؟ قولي مثلًا: «ميعاد دكتور الساعة 5»، أو «حصة كيمياء الساعة 6».';
+    return 'الساعة دي لميعاد إيه؟ قولي مثلًا: "ميعاد دكتور الساعة 5"، أو "حصة كيمياء الساعة 6".';
   }
   if (hasEventWord && hasClock) {
-    return 'فهمت إن فيه ميعاد، بس محتاج أعرف هو إيه بالظبط وإمتى. قولي مثلًا: «حقنة بكرة الساعة 5 العصر».';
+    return 'فهمت إن فيه ميعاد، بس محتاج أعرف هو إيه بالظبط وإمتى. قولي مثلًا: "حقنة بكرة الساعة 5 العصر".';
   }
-  return 'قولي الميعاد أو المصروف اللي تحب أسجله، ومتى. مثلًا: «عندي حصة كيمياء بكرة الساعة 5»، أو «صرفت 40 جنيه بنزين».';
+  return 'قولي الميعاد أو المصروف اللي تحب أسجله، ومتى. مثلًا: "عندي حصة كيمياء بكرة الساعة 5"، أو "صرفت 40 جنيه بنزين".';
 }
 
 /// المستخدم قال إنه صرف/دفع، بس المبلغ مش في الكلام. الحالة دي بتسأل عن المبلغ
-/// زي مسار الدين، بدل ما تقول «مفيش حاجة» وتسد الطريق.
+/// زي مسار الدين، بدل ما تقول "مفيش حاجة" وتسد الطريق.
 bool looksLikeExpenseWithoutAmount(String said) {
   if (said.trim().isEmpty) return false;
   final expenseWord = RegExp(r'(صرفت|اشتريت|دفعت|مصروف|مصاريف|سجلت|حسبت)').hasMatch(said);

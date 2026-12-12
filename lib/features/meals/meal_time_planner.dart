@@ -64,7 +64,7 @@ DateTime _at(DateTime day, int minuteOfDay) => DateTime(
     day.year, day.month, day.day, (minuteOfDay ~/ 60) % 24, minuteOfDay % 60);
 
 /// ساعات الشغل بتتحسب بس لو المستخدم ظبطها فعلاً. القيمة الافتراضية
-/// (0 لحد 22) معناها «لسه ما ظبطهاش»، مش إنه بيشتغل 22 ساعة.
+/// (0 لحد 22) معناها "لسه ما ظبطهاش"، مش إنه بيشتغل 22 ساعة.
 bool _workHoursConfigured(UserProfile profile) {
   if (profile.workDays.isEmpty) return false;
   if (profile.workStartHour <= 0 && profile.workEndHour >= 22) return false;
@@ -100,7 +100,7 @@ MealPlan planMealTimes({
   // 1) وقت الصحيان.
   int wake;
   String wakeReason;
-  // جملة تتقرا صح بعد «نص ساعة بعد ما تصحى ...».
+  // جملة تتقرا صح بعد "نص ساعة بعد ما تصحى ...".
   String wakePhrase;
   String wakeSource;
   if (settings.quietHoursEnabled) {

@@ -9,14 +9,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../providers/fekra_provider.dart';
 import '../services/profile_media_service.dart';
 
-/// خطوة أول ما يدخل بعد التسجيل: «خلّي ميرا تعرفك».
+/// خطوة أول ما يدخل بعد التسجيل: "خلّي ميرا تعرفك".
 ///
-/// اختيارية بالكامل: «بعدين» موجود دايماً، والشيت بيتقفل بالسحب أو بالضغط
+/// اختيارية بالكامل: "بعدين" موجود دايماً، والشيت بيتقفل بالسحب أو بالضغط
 /// برّه. مفيش حاجة في التطبيق مستنية الخطوة دي.
 class ProfileIntroSheet extends ConsumerStatefulWidget {
   const ProfileIntroSheet({Key? key}) : super(key: key);
 
-  /// بتفتح الشيت وتعلّم إنه اتشاف، سواء المستخدم حفظ أو قال «بعدين».
+  /// بتفتح الشيت وتعلّم إنه اتشاف، سواء المستخدم حفظ أو قال "بعدين".
   static Future<void> show(BuildContext context) async {
     await showModalBottomSheet<void>(
       context: context,

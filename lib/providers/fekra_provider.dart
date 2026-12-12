@@ -91,7 +91,7 @@ class FekraState {
       profile.monthlySalary != 0;
 
   /// هل نسخة الحساب نزلت على الجهاز في التشغيل ده؟ علامة على الجهاز بس:
-  /// مش بتتخزن ولا بتترفع، وبتستخدم عشان الرئيسية ما تعرضش «0%» في الفريم
+  /// مش بتتخزن ولا بتترفع، وبتستخدم عشان الرئيسية ما تعرضش "0%" في الفريم
   /// الأول قبل ما البروفايل يوصل من السيرفر.
   final bool cloudSynced;
 
@@ -119,7 +119,7 @@ class FekraState {
   });
 
   /// ساعة قابلة للتثبيت: التجارب والصور بتديها وقت ثابت، والتطبيق بيسيبها
-  /// فاضية فيستخدم ساعة الموبايل. من غيرها أي رقم «باقي كام يوم» بيتغير كل يوم
+  /// فاضية فيستخدم ساعة الموبايل. من غيرها أي رقم "باقي كام يوم" بيتغير كل يوم
   /// والصورة الثابتة بتفشل من غير سبب حقيقي.
   final DateTime Function()? clock;
 
@@ -206,7 +206,7 @@ class FekraState {
   /// What is really free to spend. It can be negative: when the money set
   /// aside in goals is more than the account holds, the customer needs to see
   /// the shortfall, not a zero that hides it. Clamping here used to print
-  /// «إجمالي فلوسك 36,357 | منها 57,000 محجوزة | المتاح 0» — a contradiction.
+  /// "إجمالي فلوسك 36,357 | منها 57,000 محجوزة | المتاح 0" — a contradiction.
   double get availableBalance => totalMoney - totalLockedInGoals;
 
   double get totalCommitments => commitments
@@ -1488,7 +1488,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   /// القاعدة الفعلية لميعاد زي ما هو معروض: لو هو نسخة متولدة، بنقرا قاعدة
-  /// السلسلة الأم بدل ما نقول «مش متكرر» وهو أصله متكرر.
+  /// السلسلة الأم بدل ما نقول "مش متكرر" وهو أصله متكرر.
   Recurrence recurrenceFor(FekraEvent ev) {
     if (ev.isSeries) return Recurrence.parse(ev.recurrenceRule);
     final occ = parseOccurrenceId(ev.id);
@@ -2326,7 +2326,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(kids: kids));
   }
 
-  /// مسح الولد بيمسح دروسه ومواعيدها من «مواعيدي» كمان، عشان ما يفضلش
+  /// مسح الولد بيمسح دروسه ومواعيدها من "مواعيدي" كمان، عشان ما يفضلش
   /// ميعاد بيضرب لولد مش موجود.
   void deleteKid(String kidId) {
     final gone = state.kidLessons.where((l) => l.kidId == kidId).toList();
@@ -2341,7 +2341,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
-  /// بيحفظ الحصة وبيولّد مواعيدها الأسبوعية في «مواعيدي» (٨ أسابيع قدام)،
+  /// بيحفظ الحصة وبيولّد مواعيدها الأسبوعية في "مواعيدي" (٨ أسابيع قدام)،
   /// ومعاها التذكير اللي قبلها بنص ساعة.
   void saveKidLesson(KidLesson lesson) {
     final exists = state.kidLessons.any((l) => l.id == lesson.id);
@@ -2376,7 +2376,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     }
   }
 
-  /// المواعيد الأسبوعية اللي بتتنزل في «مواعيدي» من حصة واحدة.
+  /// المواعيد الأسبوعية اللي بتتنزل في "مواعيدي" من حصة واحدة.
   List<String> _materializeKidLesson(KidLesson lesson) {
     final kid = state.kids.where((k) => k.id == lesson.kidId).toList();
     final kidName = kid.isEmpty ? '' : kid.first.name;
@@ -2407,7 +2407,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     return ids;
   }
 
-  /// «دفعت دروس الشهر» لولد واحد: سطر واحد في المحفظة بمجموع حصصه الشهرية،
+  /// "دفعت دروس الشهر" لولد واحد: سطر واحد في المحفظة بمجموع حصصه الشهرية،
   /// زي ما الموك بيورّي.
   void payKidMonthlyLessons(String kidId) {
     final kid = state.kids.where((k) => k.id == kidId).toList();
@@ -2423,7 +2423,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     );
   }
 
-  /// «دفعت» على حصة بتتحسب كل جلسة.
+  /// "دفعت" على حصة بتتحسب كل جلسة.
   void payKidLesson(String lessonId) {
     final lesson = state.kidLessons.where((l) => l.id == lessonId).toList();
     if (lesson.isEmpty) return;
@@ -2640,7 +2640,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     // In memory only. Writing the state (or stamping it as newer) before the
     // account copy is read is what let an empty install overwrite a full
     // account; the pull below is what decides.
-    // اسم جوجل مش اسمه: كتير من الحسابات اسمها «Mr Mostafa» أو اسم حساب قديم،
+    // اسم جوجل مش اسمه: كتير من الحسابات اسمها "Mr Mostafa" أو اسم حساب قديم،
     // وكان بيكتب فوق الاسم الحقيقي في البروفايل مع كل دخول. بنملا الاسم بس لو
     // البروفايل مفيهوش اسم أصلاً.
     final providerName = (result.displayName ?? '').trim();

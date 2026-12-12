@@ -24,7 +24,7 @@ class DailyBrief {
   final String priorityReason;
 
   /// لو الأولوية هي ميعاد، ده وقته. الويدجت بيستخدمه عشان ميكررش نفس
-  /// الميعاد في سطر «أقرب ميعاد».
+  /// الميعاد في سطر "أقرب ميعاد".
   final DateTime? priorityAt;
 
   const DailyBrief({
@@ -95,7 +95,7 @@ class DailyBrief {
         final b = todayEvents[j];
         if (a.startTime.isBefore(b.endTime) && b.startTime.isBefore(a.endTime)) {
           conflictLines.add(
-            '«${a.title}» ${_hm(a.startTime)} متعارض مع «${b.title}» ${_hm(b.startTime)}',
+            '"${a.title}" ${_hm(a.startTime)} متعارض مع "${b.title}" ${_hm(b.startTime)}',
           );
         }
       }

@@ -62,7 +62,7 @@ class HomeWidgetService {
 
       await HomeWidget.saveWidgetData<String>('widget_priority', priority);
       // وقت الميعاد اللي الأولوية اختارته، عشان الويدجت ميكررش نفس الميعاد
-      // في سطر «أقرب ميعاد».
+      // في سطر "أقرب ميعاد".
       await HomeWidget.saveWidgetData<String>(
         'widget_priority_epoch',
         (brief.priorityAt?.millisecondsSinceEpoch ?? 0).toString(),

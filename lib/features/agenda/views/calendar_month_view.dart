@@ -277,7 +277,7 @@ class _DayCell extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                     ),
-                  // «+2»: علامة الزائد مش موجودة في خط التطبيق، فبتطلع مربع
+                  // "+2": علامة الزائد مش موجودة في خط التطبيق، فبتطلع مربع
                   // فاضي على الموبايل. بنرسمها أيقونة بدلها.
                   if (events.length > 3)
                     Padding(

@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 class BrandAvatar extends StatelessWidget {
   const BrandAvatar({super.key, this.size = 28});
 
+  /// تحت 48dp الشكل الكامل بيبقى خطوطه أرفع من البكسل، فبنستخدم قصة الرأس.
+  /// من 48dp وطالع الشكل الكامل بيبان، فبنرجّعه.
+  static const double headCropBelow = 48;
+
   final double size;
 
   static const Color brandBlue = Color(0xFF007AFF);
@@ -25,7 +29,12 @@ class BrandAvatar extends StatelessWidget {
       ),
       child: Padding(
         padding: EdgeInsets.all(size * 0.14),
-        child: Image.asset('assets/brand/logo_white.png', fit: BoxFit.contain),
+        child: Image.asset(
+          size < headCropBelow
+              ? 'assets/brand/logo_head_white.png'
+              : 'assets/brand/logo_white.png',
+          fit: BoxFit.contain,
+        ),
       ),
     );
   }

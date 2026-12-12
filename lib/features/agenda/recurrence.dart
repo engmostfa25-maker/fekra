@@ -103,7 +103,7 @@ class Recurrence {
     return none;
   }
 
-  /// وصف بالعربي للعرض: «كل يوم»، «كل اثنين وأربع»، «يوم 15 من كل شهر».
+  /// وصف بالعربي للعرض: "كل يوم"، "كل اثنين وأربع"، "يوم 15 من كل شهر".
   String get label {
     switch (kind) {
       case RecurrenceKind.none:

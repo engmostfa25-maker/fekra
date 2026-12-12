@@ -30,7 +30,7 @@ import '../features/support/support_contact.dart';
 const String kAppVersion = '0.1.1';
 const String kBuildLabel = '2026-12-10.31';
 
-/// سطر واحد تحت «باقة Pro مفعّلة»: بتنتهي امتى، وهل بتتجدد.
+/// سطر واحد تحت "باقة Pro مفعّلة": بتنتهي امتى، وهل بتتجدد.
 String _proRenewalLine(String? expiresIso) {
   if (expiresIso == null || expiresIso.isEmpty) {
     return 'مفيش تاريخ انتهاء مسجل عندنا. التجديد بيتظبط من المتجر لو اشتركت منه.';
@@ -2202,7 +2202,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
             title: const Text('الأفاتار العائم'),
             content: const Text(
               'هتظهر فقاعة فيها الأفاتار فوق أي تطبيق، تدوس عليها وتدردش مع المساعد من غير ما تفتح التطبيق.\n\n'
-              'محتاج إذن «الظهور فوق التطبيقات» من إعدادات الموبايل. هنفتحهالك دلوقتي.',
+              'محتاج إذن "الظهور فوق التطبيقات" من إعدادات الموبايل. هنفتحهالك دلوقتي.',
             ),
             actions: [
               TextButton(
@@ -2226,7 +2226,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(r == FloatingEnableResult.permissionDenied
-                ? 'من غير إذن «الظهور فوق التطبيقات» الفقاعة مش هتشتغل.'
+                ? 'من غير إذن "الظهور فوق التطبيقات" الفقاعة مش هتشتغل.'
                 : 'معرفتش أشغّل الفقاعة. جرّب تاني.'),
           ));
         }
@@ -2247,7 +2247,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
         content: const Text(
           'موبايلات Infinix وأمثالها بتقفل التطبيقات في الخلفية. عشان الفقاعة تفضل شغالة:\n'
           '١. استثني التطبيق من توفير البطارية (الزرار تحت).\n'
-          '٢. فعّل «التشغيل التلقائي / Autostart» للتطبيق من إدارة الهاتف.\n'
+          '٢. فعّل "التشغيل التلقائي / Autostart" للتطبيق من إدارة الهاتف.\n'
           '٣. اقفل التطبيق في قائمة الأخيرة بقفل 🔒 لو متاح.',
         ),
         actions: [
