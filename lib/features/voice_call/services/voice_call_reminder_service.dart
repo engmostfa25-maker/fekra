@@ -283,6 +283,7 @@ class VoiceCallReminderService {
             priority: Priority.high,
             sound: const RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
             playSound: true,
+          icon: 'ic_stat_mark',
           ),
           iOS: DarwinNotificationDetails(sound: 'default'),
         ),

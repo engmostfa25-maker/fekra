@@ -137,7 +137,7 @@ class AdhanService : Service() {
         return builder
             .setContentTitle("الأذان: $name")
             .setContentText("دوس توقف الأذان")
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_mark)
             .setOngoing(true)
             .setAutoCancel(false)
             .setCategory(Notification.CATEGORY_ALARM)

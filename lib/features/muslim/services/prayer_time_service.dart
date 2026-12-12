@@ -250,6 +250,7 @@ class PrayerTimeService {
             enableVibration: true,
             sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
             playSound: true,
+          icon: 'ic_stat_mark',
           ),
           iOS: DarwinNotificationDetails(
             sound: 'default',

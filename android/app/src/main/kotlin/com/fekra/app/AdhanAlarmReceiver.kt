@@ -167,7 +167,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
         val stopPi = PendingIntent.getBroadcast(context, ALERT_ID + 1, stop, flags)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setSmallIcon(R.drawable.ic_stat_mark)
             .setContentTitle("حان الآن وقت أذان $name")
             .setContentText("اضغط لفتح فكرة")
             .setPriority(NotificationCompat.PRIORITY_MAX)
