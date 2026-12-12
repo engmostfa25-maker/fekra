@@ -100,13 +100,18 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
         if (!_finished) setState(() => _drag = 0);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          border: Border(
-            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-          ),
-        ),
+        padding: widget.embedded
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: widget.embedded
+            ? null
+            : BoxDecoration(
+                color: scheme.surface,
+                border: Border(
+                  top: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                ),
+              ),
         child: Row(
           children: [
             Semantics(
@@ -137,7 +142,9 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                  color: widget.embedded
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : scheme.surfaceContainerHighest.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: pulling ? widget.accent : Colors.transparent,
@@ -145,25 +152,32 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: widget.accent,
-                        shape: BoxShape.circle,
+                    if (widget.level != null)
+                      _LevelBars(level: widget.level!, pulling: pulling)
+                    else
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: widget.accent,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        pulling ? 'سيب عشان تلغي' : widget.caption,
+                        pulling
+                            ? 'سيب عشان تلغي'
+                            : (widget.level != null ? 'بسمعك...' : widget.caption),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: pulling ? widget.accent : scheme.onSurfaceVariant,
+                          color: widget.level != null && !pulling
+                              ? Colors.white.withValues(alpha: 0.85)
+                              : (pulling ? widget.accent : scheme.onSurfaceVariant),
                         ),
                       ),
                     ),
@@ -175,7 +189,7 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: scheme.onSurface,
+                        color: widget.embedded ? Colors.white : scheme.onSurface,
                       ),
                     ),
                   ],
@@ -220,6 +234,47 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// مؤشر التنفس: خمس شرايين ارتفاعها بيتحرك مع مستوى المايك الحقيقي.
+/// مفيش مؤقت ومفيش حركة وهمية: لو الصوت ساكت بيرجع لأقل ارتفاع (أرضية)
+/// عشان يبان إنه شغال، ولو اتكلم بيكبر مع صوته.
+class _LevelBars extends StatelessWidget {
+  const _LevelBars({required this.level, required this.pulling});
+
+  final ValueListenable<double> level;
+  final bool pulling;
+
+  static const _weights = <double>[1.0, 0.62, 0.42, 0.62, 1.0];
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: level,
+      builder: (context, raw, _) {
+        final v = raw.isFinite && raw > 0 ? raw.clamp(0.0, 1.0) : 0.0;
+        final amp = 0.18 + 0.82 * v; // أرضية عشان ما يبانش ميت
+        final color = pulling ? const Color(0xFFDC2626) : Colors.white;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final w in _weights)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                curve: Curves.easeOut,
+                width: 4,
+                height: 7 + 21 * amp * w,
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

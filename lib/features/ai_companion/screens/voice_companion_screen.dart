@@ -1104,6 +1104,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       busy: _isSending,
       ready: _isLoaded,
       isListening: _isListening,
+      micLevel: _micLevel,
       recordStartedAt: _recordStartedAt,
       caption: caption,
       onSend: _sendTypedMessage,

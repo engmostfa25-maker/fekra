@@ -21,6 +21,7 @@ class CompanionComposer extends StatelessWidget {
     required this.busy,
     required this.ready,
     required this.isListening,
+    this.micLevel,
     required this.recordStartedAt,
     required this.caption,
     required this.onSend,
@@ -38,6 +39,10 @@ class CompanionComposer extends StatelessWidget {
   final bool ready;
 
   final bool isListening;
+
+  /// مستوى المايك الحقيقي من الشاشة (‎-1 وهي مش بتسمع، ٠..١ وهي بتسمع).
+  /// بيغذي مؤشر التنفس جوه الشريط وقت السماع.
+  final ValueListenable<double>? micLevel;
   final DateTime? recordStartedAt;
   final String? caption;
   final VoidCallback onSend;
@@ -57,11 +62,37 @@ class CompanionComposer extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     if (isListening) {
-      return VoiceRecordingBar(
-        startedAt: recordStartedAt ?? DateTime.now(),
-        onDiscard: onDiscard,
-        onSend: onStopAndSend,
-        onCancel: onDiscard,
+      // نفس الحاوية العائمة بالظبط، اللي جواها بس اللي بيتغير: التسجيل بيقعد
+      // جوه البيل بدل ما يستبدل الشريط كله، فالشكل ما بيتنطش.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF262629),
+            borderRadius: BorderRadius.circular(40),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          // نفس ارتفاع صف الكتابة (٥٠) عشان البيل ما يتغيرش حجمه لما التسجيل
+          // يبدأ، والقفلة بين الحالتين تبقى ناعمة.
+          child: SizedBox(
+            height: 50,
+            child: VoiceRecordingBar(
+            startedAt: recordStartedAt ?? DateTime.now(),
+            onDiscard: onDiscard,
+            onSend: onStopAndSend,
+            onCancel: onDiscard,
+            embedded: true,
+            level: micLevel,
+          ),
+          ),
+        ),
       );
     }
     // نفس أبعاد شريط التنقل العائم (FekraBottomNav في lib/widgets/fekra_shell.dart):
