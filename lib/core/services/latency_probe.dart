@@ -24,6 +24,20 @@ class LatencyProbe {
 
   static final Map<String, int> _marks = <String, int>{};
 
+  /// أي علامة أقدم من كده مش بتاعة التيرن الحالي. التيرن النصي بعد تيرن صوتي
+  /// كان بيورث علامة end_of_speech قديمة، فيتحسب تيرن صوتي: التوقيت ما كانش
+  /// بيتبعت خالص لسطور الموديل، وده اللي خلّى القياس نصّه ناقص.
+  static int staleMs = 60000;
+
+  static int get _now => DateTime.now().millisecondsSinceEpoch;
+
+  /// علامة التيرن الحالي بس، وإلا null.
+  static int? _fresh(String stage) {
+    final t = _marks[stage];
+    if (t == null) return null;
+    return _now - t > staleMs ? null : t;
+  }
+
   /// بداية تيرن جديد.
   static void reset() {
     _marks.clear();
@@ -42,8 +56,8 @@ class LatencyProbe {
     if (usageId != null && usageId.isNotEmpty) _usageId = usageId;
   }
 
-  /// تيرن صوتي؟ (اتكلم قبل ما الطلب يخرج)
-  static bool get isVoiceTurn => _marks.containsKey('end_of_speech');
+  /// تيرن صوتي؟ (اتكلم قبل ما الطلب يخرج، في نفس التيرن)
+  static bool get isVoiceTurn => _fresh('end_of_speech') != null;
 
   /// end_of_speech: ساب الزرار/خلص الكلام
   /// transcript: النص النهائي جاهز
@@ -52,12 +66,23 @@ class LatencyProbe {
   /// tts_start: بدأنا نجهّز الصوت
   /// first_audio: أول صوت طلع
   static void mark(String stage) {
-    _marks[stage] = DateTime.now().millisecondsSinceEpoch;
+    final now = _now;
+    if (stage == 'turn_start' && _fresh('turn_start') != null) {
+      // نفس التيرن (محاولة تانية بعد أداة): البداية هي الأولى، عشان الوقت
+      // الكلي يفضل من أول التيرن مش من المحاولة الأخيرة.
+      return;
+    }
+    if (stage == 'turn_start') {
+      // تيرن جديد: العلامات اللي فات عليها وقت بتتشال، عشان تيرن نصي بعد
+      // تيرن صوتي ما يورثش علاماته.
+      _marks.removeWhere((_, t) => now - t > staleMs);
+    }
+    _marks[stage] = now;
   }
 
   static int? _delta(String from, String to) {
-    final a = _marks[from];
-    final b = _marks[to];
+    final a = _fresh(from);
+    final b = _fresh(to);
     if (a == null || b == null) return null;
     return b - a;
   }
@@ -69,15 +94,12 @@ class LatencyProbe {
   /// تيرن نصي مالوش stt ولا tts، فبدايته لحظة ما التيرن بدأ ونهايته لحظة ما
   /// الرد وصل. تيرن صوتي بدايته آخر الكلام ونهايته أول صوت.
   static String? finish() {
-    final start = _marks.containsKey('end_of_speech')
+    final start = _fresh('end_of_speech') != null
         ? 'end_of_speech'
-        : (_marks.containsKey('transcript')
+        : (_fresh('transcript') != null
             ? 'transcript'
-            : (_marks.containsKey('turn_start')
-                ? 'turn_start'
-                : 'request_sent'));
-    final end =
-        _marks.containsKey('first_audio') ? 'first_audio' : 'reply_received';
+            : (_fresh('turn_start') != null ? 'turn_start' : 'request_sent'));
+    final end = _fresh('first_audio') != null ? 'first_audio' : 'reply_received';
     final stt = _delta('end_of_speech', 'transcript');
     final model = _delta('request_sent', 'reply_received');
     final tts = _delta('tts_start', 'first_audio');
@@ -106,7 +128,7 @@ class LatencyProbe {
       if (model != null) 'model_ms': model,
       if (tts != null) 'tts_ms': tts,
       'total_ms': total,
-      'voice': _marks.containsKey('end_of_speech'),
+      'voice': isVoiceTurn,
     };
     // اللي بيتطبع/بيتعرض في التطوير بس؛ في الريليز بيرجع null ومفيش نص.
     return kDebugMode ? '${total}ms' : null;
@@ -157,6 +179,16 @@ class LatencyProbe {
       'voice': isVoiceTurn,
       if (started != null) 'turn_started_at': started,
     };
+  }
+
+  @visibleForTesting
+  static Map<String, int> marksForTest() => Map<String, int>.from(_marks);
+
+  /// للاختبارات: بيقفل التيرن ويرجّع اللي هيتشحن للسيرفر.
+  @visibleForTesting
+  static Map<String, dynamic>? takeLastTurnAfterFinishForTest() {
+    finish();
+    return takeLastTurn();
   }
 
   /// تفصيل آخر تيرن، مرة واحدة بس: بعد ما يتبعت بيتشال عشان ما يتكررش.
