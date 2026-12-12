@@ -971,7 +971,9 @@ ${dialectOverride}`;
           signal: controller.signal,
           body: JSON.stringify({
             model,
-            max_completion_tokens: maxOut,
+            // موديلات أوبن إيه آي الحديثة بتفكر بصمت: توكنز التفكير بتتخصم من
+            // نفس الحد، فلو الحد صغير الرد بيرجع فاضي. فبندي هامش للنفس.
+            max_completion_tokens: maxOut + 512,
             messages: [
               { role: "system", content: systemInstruction + schemaRule },
               { role: "user", content: conversationInput },
@@ -1053,6 +1055,8 @@ ${dialectOverride}`;
       const firstCall = await callModel(primaryModel, maxOut);
       geminiResponse = firstCall.res;
       providerUsed = firstCall.provider;
+      // اسم الموديل اللي رد فعلاً، مش اسم موديل جيميناي لو مزوّد تاني هو اللي رد.
+      lastModelUsed = firstCall.model;
       modelMs = Date.now() - tModel;
       // Log every primary status, not only the last one. A burst of 503s here
       // is provider load, and without this line the cause has to be guessed
@@ -1070,6 +1074,7 @@ ${dialectOverride}`;
       const fbCall = await callModel(fallback, maxOut);
       geminiResponse = fbCall.res;
       providerUsed = fbCall.provider;
+      lastModelUsed = fbCall.model;
       console.log(`companion-attempt fallback=${fallback} provider=${fbCall.provider} status=${geminiResponse?.status ?? "no-response"}`);
     }
 
