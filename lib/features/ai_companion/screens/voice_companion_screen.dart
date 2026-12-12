@@ -997,7 +997,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                               controller: _scrollController,
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                               itemCount: _messages.length + (_isSending ? 1 : 0),
                               itemBuilder: (context, index) {
                                 if (index == _messages.length) {

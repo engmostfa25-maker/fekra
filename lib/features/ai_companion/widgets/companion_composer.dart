@@ -65,14 +65,11 @@ class CompanionComposer extends StatelessWidget {
         onCancel: onDiscard,
       );
     }
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(
-            top: BorderSide(
-                color: scheme.outlineVariant.withValues(alpha: 0.6))),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+    // نفس أبعاد شريط التنقل العائم (FekraBottomNav في lib/widgets/fekra_shell.dart):
+    // هامش ١٦ من الجناب و١٢ من تحت، راديوس ٤٠، نفس اللون #262629 ونفس الظل
+    // (أسود ٢٨٪، blur ٢٠، لتحت ٨) — عشان الاتنين يبقوا من عيلة واحدة.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -118,13 +115,27 @@ class CompanionComposer extends StatelessWidget {
                       color: scheme.onSurfaceVariant,
                       fontWeight: FontWeight.w600)),
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _actionSlot(scheme),
-              const SizedBox(width: _gap),
-              Expanded(child: _field(scheme)),
-            ],
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF262629),
+              borderRadius: BorderRadius.circular(40),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.28),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                _actionSlot(scheme),
+                const SizedBox(width: _gap),
+                Expanded(child: _field(scheme)),
+              ],
+            ),
           ),
         ],
       ),
