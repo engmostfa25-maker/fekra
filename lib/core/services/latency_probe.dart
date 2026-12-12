@@ -84,15 +84,20 @@ class LatencyProbe {
     final total = _delta(start, end);
     if (total == null) return null;
 
-    final parts = <String>[
-      if (stt != null) 'stt=${stt}ms',
-      if (model != null) 'gemini=${model}ms',
-      if (tts != null) 'tts=${tts}ms',
-      'total=${total}ms',
-    ];
-    final line = 'قياس الرد: ${parts.join('  ')}';
-    if (readoutsEnabled) lastLine.value = line;
-    debugPrint('$_tag ${parts.join(' ')}');
+    // نص السطر وصيغة الـ ms بيتقفلوا كلهم ورا kDebugMode، فمش بيتحطوا في
+    // الـ build النهائي أصلاً. الأرقام نفسها بتفضل تتبعت للسيرفر تحت.
+    if (kDebugMode) {
+      final parts = <String>[
+        if (stt != null) 'stt=${stt}ms',
+        if (model != null) 'gemini=${model}ms',
+        if (tts != null) 'tts=${tts}ms',
+        'total=${total}ms',
+      ];
+      if (readoutsEnabled) {
+        lastLine.value = 'قياس الرد: ${parts.join('  ')}';
+      }
+      debugPrint('$_tag ${parts.join(' ')}');
+    }
     // نفس حقول الطلب + اللي عرفناه بعد الرد، عشان الـ patch ما يمسحش اللي
     // اتبعت جوه الطلب.
     _lastTurn = <String, dynamic>{
@@ -103,7 +108,8 @@ class LatencyProbe {
       'total_ms': total,
       'voice': _marks.containsKey('end_of_speech'),
     };
-    return line;
+    // اللي بيتطبع/بيتعرض في التطوير بس؛ في الريليز بيرجع null ومفيش نص.
+    return kDebugMode ? '${total}ms' : null;
   }
 
   /// بيرفع توقيت التيرن على سطر الاستخدام بتاعه، في نفس التيرن.
