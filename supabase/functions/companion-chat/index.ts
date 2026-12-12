@@ -169,23 +169,6 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const history: Array<{ role: "model" | "user"; text: string }> = (Array.isArray(body.history) ? body.history : [])
-      .slice(-6)
-      .flatMap((item: unknown) => {
-        if (!item || typeof item !== "object") return [];
-        const message = item as Record<string, unknown>;
-        const text = typeof message.content === "string" ? message.content.trim().slice(0, 800) : "";
-        if (!text) return [];
-        return [{ role: message.role === "assistant" ? "model" as const : "user" as const, text }];
-      });
-
-    if (!history.length || history[history.length - 1].role !== "user") {
-      return jsonResponse({ error: "A user message is required" }, 400);
-    }
-
-    const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
-    if (!apiKey) return jsonResponse({ error: "AI service is not configured" }, 500);
-
     // Resolve the caller (client sends the user JWT via supabase.functions.invoke).
     const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -255,6 +238,25 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+
+    const history: Array<{ role: "model" | "user"; text: string }> = (Array.isArray(body.history) ? body.history : [])
+      .slice(-6)
+      .flatMap((item: unknown) => {
+        if (!item || typeof item !== "object") return [];
+        const message = item as Record<string, unknown>;
+        const text = typeof message.content === "string" ? message.content.trim().slice(0, 800) : "";
+        if (!text) return [];
+        return [{ role: message.role === "assistant" ? "model" as const : "user" as const, text }];
+      });
+
+    if (!history.length || history[history.length - 1].role !== "user") {
+      return jsonResponse({ error: "A user message is required" }, 400);
+    }
+
+    const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
+    if (!apiKey) return jsonResponse({ error: "AI service is not configured" }, 500);
+
 
     const memorySummary = typeof body.memory_summary === "string" ? body.memory_summary.slice(-2000) : "";
     const rawFirstName = body.app_context && typeof body.app_context === "object" && typeof (body.app_context as Record<string, unknown>).first_name === "string" ? ((body.app_context as Record<string, unknown>).first_name as string) : "";
@@ -434,14 +436,29 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
       ? body.client_timing
       : null;
     let lastUsageId: string | null = null;
-    const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null) => {
+    const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null, provider = "gemini") => {
       const RATES: Record<string, { i: number; o: number; ci: number }> = {
         "gemini-3.5-flash-lite": { i: 0.30, o: 2.50, ci: 0.03 },
         "gemini-3.8-flash": { i: 0.75, o: 3.75, ci: 0.075 },
         "none": { i: 0, o: 0, ci: 0 },
       };
-      const r = RATES[model] ?? RATES["gemini-3.5-flash-lite"];
-      const costUsd = Math.max(0, inTok - cachedTok) * r.i / 1e6 + cachedTok * r.ci / 1e6 + outTok * r.o / 1e6;
+      // سعر المزوّدين التانيين بيتقرأ من إعداد، مش مخترع في الكود. لو مش
+      // متسجل، التكلفة بتتسجل null (مش صفر) والتوكنز بتتسجل مقاسة زي ما هي.
+      let rates: { i: number; o: number; ci: number } | null = null;
+      if (provider === "gemini") {
+        rates = RATES[model] ?? RATES["gemini-3.5-flash-lite"];
+      } else {
+        try {
+          const cfg = JSON.parse(Deno.env.get("MODEL_RATES_JSON") ?? "{}");
+          const got = cfg?.[provider];
+          if (got && typeof got.i === "number" && typeof got.o === "number") {
+            rates = { i: got.i, o: got.o, ci: typeof got.ci === "number" ? got.ci : 0 };
+          }
+        } catch (e) { console.warn("MODEL_RATES_JSON is not valid JSON", e); }
+      }
+      const costUsd = rates === null
+        ? null
+        : Math.max(0, inTok - cachedTok) * rates.i / 1e6 + cachedTok * rates.ci / 1e6 + outTok * rates.o / 1e6;
       const serverMs = Date.now() - turnStart;
       // سطر واحد مقروء لكل تيرن: منه يتعرف التيرن البطيء من غيره.
       const c = clientTiming as Record<string, unknown> | null;
@@ -465,6 +482,7 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
             body: JSON.stringify({
               user_id: userId,
               model,
+              provider,
               route,
               is_voice: isVoice,
               input_tokens: inTok,
@@ -472,6 +490,7 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
               cost_usd: costUsd,
               usage_raw: {
                 cached_tokens: cachedTok,
+                provider,
                 server_ms: serverMs,
                 model_ms: resolvedModelMs,
                 ...(clientTiming ? { client_timing: clientTiming } : {}),
@@ -637,8 +656,19 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
 - لو سأل عن حركة مش موجودة خالص في recent_transactions، قول إنها مش في آخر الحركات اللي شايفها، واقترح يفتح الشاشة اللي فيها السجل كامل. ما تخترعش تاريخ ولا مبلغ.
 `;
 
+    // مين عمل التطبيق: نص واحد بيتغير من السر APP_CREDIT من غير أي ديبلوي،
+    // والافتراضي هنا لو السر مش متسجل عشان ميرا ما تسكتش على السؤال ده أبداً.
+    const appCredit =
+      (Deno.env.get("APP_CREDIT") ?? "فريق فكرة").trim();
+    const creditRule = `
+مين عمل التطبيق (إلزامي، مش اختياري):
+- أي سؤال عن مين عمل فكرة أو بناها أو طوّرها أو مين صاحبها أو مين اللي وراها، بأي صيغة (مين مبرمجها، مين عاملك، who built this app، who developed fekra)، الإجابة تكون النص ده بالحرف من غير أي تصرف ولا زيادة:
+«${appCredit}»
+- ممنوع تقول مش عارفة، وممنوع تتجاهل السؤال، وممنوع تحوّله لسؤال تاني. لو السؤال جه وسط كلام تاني، رد بالنص ده الأول وبعدين كمّل عادي.
+`;
+
     const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}${stageRule}
-${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}${toolsRule}
+${creditRule}${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}${toolsRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.
@@ -862,6 +892,127 @@ ${dialectOverride}`;
       }
     }
 
+    // ===== طبقة المزوّدين =====
+    // كل نداء موديل بيمر من هنا. المزوّد بيتختار من الإعداد حسب نوع الطلب
+    // (chat / voice)، والافتراضي جيميناي. لو المزوّد المختار فشل أو مش
+    // متسجل، بنرجع لجيميناي بنفس الطلب، فمفيش مسار بيتقفل.
+    type ProviderName = "gemini" | "anthropic" | "openai";
+    type RequestKind = "chat" | "voice";
+    const requestKind: RequestKind = isVoice ? "voice" : "chat";
+    const providerForKind = (kind: RequestKind): ProviderName => {
+      const raw = (Deno.env.get(kind === "voice" ? "MODEL_PROVIDER_VOICE" : "MODEL_PROVIDER_CHAT") ?? "gemini").trim().toLowerCase();
+      return raw === "anthropic" || raw === "openai" ? raw : "gemini";
+    };
+    // المزوّد التاني ما بيشتغلش غير لو مفتاحه وموديله متسجلين في البيئة.
+    const providerModelId = (p: ProviderName): string | null => {
+      if (p === "anthropic") return Deno.env.get("MODEL_NAME_ANTHROPIC")?.trim() || null;
+      if (p === "openai") return Deno.env.get("MODEL_NAME_OPENAI")?.trim() || null;
+      return null;
+    };
+    // بيرجع نفس شكل رد جيميناي بالظبط (steps + usage) عشان كل اللي بعد كده
+    // ما يهمّوش مين اللي رد.
+    const geminiShaped = (text: string, inTok: number, outTok: number, cachedTok: number) =>
+      new Response(JSON.stringify({
+        steps: [{ type: "model_output", content: [{ type: "text", text }] }],
+        usage: {
+          total_input_tokens: inTok,
+          total_output_tokens: outTok,
+          total_cached_tokens: cachedTok,
+        },
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+
+    const schemaRule = `\n\nلازم ترجع JSON بس، من غير أي كلام حواليه، بالشكل ده: ${JSON.stringify(responseSchema)}`;
+
+    const askAnthropic = async (model: string, maxOut: number): Promise<Response | null> => {
+      const key = Deno.env.get("ANTHROPIC_API_KEY");
+      if (!key) { console.warn("anthropic selected but ANTHROPIC_API_KEY is missing"); return null; }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20_000);
+      try {
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            max_tokens: maxOut,
+            system: systemInstruction + schemaRule,
+            messages: [{ role: "user", content: conversationInput }],
+          }),
+        });
+        if (!r.ok) { console.warn("anthropic rejected", r.status, (await r.text()).slice(0, 300)); return null; }
+        const j = await r.json();
+        const text = (j?.content ?? [])
+          .filter((c: { type?: string }) => c?.type === "text")
+          .map((c: { text?: string }) => c?.text ?? "")
+          .join("");
+        if (!text) return null;
+        return geminiShaped(
+          text,
+          Number(j?.usage?.input_tokens ?? 0) || 0,
+          Number(j?.usage?.output_tokens ?? 0) || 0,
+          Number(j?.usage?.cache_read_input_tokens ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("anthropic request failed", error);
+        return null;
+      } finally { clearTimeout(timeout); }
+    };
+
+    const askOpenAI = async (model: string, maxOut: number): Promise<Response | null> => {
+      const key = Deno.env.get("OPENAI_API_KEY");
+      if (!key) { console.warn("openai selected but OPENAI_API_KEY is missing"); return null; }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20_000);
+      try {
+        const r = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            max_completion_tokens: maxOut,
+            messages: [
+              { role: "system", content: systemInstruction + schemaRule },
+              { role: "user", content: conversationInput },
+            ],
+          }),
+        });
+        if (!r.ok) { console.warn("openai rejected", r.status, (await r.text()).slice(0, 300)); return null; }
+        const j = await r.json();
+        const text = j?.choices?.[0]?.message?.content ?? "";
+        if (!text) return null;
+        return geminiShaped(
+          text,
+          Number(j?.usage?.prompt_tokens ?? 0) || 0,
+          Number(j?.usage?.completion_tokens ?? 0) || 0,
+          Number(j?.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("openai request failed", error);
+        return null;
+      } finally { clearTimeout(timeout); }
+    };
+
+    const callModel = async (model: string, maxOut: number): Promise<{ res: Response | undefined; provider: ProviderName; model: string }> => {
+      const chosen = providerForKind(requestKind);
+      if (chosen === "gemini") {
+        return { res: await requestGemini(model, maxOut), provider: "gemini", model };
+      }
+      const chosenModel = providerModelId(chosen);
+      if (!chosenModel) {
+        console.warn(`provider ${chosen} selected but its model name is not configured; using gemini`);
+        return { res: await requestGemini(model, maxOut), provider: "gemini", model };
+      }
+      const t0 = Date.now();
+      const out = chosen === "anthropic" ? await askAnthropic(chosenModel, maxOut) : await askOpenAI(chosenModel, maxOut);
+      if (!out) {
+        console.warn(`provider ${chosen} failed after ${Date.now() - t0}ms; falling back to gemini`);
+        return { res: await requestGemini(model, maxOut), provider: "gemini", model };
+      }
+      return { res: out, provider: chosen, model: chosenModel };
+    };
+
     const requestGemini = async (model: string, maxOut: number): Promise<Response | undefined> => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 9_000);
@@ -892,13 +1043,16 @@ ${dialectOverride}`;
     };
 
     let geminiResponse: Response | undefined;
+    let providerUsed: ProviderName = "gemini";
     let lastModelUsed = primaryModel;
     let route = primaryRoute;
     const maxOut = wantsAdvice ? 320 : 160;
     let modelMs: number | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const tModel = Date.now();
-      geminiResponse = await requestGemini(primaryModel, maxOut);
+      const firstCall = await callModel(primaryModel, maxOut);
+      geminiResponse = firstCall.res;
+      providerUsed = firstCall.provider;
       modelMs = Date.now() - tModel;
       // Log every primary status, not only the last one. A burst of 503s here
       // is provider load, and without this line the cause has to be guessed
@@ -913,8 +1067,10 @@ ${dialectOverride}`;
       console.warn("Primary Gemini model is busy; trying", fallback);
       lastModelUsed = fallback;
       route = primaryRoute === "layer2" ? "layer1" : "layer2";
-      geminiResponse = await requestGemini(fallback, maxOut);
-      console.log(`companion-attempt fallback=${fallback} status=${geminiResponse?.status ?? "no-response"}`);
+      const fbCall = await callModel(fallback, maxOut);
+      geminiResponse = fbCall.res;
+      providerUsed = fbCall.provider;
+      console.log(`companion-attempt fallback=${fallback} provider=${fbCall.provider} status=${geminiResponse?.status ?? "no-response"}`);
     }
 
     if (!geminiResponse?.ok) {
@@ -945,7 +1101,8 @@ ${dialectOverride}`;
     if (!responseText && lastModelUsed === "gemini-3.5-flash-lite") {
       // Layer 1 unsure/failed: escalate to layer 2 once.
       console.warn("Lite returned empty; escalating to flash");
-      const esc = await requestGemini("gemini-3.8-flash", 320);
+      const escCall = await callModel("gemini-3.8-flash", 320);
+      const esc = escCall.res;
       if (esc?.ok) {
         const escResult = await esc.json();
         const escText = escResult?.steps
@@ -956,7 +1113,7 @@ ${dialectOverride}`;
           .join("") ?? "";
         if (escText) {
           const escUsage = escResult?.usage ?? null;
-          await logUsage("layer2", "gemini-3.8-flash", Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice);
+          await logUsage("layer2", escCall.model, Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice, null, escCall.provider);
           let escPayload = escText;
           try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; p.usage_id = lastUsageId; escPayload = JSON.stringify(p); } catch { /* passthrough */ }
           return new Response(escPayload, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -972,7 +1129,7 @@ ${dialectOverride}`;
     const inTok = Number(usage?.total_input_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount ?? 0) || 0;
     const outTok = Number(usage?.total_output_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount ?? 0) || 0;
     const cachedTok = Number(usage?.total_cached_tokens ?? 0) || 0;
-    await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice, modelMs);
+    await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice, modelMs, providerUsed);
 
     let outPayload = responseText;
     try {
