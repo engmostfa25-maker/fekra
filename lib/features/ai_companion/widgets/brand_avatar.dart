@@ -28,7 +28,9 @@ class BrandAvatar extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * 0.32),
       ),
       child: Padding(
-        padding: EdgeInsets.all(size * 0.14),
+        // تحت ٤٨dp الحلقة لوحدها، وبنكبره شوية عشان تبقى حوالي ٧٠٪ من المربع
+        // وتتقري على ٢٨dp بدل ما تبقى صغيرة في النص.
+        padding: EdgeInsets.all(size * (size < headCropBelow ? 0.11 : 0.14)),
         child: Image.asset(
           size < headCropBelow
               ? 'assets/brand/logo_head_white.png'
