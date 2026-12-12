@@ -50,7 +50,7 @@ class CompanionComposer extends StatelessWidget {
   /// الشكل الكامل على زرار المايك. ارتفاع الرسمة نفسها ٩٧٩ من الـ٥١٢ بتاعة
   /// الأصل، فالـ١٨ دي بتخلي الحبر حوالي ١٧.٦ داخل دايرة ٤٦ — نفس المساحة
   /// اللي كان المايك واخدها، من غير ما الشكل يتمط لي ملي الدايرة.
-  static const double _markSize = 18;
+  static const double _markSize = 24;
   static const double _gap = 10;
 
   @override

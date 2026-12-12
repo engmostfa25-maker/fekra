@@ -19,7 +19,7 @@ Widget _composer() => CompanionComposer(
     );
 
 Future<void> _pump(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(1080, 320);
+  tester.view.physicalSize = const Size(1080, 720);
   tester.view.devicePixelRatio = 3.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(MaterialApp(
