@@ -106,6 +106,18 @@ void main() {
     expect(ctx['person_focus'], isNull);
   });
 
+  test('حرف العطف قبل الاسم ما يخلّيهوش يضيع', () {
+    // اللي المستخدم قاله بالظبط بعد ما سأل عن محمود: "وايهاب عليه عنده قد ايه".
+    final state = _state();
+    final focus = buildPersonFocus(state, 'وايهاب عليه عنده قد ايه',
+        previousName: 'محمود منصور');
+    expect(focus?['name'], 'إيهاب',
+        reason: 'الاسم متسابش للشخص اللي قبله');
+    final a = _answer(state, 'وايهاب عليه عنده قد ايه');
+    expect(a, contains('إيهاب'));
+    expect(a, isNot(contains('محمود')));
+  });
+
   personFollowUpTests();
 }
 

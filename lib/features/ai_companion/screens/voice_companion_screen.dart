@@ -25,6 +25,8 @@ import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 import '../../ai_router/services/command_execution_router.dart';
 import '../../ai_router/services/local_context_builder.dart';
 import '../services/companion_study_loader.dart';
+import '../services/turn_retry.dart';
+import '../services/utterance_dedupe.dart';
 import '../services/companion_usage_context.dart';
 import '../services/usage_service.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
@@ -356,7 +358,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final transcript = _liveTranscript.trim();
       setState(() => _isListening = false);
       if (transcript.isNotEmpty) {
-        unawaited(_sendTurn(transcript));
+        // من نفس بوابة الكلام: الوقفة والنتيجة النهائية بتيجوا من حدثين
+        // مختلفين لنفس الكلام، وكانوا بيتبعتوا تيرنين.
+        unawaited(_submitRecognizedSpeech(transcript));
       } else {
         setState(() => _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.');
       }
@@ -365,22 +369,22 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
 
   Future<void> _stopListeningAndSend() async {
     if (_isFinalizingSpeech) return;
-    _isFinalizingSpeech = true;
-    LatencyProbe.reset();
-    LatencyProbe.mark('end_of_speech');
     final transcript = _liveTranscript.trim();
-    if (mounted) setState(() => _isListening = false);
-    try {
-      await _speech.stop();
-    } catch (_) {}
-    _isFinalizingSpeech = false;
-    if (transcript.isNotEmpty) {
-      LatencyProbe.mark('transcript');
-      if (_voiceReplies || _liveMode) unawaited(VoiceCallReminderService.speakFiller());
-      await _sendTurn(transcript);
-    } else if (mounted) {
-      setState(() => _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.');
+    if (transcript.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.';
+        });
+      }
+      try {
+        await _speech.stop();
+      } catch (_) {}
+      return;
     }
+    // نفس مسار نتيجة المتعرّف بالظبط، عشان الكلام الواحد يتبعت مرة واحدة
+    // مهما جاله من كذا حدث (نتيجة نهائية + وقفة + إعادة سماع).
+    await _submitRecognizedSpeech(transcript);
   }
 
   /// السلة: بيسيب التسجيل من غير ما يبعت حاجة.
@@ -398,23 +402,22 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     } catch (_) {}
   }
 
-  /// آخر كلام اتبعت من المايك ووقته: المتعرّف بيرجّع النتيجة النهائية مرتين
-  /// أحيانًا بفارق ثواني، والكلام نفسه ما يتبعتش مرتين.
-  String? _lastSpokenText;
-  DateTime? _lastSpokenAt;
+  /// بوابة الكلام اللي جاي من المايك. كل مسارات الصوت (نتيجة المتعرّف،
+  /// الوقفة، إيقاف التسجيل بالإرسال) بتمرق من هنا، فالواحد ما يتبعتش مرتين.
+  final UtteranceDedupe _utteranceDedupe = UtteranceDedupe();
 
   Future<void> _submitRecognizedSpeech(String transcript) async {
     if (_isFinalizingSpeech) return;
     final spoken = transcript.trim();
-    final at = _lastSpokenAt;
-    if (spoken.isNotEmpty &&
-        spoken == _lastSpokenText &&
-        at != null &&
-        DateTime.now().difference(at) < const Duration(seconds: 8)) {
+    if (spoken.isEmpty) return;
+    // المتعرّف بيرجّع نفس النتيجة النهائية أكتر من مرة، وبيعيد آخر نتيجة لما
+    // السماع يبدأ من جديد. من غير البوابة دي الكلام الواحد بيتحوّل لتيرنين:
+    // رسالتين في الشات وردّين، وأول رد بيرجّع إجابة اللي قبله.
+    if (_utteranceDedupe.isRepeat(spoken)) {
+      debugPrint('Duplicate utterance ignored: $spoken');
       return;
     }
-    _lastSpokenText = spoken;
-    _lastSpokenAt = DateTime.now();
+    _utteranceDedupe.markSent(spoken);
     _isFinalizingSpeech = true;
     LatencyProbe.reset();
     LatencyProbe.mark('end_of_speech');
@@ -425,7 +428,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     _isFinalizingSpeech = false;
     LatencyProbe.mark('transcript');
     if (_voiceReplies || _liveMode) unawaited(VoiceCallReminderService.speakFiller());
-    await _sendTurn(transcript);
+    await _sendTurn(spoken);
   }
 
   /// آخر شخص اتكلمنا عنه في المحادثة، عشان سؤال متابع مفيهوش اسم يفضل عليه.
@@ -691,8 +694,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       CompanionReply response;
       try {
         response = await attempt();
-      } catch (_) {
-        // One automatic retry before giving up.
+      } catch (e) {
+        // إعادة المحاولة بتبعت الطلب تاني. لو الأول وصل السيرفر واتحسب وبس
+        // الرد اتأخر، التانية بتخلّي الموديل يرد مرتين وتتحسب مرتين. بنعيد
+        // بس لما الفشل يحصل قبل ما الطلب يوصل.
+        if (!shouldRetryTurn(e)) rethrow;
         await Future.delayed(const Duration(seconds: 2));
         response = await attempt();
       }

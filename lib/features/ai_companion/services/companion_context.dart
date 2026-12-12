@@ -305,8 +305,10 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
         .split(' ')
         .where((t) => t.trim().length >= 3)
         .toList();
-    final hit = tokens.any(
-        (t) => RegExp('(^| )' + RegExp.escape(t) + r'( |$)').hasMatch(haystack));
+    // "وايهاب" و"فمحمود": حرف العطف بيلزق في أول الاسم، والاسم مش بيتعرف،
+    // فالسؤال بيرجع للشخص اللي قبله ويرد برقمه — يعني نفس إجابة اللي قبلها.
+    final hit = tokens.any((t) =>
+        RegExp('(^| )[وف]?${RegExp.escape(t)}( |\$)').hasMatch(haystack));
     if (hit) matches.add(person);
   }
 
