@@ -52,6 +52,19 @@ class CompanionComposer extends StatelessWidget {
 
   static const double _buttonSize = 46;
 
+  /// البيل العائم أبيض زي صفحة الشات، والفيلد جواه رمادي فاتح عشان ما يبقاش
+  /// بقعة على أبيض. الظل ناعم: أسود ١٢٪ بـ blur ١٨ ولتحت ٦.
+  static const Color _pillFill = Colors.white;
+  /// ظل ناعم بيفصل البيل عن الأبيض، وقصير عشان ما يوصلش لحد آخر الشاشة
+  /// ويدّي إحساس إنه بيسيح في الحافة.
+  /// رمادي أغمق شوية من الافتراضي عشان الهينت والكابشن يعدّوا
+  /// نسبة التباين (٤.٥:١) على المربع الفاتح #F2F2F5.
+  static const Color _mutedOnLight = Color(0xFF616875);
+
+  static const List<BoxShadow> _pillShadow = [
+    BoxShadow(color: Color(0x14000000), blurRadius: 12, offset: Offset(0, 4)),
+  ];
+
   /// الشكل الكامل على زرار المايك، من نفس الأصل اللي في الشات: ارتفاع ٢٤
   /// جوه دايرة ٤٦، في النص، بنفس المساحة اللي المايك كان واخدها.
   static const double _markSize = 24;
@@ -69,15 +82,9 @@ class CompanionComposer extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF262629),
+            color: _pillFill,
             borderRadius: BorderRadius.circular(40),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+            boxShadow: _pillShadow,
           ),
           // نفس ارتفاع صف الكتابة (٥٠) عشان البيل ما يتغيرش حجمه لما التسجيل
           // يبدأ، والقفلة بين الحالتين تبقى ناعمة.
@@ -96,8 +103,8 @@ class CompanionComposer extends StatelessWidget {
       );
     }
     // نفس أبعاد شريط التنقل العائم (FekraBottomNav في lib/widgets/fekra_shell.dart):
-    // هامش ١٦ من الجناب و١٢ من تحت، راديوس ٤٠، نفس اللون #262629 ونفس الظل
-    // (أسود ٢٨٪، blur ٢٠، لتحت ٨) — عشان الاتنين يبقوا من عيلة واحدة.
+    // هامش ١٦ من الجناب و١٢ من تحت، راديوس ٤٠. اللون أبيض زي صفحة الشات
+    // نفسها بدل الأسود، والظل بقى أنعم عشان يفصل عن الأبيض من غير ما يبقى تقيل.
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(
@@ -150,15 +157,9 @@ class CompanionComposer extends StatelessWidget {
             // (٤٦) تقعد جوه القوس بتاع الطرف من غير ما تتقص.
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF262629),
+              color: _pillFill,
               borderRadius: BorderRadius.circular(40),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              boxShadow: _pillShadow,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -194,8 +195,10 @@ class CompanionComposer extends StatelessWidget {
       onSubmitted: (_) => onSend(),
       decoration: InputDecoration(
         hintText: 'اكتبلي هنا...',
+        hintStyle: const TextStyle(
+            fontFamily: 'Cairo', fontSize: 16, color: _mutedOnLight),
         filled: true,
-        fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+        fillColor: const Color(0xFFF2F2F5),
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 13),

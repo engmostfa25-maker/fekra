@@ -144,7 +144,7 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
                   color: widget.embedded
-                      ? Colors.white.withValues(alpha: 0.10)
+                      ? const Color(0xFFF2F2F5)
                       : scheme.surfaceContainerHighest.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
@@ -176,9 +176,11 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                           fontFamily: 'Cairo',
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: widget.level != null && !pulling
-                              ? Colors.white.withValues(alpha: 0.85)
-                              : (pulling ? widget.accent : scheme.onSurfaceVariant),
+                          color: pulling
+                              ? widget.accent
+                              : (widget.embedded
+                                  ? const Color(0xFF616875)
+                                  : scheme.onSurfaceVariant),
                         ),
                       ),
                     ),
@@ -190,7 +192,7 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: widget.embedded ? Colors.white : scheme.onSurface,
+                        color: scheme.onSurface,
                       ),
                     ),
                   ],
@@ -266,7 +268,8 @@ class _LevelBars extends StatelessWidget {
       valueListenable: level,
       builder: (context, raw, _) {
         final v = raw.isFinite && raw > 0 ? raw.clamp(0.0, 1.0) : 0.0;
-        final color = pulling ? const Color(0xFFDC2626) : Colors.white;
+        // على البيل الأبيض الشرايين بلون البراند؛ وقت السحب بتبقى حمرا.
+        final color = pulling ? const Color(0xFFDC2626) : const Color(0xFF007AFF);
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
