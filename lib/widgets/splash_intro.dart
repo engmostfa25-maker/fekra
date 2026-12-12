@@ -68,11 +68,13 @@ class InkFrame {
   InkFrame({required this.atMs, required this.body, required this.tie});
 
   factory InkFrame.fromJson(Map<String, dynamic> json, Rect tieRect) {
-    // nonZero مش evenOdd: حدود الحبر جاية من marching squares وملفوفة صح،
-    // فالثقب بيتطرح لوحده. مع evenOdd اللوب اللي فوق بعضه بيتلغي وبيطلّع
-    // بقع بيضا مكان ما المفروض يكون حبر.
     final body = Path();
     final tie = Path();
+    // كل مضلّع ومعاه صندوقه ومساحته. التقسيم لجسم/تاي لازم يحافظ على
+    // العلاقة بين الحد الخارجي وثقبه: لو الحد راح لمسار والثقب راح للتاني،
+    // nonZero مش بيلغي بعضهم والثقب بيتقفل — وده اللي كان بيعمل بقعة بيضا
+    // مكان الراس والدراع.
+    final items = <_Poly>[];
     for (final raw in (json['polys'] as List? ?? const [])) {
       if (raw is! List) continue;
       final pts = <double>[];
@@ -80,26 +82,87 @@ class InkFrame {
         if (v is num) pts.add(v.toDouble());
       }
       if (pts.length < 6) continue;
-      var sx = 0.0;
-      var sy = 0.0;
-      var n = 0;
-      for (var i = 0; i + 1 < pts.length; i += 2) {
-        sx += pts[i];
-        sy += pts[i + 1];
-        n++;
+      items.add(_Poly(pts));
+    }
+    final order = List<int>.generate(items.length, (i) => i)
+      ..sort((a, b) => items[b].area.compareTo(items[a].area));
+    final target = List<Path?>.filled(items.length, null);
+    for (final i in order) {
+      final p = items[i];
+      var assigned = false;
+      for (final j in order) {
+        if (j == i) continue;
+        if (items[j].area <= p.area) continue;
+        if (items[j].box.contains(p.box.topLeft) &&
+            items[j].box.contains(p.box.bottomRight)) {
+          final t = target[j];
+          if (t != null) {
+            target[i] = t;
+            assigned = true;
+            break;
+          }
+        }
       }
-      final target = tieRect.contains(Offset(sx / n, sy / n)) ? tie : body;
-      target.moveTo(pts[0], pts[1]);
-      for (var k = 2; k + 1 < pts.length; k += 2) {
-        target.lineTo(pts[k], pts[k + 1]);
+      if (!assigned) {
+        target[i] = tieRect.contains(p.centroid) ? tie : body;
       }
-      target.close();
+      p.writeTo(target[i]!);
     }
     return InkFrame(
       atMs: (((json['t'] as num?) ?? 0) * 1000).round(),
       body: body,
       tie: tie,
     );
+  }
+}
+
+/// مضلّع واحد من الحبر: صندوقه ومساحته ومركزه، وبيكتب نفسه على مسار.
+class _Poly {
+  _Poly(this.pts)
+      : area = _areaOf(pts),
+        box = _boxOf(pts),
+        centroid = _centroidOf(pts);
+
+  final List<double> pts;
+  final double area;
+  final Rect box;
+  final Offset centroid;
+
+  static double _areaOf(List<double> p) {
+    var s = 0.0;
+    for (var i = 0; i + 3 < p.length; i += 2) {
+      s += p[i] * p[i + 3] - p[i + 2] * p[i + 1];
+    }
+    return s.abs() / 2;
+  }
+
+  static Rect _boxOf(List<double> p) {
+    var minX = p[0], maxX = p[0], minY = p[1], maxY = p[1];
+    for (var i = 0; i + 1 < p.length; i += 2) {
+      if (p[i] < minX) minX = p[i];
+      if (p[i] > maxX) maxX = p[i];
+      if (p[i + 1] < minY) minY = p[i + 1];
+      if (p[i + 1] > maxY) maxY = p[i + 1];
+    }
+    return Rect.fromLTRB(minX, minY, maxX, maxY);
+  }
+
+  static Offset _centroidOf(List<double> p) {
+    var sx = 0.0, sy = 0.0, n = 0;
+    for (var i = 0; i + 1 < p.length; i += 2) {
+      sx += p[i];
+      sy += p[i + 1];
+      n++;
+    }
+    return n == 0 ? Offset.zero : Offset(sx / n, sy / n);
+  }
+
+  void writeTo(Path path) {
+    path.moveTo(pts[0], pts[1]);
+    for (var k = 2; k + 1 < pts.length; k += 2) {
+      path.lineTo(pts[k], pts[k + 1]);
+    }
+    path.close();
   }
 }
 
@@ -233,12 +296,15 @@ class InkPainter extends CustomPainter {
   final Rect tieRect;
 
   /// ٩٠ مللي = فريمين على ٢٤. أطول من كده بيتقرأ شبح رمادي في نص الحركة.
-  static const _blendMs = 90.0;
+  static const _blendMs = 60.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (frames.isEmpty) return;
-    final scale = math.min(size.width / 720.0, size.height / 1280.0);
+    // Full-bleed: الكليب ٧٢٠×١٢٨٠ والشاشة أطول، فبنملأ الشاشة بالطول والباقي
+    // بيتقص من الجناب. حبره أصلاً بيطلع بره فريمه من الجناب، فالقص ده مش
+    // بيشيل حاجة من الرسمة.
+    final scale = math.max(size.width / 720.0, size.height / 1280.0);
     final dx = (size.width - 720.0 * scale) / 2;
     final dy = (size.height - 1280.0 * scale) / 2;
     canvas.save();

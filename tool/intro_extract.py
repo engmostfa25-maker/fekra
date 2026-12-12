@@ -27,6 +27,9 @@ from PIL import Image
 from scipy import ndimage
 
 
+_PAD = 3
+
+
 def otsu(gray):
     hist, _ = np.histogram(gray, bins=256, range=(0, 256))
     total = hist.sum()
@@ -71,12 +74,18 @@ def ink_polys(gray, eps=0.9, min_area=12.0):
     """His ink as filled outlines, holes included."""
     thr = otsu(gray)
     mask = gray < thr
-    # A light close only: it fills the lighter middle of a marker stroke without
-    # fusing the separate loops of the head scribble into one blob.
-    mask = ndimage.binary_closing(mask, structure=np.ones((3, 3), bool))
+    # No morphological close: closing fused the dense loops of the head and
+    # sealed the ring's hole, which turned his ring into a white disc and his
+    # strokes into blobs. The ink is traced as it is.
+    #
+    # Pad with background before tracing: ink that runs off the frame (his feet
+    # and arms do) then closes along the padding instead of across the drawing,
+    # which is what painted white triangles over the figure.
+    padded = np.zeros((mask.shape[0] + 2 * _PAD, mask.shape[1] + 2 * _PAD), bool)
+    padded[_PAD:_PAD + mask.shape[0], _PAD:_PAD + mask.shape[1]] = mask
     fig = plt.figure()
     ax = fig.add_subplot(111)
-    cs = ax.contour(mask.astype(float), levels=[0.5])
+    cs = ax.contour(padded.astype(float), levels=[0.5])
     segs = cs.allsegs[0]
     plt.close(fig)
     polys = []
@@ -88,7 +97,8 @@ def ink_polys(gray, eps=0.9, min_area=12.0):
         area = abs(0.5 * (np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
         if area < min_area:
             continue
-        closed = list(zip(x.tolist() + x[:1].tolist(), y.tolist() + y[:1].tolist()))
+        closed = list(zip((x - _PAD).tolist() + (x[:1] - _PAD).tolist(),
+                          (y - _PAD).tolist() + (y[:1] - _PAD).tolist()))
         simp = rdp(closed, eps)
         flat = []
         for px, py in simp:
