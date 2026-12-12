@@ -2,6 +2,7 @@
 /// نقرة بدأت التسجيل، ومفيش حاجة بتتفضل مضغوطة: السلة بترمي، والبعت بيبعت،
 /// والسحب على الجنب بيلغي.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -247,7 +248,17 @@ class _LevelBars extends StatelessWidget {
   final ValueListenable<double> level;
   final bool pulling;
 
-  static const _weights = <double>[1.0, 0.62, 0.42, 0.62, 1.0];
+  /// كل شريط له وزن وأُس مختلفين، فالشكل بيتغير مش مجرد خمس أعمدة بتطول مع
+  /// بعض. المدخل واحد (مستوى المايك) بس كل واحد بيقراه بشكل مختلف.
+  static const _bars = <(double, double)>[
+    (1.00, 0.55),
+    (0.55, 1.10),
+    (0.85, 0.80),
+    (0.35, 1.40),
+    (0.70, 0.90),
+  ];
+
+  static const double _maxHeight = 36; // قد جوه المربع (٤٤) بالسالب شوية
 
   @override
   Widget build(BuildContext context) {
@@ -255,18 +266,17 @@ class _LevelBars extends StatelessWidget {
       valueListenable: level,
       builder: (context, raw, _) {
         final v = raw.isFinite && raw > 0 ? raw.clamp(0.0, 1.0) : 0.0;
-        final amp = 0.18 + 0.82 * v; // أرضية عشان ما يبانش ميت
         final color = pulling ? const Color(0xFFDC2626) : Colors.white;
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final w in _weights)
+            for (final (w, e) in _bars)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 110),
                 curve: Curves.easeOut,
-                width: 4,
-                height: 7 + 21 * amp * w,
-                margin: const EdgeInsets.symmetric(horizontal: 2),
+                width: 5,
+                height: _heightFor(v, w, e),
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(3),
@@ -276,5 +286,12 @@ class _LevelBars extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// أرضية صغيرة مختلفة لكل شريط وقت السكوت، ومدى كامل لحد ٣٦ لما الصوت
+  /// يعلى. v هو مستوى المايك زي ما هو (٠..١) من غير أي ضغط تاني.
+  static double _heightFor(double v, double w, double e) {
+    final floor = 5 + 3 * w;
+    return floor + (_maxHeight - floor) * math.pow(v, e) * w;
   }
 }
