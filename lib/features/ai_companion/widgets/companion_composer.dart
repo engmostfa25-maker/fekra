@@ -115,7 +115,9 @@ class CompanionComposer extends StatelessWidget {
                       fontWeight: FontWeight.w600)),
             ),
           Container(
-            padding: const EdgeInsets.all(6),
+            // ٦ فوق وتحت زي شريط التنقل، و٩ على الجنبين عشان دايرة المايك
+            // (٤٦) تقعد جوه القوس بتاع الطرف من غير ما تتقص.
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
             decoration: BoxDecoration(
               color: const Color(0xFF262629),
               borderRadius: BorderRadius.circular(40),
