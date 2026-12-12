@@ -915,25 +915,26 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('ميرا معاك',
+                  const Text('ميرا',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  Text(
-                    q == null
-                        ? 'ميرا'
-                        : quotaOut
-                            ? 'خلصت رسايل الشهر'
-                            : 'باقي ${q.remaining} رسالة من ${q.allowance}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: (quotaOut || quotaLow)
-                          ? Colors.orange
-                          : scheme.onSurfaceVariant,
+                  // سطر الحصة بس. لو مفيش حصة مش بنكتب «ميرا» تاني تحتها،
+                  // عشان الاسم ما يتكررش مرتين ورا بعض.
+                  if (q != null)
+                    Text(
+                      quotaOut
+                          ? 'خلصت رسايل الشهر'
+                          : 'باقي ${q.remaining} رسالة من ${q.allowance}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: (quotaOut || quotaLow)
+                            ? Colors.orange
+                            : scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
