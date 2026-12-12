@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/services/startup_probe.dart';
+
 /// شاشة الإطلاق: علامته هو، بتتحرك بحبره هو.
 ///
 /// الحبر محفوظ كمضلّعات مأخوذة من فريماته (assets/brand/intro_paths.json):
@@ -158,6 +160,7 @@ class _SplashIntroState extends State<SplashIntro> with SingleTickerProviderStat
       SplashIntro.fullPlayed = true;
       unawaited(markIntroFullPlayed());
     }
+    StartupProbe.introDone();
     widget.onDone();
   }
 

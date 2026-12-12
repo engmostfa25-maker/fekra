@@ -38,6 +38,7 @@ import 'features/auth/services/phone_activation.dart';
 import 'features/auth/services/profile_restore.dart';
 import 'features/profile/services/profile_media_service.dart';
 import 'widgets/splash_intro.dart';
+import 'core/services/startup_probe.dart';
 import 'features/floating_avatar/floating_avatar_service.dart';
 import 'features/floating_avatar/overlay_app.dart';
 import 'database/app_database.dart';
@@ -74,6 +75,8 @@ import 'features/skills/screens/skill_roadmap_detail_screen.dart';
 void overlayMain() => runFloatingOverlay();
 
 void main() async {
+  // القياس بيبدأ قبل أي حاجة، وأول فريم بيتسجل بعد runApp.
+  StartupProbe.start();
   WidgetsFlutterBinding.ensureInitialized();
   // هل النسخة الطويلة من أنيميشن الفتح اتشغلت قبل كده؟ (مرة واحدة بعد التسطيب)
   await primeIntroPlayedFlag();
@@ -106,6 +109,7 @@ void main() async {
   }
 
   runApp(const ProviderScope(child: FekraApp()));
+  WidgetsBinding.instance.addPostFrameCallback((_) => StartupProbe.firstFrame());
 }
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
