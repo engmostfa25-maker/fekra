@@ -837,7 +837,7 @@ class _FekraAppState extends ConsumerState<FekraApp>
           endTime: end,
           scheduleReminders: true,
         );
-    say('ضفنا "$title" من ${fmtTime12(start)} لـ ${fmtTime12(end)} ✅');
+    say('ضفنا: $title من ${fmtTime12(start)} لـ ${fmtTime12(end)} ✅');
   }
 
   @override

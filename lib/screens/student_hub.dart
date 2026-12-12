@@ -519,7 +519,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'دوس على "احجز حصة جديدة" أو استخدم الزرار الصوتي السريع وسجّل بالعامية',
+            'دوس على احجز حصة جديدة أو استخدم الزرار الصوتي السريع وسجّل بالعامية',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
           ),

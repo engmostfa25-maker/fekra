@@ -162,7 +162,7 @@ class PeopleLedgerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'دوس على "+ شخص جديد" تحت، أو سجّل ديونك ومستحقاتك بالصوت',
+                          'دوس على + شخص جديد تحت، أو سجّل ديونك ومستحقاتك بالصوت',
                           style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                           textAlign: TextAlign.center,
                         ),

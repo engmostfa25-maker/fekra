@@ -89,7 +89,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
   bool _needsSettingsPermission = false;
   String? _lastSttError;
   String _statusMessage =
-      'اضغط على الميكروفون للتحدث بالصوت، أو اسأل "هي فكرة..."';
+      'اضغط على الميكروفون للتحدث بالصوت، أو اسأل هي فكرة...';
   ParsedCommandResponse? _activeReply;
 
   late AnimationController _pulseController;
@@ -162,7 +162,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
               _isListening = false;
               _needsSettingsPermission = true;
               _statusMessage =
-                  '⚠️ إذن الميكروفون مرفوض. اضغط "تفعيل إذن الميكروفون" بالأسفل للسماح للتطبيق بسماعك.';
+                  '⚠️ إذن الميكروفون مرفوض. اضغط تفعيل إذن الميكروفون بالأسفل للسماح للتطبيق بسماعك.';
             });
           }
           return false;
@@ -382,7 +382,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
                 setState(() {
                   _textCtrl.text = result.recognizedWords;
                   _statusMessage =
-                      'سمعت: "${result.recognizedWords}" (اضغط للإنهاء)';
+                      'سمعت: ${result.recognizedWords} (اضغط للإنهاء)';
                 });
               }
 
@@ -1141,7 +1141,7 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
                     child: CupertinoTextField(
                       controller: _textCtrl,
                       placeholder:
-                          'اسأل "هي فكرة عندي إيه؟" أو اكتب أمرك هنا...',
+                          'اسأل هي فكرة عندي إيه؟ أو اكتب أمرك هنا...',
                       placeholderStyle: TextStyle(
                           fontSize: 12.5,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -1424,15 +1424,15 @@ String missingPieceQuestion(String said) {
           r'(\d{1,2}\s*[:٫]\s*\d{2}|(?:الساعة|الساعه|الساعه)\s*\d|\d\s*(?:ونص|والنص|وربع)|الصبح|بالليل|بعد الضهر|بعد الظهر|العصر|المغرب|العشا|الفجر)')
       .hasMatch(said);
   if (hasEventWord && !hasClock) {
-    return 'فهمت إن فيه ميعاد، بس الساعة كام؟ قولي مثلًا: "حقنة بكرة الساعة 5 العصر".';
+    return 'فهمت إن فيه ميعاد، بس الساعة كام؟ قولي مثلًا: حقنة بكرة الساعة 5 العصر.';
   }
   if (hasClock && !hasEventWord) {
-    return 'الساعة دي لميعاد إيه؟ قولي مثلًا: "ميعاد دكتور الساعة 5"، أو "حصة كيمياء الساعة 6".';
+    return 'الساعة دي لميعاد إيه؟ قولي مثلًا: ميعاد دكتور الساعة 5، أو حصة كيمياء الساعة 6.';
   }
   if (hasEventWord && hasClock) {
-    return 'فهمت إن فيه ميعاد، بس محتاج أعرف هو إيه بالظبط وإمتى. قولي مثلًا: "حقنة بكرة الساعة 5 العصر".';
+    return 'فهمت إن فيه ميعاد، بس محتاج أعرف هو إيه بالظبط وإمتى. قولي مثلًا: حقنة بكرة الساعة 5 العصر.';
   }
-  return 'قولي الميعاد أو المصروف اللي تحب أسجله، ومتى. مثلًا: "عندي حصة كيمياء بكرة الساعة 5"، أو "صرفت 40 جنيه بنزين".';
+  return 'قولي الميعاد أو المصروف اللي تحب أسجله، ومتى. مثلًا: عندي حصة كيمياء بكرة الساعة 5، أو صرفت 40 جنيه بنزين.';
 }
 
 /// المستخدم قال إنه صرف/دفع، بس المبلغ مش في الكلام. الحالة دي بتسأل عن المبلغ

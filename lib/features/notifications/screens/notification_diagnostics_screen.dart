@@ -116,7 +116,7 @@ class _NotificationDiagnosticsScreenState
           title: const Text('اتظبط تنبيه بعد دقيقة',
               style: TextStyle(fontFamily: 'Cairo')),
           content: const Text(
-            'اقفل التطبيق خالص من الريسنت واستنى دقيقة. لو التنبيه وصلك، يبقى التنبيهات شغالة والتطبيق مقفول. لو موصلش، ارجع للشاشة دي وشوف "آخر خطأ".',
+            'اقفل التطبيق خالص من الريسنت واستنى دقيقة. لو التنبيه وصلك، يبقى التنبيهات شغالة والتطبيق مقفول. لو موصلش، ارجع للشاشة دي وشوف آخر خطأ.',
             textAlign: TextAlign.right,
             style: TextStyle(fontFamily: 'Cairo'),
           ),

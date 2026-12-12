@@ -273,7 +273,7 @@ class _PauseAccountSheetState extends State<PauseAccountSheet> {
             const SizedBox(height: 10),
             Center(
               child: Text(
-                'لو عايز تمسح كل حاجة خالص، فيه "حذف الحساب" في الإعدادات.',
+                'لو عايز تمسح كل حاجة خالص، فيه حذف الحساب في الإعدادات.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontFamily: 'Cairo',

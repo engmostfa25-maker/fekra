@@ -95,7 +95,7 @@ class _UsageAccessScreenState extends State<UsageAccessScreen> with WidgetsBindi
                   ),
                   _Block(
                     title: 'لازم إذنك مرتين',
-                    body: 'موافقتك هنا، وبعدها تفعّل "الوصول لبيانات الاستخدام" لفكرة من إعدادات أندرويد. تقدر تقفلها في أي وقت من هنا أو من الإعدادات.',
+                    body: 'موافقتك هنا، وبعدها تفعّل الوصول لبيانات الاستخدام لفكرة من إعدادات أندرويد. تقدر تقفلها في أي وقت من هنا أو من الإعدادات.',
                   ),
                   const SizedBox(height: 16),
                   if (_consent && !_granted)

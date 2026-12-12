@@ -238,7 +238,7 @@ class _GoalPlanScreenState extends ConsumerState<GoalPlanScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'دوس على أي مبلغ تغيّره. "جاهز" يعني اتقرر وخلص — مش معناه إنه مدفوع، ومفيش فلوس بتتحرك من هنا.',
+          'دوس على أي مبلغ تغيّره. جاهز يعني اتقرر وخلص — مش معناه إنه مدفوع، ومفيش فلوس بتتحرك من هنا.',
           style: TextStyle(fontFamily: 'Cairo', fontSize: 11.5, height: 1.5, color: _muted),
         ),
         const SizedBox(height: 14),

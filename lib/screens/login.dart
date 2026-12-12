@@ -127,7 +127,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       SizedBox(height: 12),
                       Text(
-                        '"قولها في ريكورد، وفكرة هترتبلك حياتك"',
+                        'قولها في ريكورد، وفكرة هترتبلك حياتك',
                         style: TextStyle(color: Color(0xFF64D2FF), fontSize: 14.5, fontWeight: FontWeight.w600),
                       ),
                       SizedBox(height: 6),

@@ -285,7 +285,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                     ),
                     _buildSubToggle(
                       title: 'الأذان صوت كامل وقت الصلاة',
-                      subtitle: 'بيشتغل والتطبيق مقفول والموبايل مقفول، وشاشة فيها زرار "وقف الأذان"',
+                      subtitle: 'بيشتغل والتطبيق مقفول والموبايل مقفول، وشاشة فيها زرار وقف الأذان',
                       value: settings.enableAdhanSound,
                       onChanged: (v) => notifier.updateSettings(settings.copyWith(enableAdhanSound: v)),
                     ),

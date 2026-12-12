@@ -703,7 +703,7 @@ class CommandExecutionRouter {
     if (heOwes && !youOwe) {
       reply =
           'تمام،$who عليه فلوس لك. قوللي المبلغ كام وأنا أسجله في دفتر$who، '
-          'وتقدر تسجله من تبويب "الناس" لو تحب.';
+          'وتقدر تسجله من تبويب الناس لو تحب.';
     } else if (youOwe && !heOwes) {
       reply =
           'تمام، أنت اللي عليك فلوس$who. قوللي المبلغ كام وأنا أسجله في دفتر$who.';
@@ -1677,7 +1677,7 @@ class CommandExecutionRouter {
       if (seenEvents.add(key)) {
         keptEvents.add(e);
       } else {
-        notes.add('سجلت ميعاد واحد "${e.title}" — قلت نفس الحاجة مرتين');
+        notes.add('سجلت ميعاد واحد: ${e.title} — قلت نفس الحاجة مرتين');
       }
     }
     events

@@ -73,7 +73,7 @@ class BillingService {
           } else {
             // Leave unacknowledged so it can be retried via restore.
             handled = false;
-            onError?.call('تعذر تأكيد الاشتراك مع الخادم. جرّب "استعادة المشتريات" لاحقاً.');
+            onError?.call('تعذر تأكيد الاشتراك مع الخادم. جرّب استعادة المشتريات لاحقاً.');
           }
           break;
       }

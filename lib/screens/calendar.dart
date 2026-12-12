@@ -400,7 +400,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'دوس على زرار "ضيف ميعاد" تحت، أو قولها للمساعد الصوتي',
+                          'دوس على زرار ضيف ميعاد تحت، أو قولها للمساعد الصوتي',
                           style: TextStyle(
                               fontSize: 12,
                               color: theme.colorScheme.onSurfaceVariant),

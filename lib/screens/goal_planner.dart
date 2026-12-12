@@ -112,7 +112,7 @@ class GoalPlannerScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'دوس على "+ هدف جديد" تحت وابدأ تدخر لهدفك الجاي',
+                          'دوس على + هدف جديد تحت وابدأ تدخر لهدفك الجاي',
                           style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                           textAlign: TextAlign.center,
                         ),
@@ -301,10 +301,10 @@ class GoalPlannerScreen extends ConsumerWidget {
     final saved = g.savedAmount.toStringAsFixed(0);
     final hasMoney = g.savedAmount > 0;
     final msg = hasMoney
-        ? 'هتلغي هدف "${g.title}". المبلغ المحوش $saved $cur '
+        ? 'هتلغي هدف: ${g.title}. المبلغ المحوش $saved $cur '
             '${kAskWhereSavedMoneyGoes ? 'اختار هيروح فين.' : 'هيرجع للمتاح للصرف.'} '
             'عمليات الحصالة القديمة هتفضل في السجل.'
-        : 'هتلغي هدف "${g.title}". مفيش فلوس محوشة فيه.';
+        : 'هتلغي هدف: ${g.title}. مفيش فلوس محوشة فيه.';
     showCupertinoDialog(
       context: context,
       builder: (ctx) => CupertinoAlertDialog(

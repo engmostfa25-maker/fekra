@@ -331,7 +331,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFFFF9500),
                     title: 'التذكير الليلي لمراجعة اليوم',
                     subtitle:
-                        'الساعة ${fmtHour12(s.nightlyHour)}: "هل دي كل مصاريفك النهاردة؟"',
+                        'الساعة ${fmtHour12(s.nightlyHour)}: هل دي كل مصاريفك النهاردة؟',
                     value: s.nightlyCheckIn,
                     onChanged: (v) =>
                         notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
@@ -2202,7 +2202,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
             title: const Text('الأفاتار العائم'),
             content: const Text(
               'هتظهر فقاعة فيها الأفاتار فوق أي تطبيق، تدوس عليها وتدردش مع المساعد من غير ما تفتح التطبيق.\n\n'
-              'محتاج إذن "الظهور فوق التطبيقات" من إعدادات الموبايل. هنفتحهالك دلوقتي.',
+              'محتاج إذن الظهور فوق التطبيقات من إعدادات الموبايل. هنفتحهالك دلوقتي.',
             ),
             actions: [
               TextButton(
@@ -2226,7 +2226,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(r == FloatingEnableResult.permissionDenied
-                ? 'من غير إذن "الظهور فوق التطبيقات" الفقاعة مش هتشتغل.'
+                ? 'من غير إذن الظهور فوق التطبيقات الفقاعة مش هتشتغل.'
                 : 'معرفتش أشغّل الفقاعة. جرّب تاني.'),
           ));
         }
@@ -2247,7 +2247,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
         content: const Text(
           'موبايلات Infinix وأمثالها بتقفل التطبيقات في الخلفية. عشان الفقاعة تفضل شغالة:\n'
           '١. استثني التطبيق من توفير البطارية (الزرار تحت).\n'
-          '٢. فعّل "التشغيل التلقائي / Autostart" للتطبيق من إدارة الهاتف.\n'
+          '٢. فعّل التشغيل التلقائي / Autostart للتطبيق من إدارة الهاتف.\n'
           '٣. اقفل التطبيق في قائمة الأخيرة بقفل 🔒 لو متاح.',
         ),
         actions: [

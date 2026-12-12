@@ -437,14 +437,14 @@ class LocalContextBuilder {
 
     if (scope == 'skills') {
       if (snapshot.activeSkills.isEmpty) {
-        return 'معندكش خطط مهارات نشطة حالياً. قولي "عايز أتعلم [اسم المهارة]" وهجهزلك خطة فوراً!';
+        return 'معندكش خطط مهارات نشطة حالياً. قولي عايز أتعلم [اسم المهارة] وهجهزلك خطة فوراً!';
       }
       final top = snapshot.activeSkills.first;
       final pct = top.progressPercent.round();
       final nextPart = top.nextStepTitle != null
-          ? ' والخطوة الجاية: "${top.nextStepTitle}" (الأسبوع ${top.nextStepWeek ?? 1}).'
+          ? ' والخطوة الجاية: ${top.nextStepTitle} (الأسبوع ${top.nextStepWeek ?? 1}).'
           : '';
-      return 'خطة "${top.skillTitle}" وصلت فيها لـ $pct% (${top.dailyMinutes} د/يوم).$nextPart';
+      return 'خطة: ${top.skillTitle} وصلت فيها لـ $pct% (${top.dailyMinutes} د/يوم).$nextPart';
     }
 
     if (scope == 'this_week') {

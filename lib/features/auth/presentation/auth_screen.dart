@@ -176,7 +176,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           if (mounted) {
             setState(() {
               _isLoading = false;
-              _infoMsg = 'تم إنشاء الحساب بنجاح! تفقد بريدك الإلكتروني لتأكيد الحساب ثم سجل الدخول، أو اضغط "تجربة التطبيق كضيف" للمتابعة فوراً.';
+              _infoMsg = 'تم إنشاء الحساب بنجاح! تفقد بريدك الإلكتروني لتأكيد الحساب ثم سجل الدخول، أو اضغط تجربة التطبيق كضيف للمتابعة فوراً.';
               _isSignUpMode = false;
             });
           }
@@ -426,7 +426,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          '"قولها في ريكورد، وفكرة هترتبلك حياتك"',
+          'قولها في ريكورد، وفكرة هترتبلك حياتك',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 14,

@@ -258,7 +258,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
                       Text('لسه مفيش حاجة في الخزنة',
                           style: vaultStyle(13.5, weight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text('دوس "+ جديد" وتكتب الاسم والباسورد.',
+                      Text('دوس + جديد وتكتب الاسم والباسورد.',
                           style: vaultStyle(11, color: kVaultMuted, weight: FontWeight.w500)),
                       const SizedBox(height: 12),
                       SizedBox(

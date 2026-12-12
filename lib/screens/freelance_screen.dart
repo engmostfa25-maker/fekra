@@ -56,7 +56,7 @@ class FreelanceScreen extends ConsumerWidget {
                 child: Padding(
                   padding: EdgeInsets.all(32),
                   child: Text(
-                    'مفيش عملاء لسه.\nقول لفكرة: "أخدت مشروع من العميل أحمد واستلمت 2000 جنيه وهسلم بعد 3 أيام".',
+                    'مفيش عملاء لسه.\nقول لفكرة: أخدت مشروع من العميل أحمد واستلمت 2000 جنيه وهسلم بعد 3 أيام.',
                     textAlign: TextAlign.center,
                   ),
                 ),
