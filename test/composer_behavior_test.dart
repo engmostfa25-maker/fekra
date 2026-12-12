@@ -88,4 +88,24 @@ void main() {
     await tester.tap(find.byIcon(CupertinoIconsShim.mic));
     expect(mic, 1, reason: 'المايك بيفضل شغال عشان تقدر تتكلم فوقها');
   });
+
+  testWidgets('زر اللايف في أول الشريط بيفتح السماع من غير ما يخرج', (tester) async {
+    var mic = 0, sent = 0;
+    await tester.pumpWidget(_app(
+        controller: TextEditingController(),
+        onSend: () => sent++,
+        onMic: () => mic++));
+    await tester.pump();
+    final live = find.byTooltip('اتكلم لايف');
+    expect(live, findsOneWidget);
+    // مراية المايك: أول الشريط، والشمال من دايرة المايك في العربي.
+    final liveX = tester.getCenter(live).dx;
+    final micX = tester.getCenter(find.byTooltip('اتكلم مع ميرا')).dx;
+    expect(liveX, lessThan(micX));
+    await tester.tap(live);
+    expect(mic, 1);
+    expect(sent, 0);
+    // مفيش تنقّل: نفس الشريط لسه موجود.
+    expect(find.byType(CompanionComposer), findsOneWidget);
+  });
 }

@@ -50,6 +50,7 @@ class CompanionComposer extends StatelessWidget {
   final VoidCallback onStopAndSend;
   final VoidCallback onDiscard;
 
+
   static const double _buttonSize = 46;
 
   /// البيل العائم أبيض زي صفحة الشات، والفيلد جواه رمادي فاتح عشان ما يبقاش
@@ -68,6 +69,9 @@ class CompanionComposer extends StatelessWidget {
   /// الشكل الكامل على زرار المايك، من نفس الأصل اللي في الشات: ارتفاع ٢٤
   /// جوه دايرة ٤٦، في النص، بنفس المساحة اللي المايك كان واخدها.
   static const double _markSize = 24;
+
+  /// زر اللايف قطر ٤٦ زي دايرة المايك بالظبط: هو مرايتها في الطرف التاني.
+  static const double _liveSize = 46;
   static const double _gap = 10;
 
   @override
@@ -167,6 +171,10 @@ class CompanionComposer extends StatelessWidget {
                 _actionSlot(scheme),
                 const SizedBox(width: _gap),
                 Expanded(child: _field(scheme)),
+                // في العربي آخر عنصر في الصف بيقعد أقصى الشمال: مراية دايرة
+                // المايك في الطرف التاني، والكلام في النص بينهم.
+                const SizedBox(width: 6),
+                _liveButton(),
               ],
             ),
           ),
@@ -270,6 +278,32 @@ class CompanionComposer extends StatelessWidget {
     );
   }
 
+  /// زر اللايف في أول الشريط، قصاد زر المايك: دايرة بنفس قطره بلون أزرق
+  /// فاتح وعلامة موجة. بيفتح نفس وضع السماع من غير ما يخرج من الشات.
+  Widget _liveButton() {
+    return Tooltip(
+      message: 'اتكلم لايف',
+      child: SizedBox(
+        width: _liveSize,
+        height: _liveSize,
+        child: Material(
+          color: const Color(0xFFEAF1FF),
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: ready ? onMicTap : null,
+            child: const Center(
+              child: CustomPaint(
+                size: Size(15, 14),
+                painter: _LiveMarkPainter(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _micButton() {
     return Tooltip(
       message: 'اتكلم مع ميرا',
@@ -300,4 +334,34 @@ class CompanionComposer extends StatelessWidget {
       ),
     );
   }
+}
+
+/// علامة اللايف: خمس شرايين بأطوال مختلفة في وسط دايرة صغيرة.
+class _LiveMarkPainter extends CustomPainter {
+  const _LiveMarkPainter();
+
+  static const List<double> _heights = [0.42, 0.72, 1.0, 0.66, 0.36];
+  static const double _barWidth = 2.4;
+  static const double _gap = 2.1;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = _brandBlue;
+    final total = _heights.length * _barWidth + (_heights.length - 1) * _gap;
+    var x = (size.width - total) / 2;
+    for (final h in _heights) {
+      final barHeight = size.height * h;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, (size.height - barHeight) / 2, _barWidth, barHeight),
+          const Radius.circular(_barWidth / 2),
+        ),
+        paint,
+      );
+      x += _barWidth + _gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LiveMarkPainter oldDelegate) => false;
 }
