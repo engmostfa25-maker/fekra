@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/companion_message.dart';
@@ -111,6 +112,19 @@ class CompanionChatService {
 
   /// دور واحد مع المساعد. لو الموديل كان مشغول، بنعمل محاولة تانية ساكتة بعد
   /// ثانية ونص؛ المستخدم مبيشوفش سطر فشل غير لو الاتنين فشلوا.
+
+  static String? _buildCache;
+  static Future<String?> _appBuildNumber() async {
+    if (_buildCache != null) return _buildCache;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _buildCache = info.buildNumber.isEmpty ? info.version : info.buildNumber;
+      return _buildCache;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<CompanionReply> sendTurn({
     required List<CompanionMessage> recentMessages,
     required String memorySummary,
@@ -226,6 +240,9 @@ class CompanionChatService {
             if (image != null) 'image': image,
             // نوع التيرن من نفس المصدر اللي بيقيسه، مش قيمة تانية.
             'is_voice': LatencyProbe.isVoiceTurn,
+            // رقم النسخة اللي بتتكلم. من غيره الجدول مش بيفرّق بين نسخة
+            // قديمة ونسخة جديدة، وكنا بنسأل السؤال ده ومفيش إجابة.
+            'app_build': await _appBuildNumber(),
             'current_datetime': DateTime.now().toIso8601String(),
             'timezone': DeviceTimezone.name,
             'dialect': dialect,

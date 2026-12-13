@@ -178,6 +178,11 @@ Deno.serve(async (req: Request) => {
     const imageMime = typeof imageRaw?.mime === "string" ? imageRaw.mime : "";
     const imageData = typeof imageRaw?.data_base64 === "string" ? imageRaw.data_base64 : "";
     const hasImage = imageMime.length > 0 && imageData.length > 0;
+    // رقم نسخة التطبيق اللي بعتت التيرن، عشان الجدول يفرّق بين نسخة قديمة
+    // وجديدة بدل ما نسأل ومفيش إجابة.
+    const appBuild = typeof (body as Record<string, unknown>).app_build === "string"
+      ? String((body as Record<string, unknown>).app_build).slice(0, 20)
+      : null;
     if (hasImage) console.log(`FekraVision image mime=${imageMime} b64_chars=${imageData.length}`);
 
     // Resolve the caller (client sends the user JWT via supabase.functions.invoke).
@@ -264,7 +269,7 @@ Deno.serve(async (req: Request) => {
                   input_tokens: 0,
                   output_tokens: 0,
                   cost_usd: 0,
-                  usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing },
+                  usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing, app_build: appBuild },
                 }),
               });
             }
