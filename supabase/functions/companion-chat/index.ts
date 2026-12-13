@@ -572,10 +572,25 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
     for (const k of keepAlways) if (ctxObj[k] !== undefined) compactCtx[k] = ctxObj[k];
     if (/(هدف|أهداف|حوش|ادخار|لابتوب)/.test(lastUserText) && ctxObj.goals !== undefined) compactCtx.goals = ctxObj.goals;
     if (ctxObj.person_focus !== undefined) compactCtx.person_focus = ctxObj.person_focus;
-    if (/(دين|ديون|سلف|له فلوس|عليه فلوس|حساب|الحسابات|مديون|فلوس)/.test(lastUserText)) {
+    if (/(دين|ديون|سلف|له فلوس|عليه فلوس|حساب|الحسابات|مديون|فلوس|عند|جنيه|ألف|الف)/.test(lastUserText)) {
       if (ctxObj.debts !== undefined) compactCtx.debts = ctxObj.debts;
       // العميل بيبعت الديون في مفتاحين منفصلين مش مفتاح واحد.
       if (ctxObj.debts_owed_to_user !== undefined || ctxObj.debts_user_owes !== undefined) {
+        compactCtx.debts = {
+          owed_to_user: ctxObj.debts_owed_to_user,
+          user_owes: ctxObj.debts_user_owes,
+        };
+      }
+      // سؤال باسم شخص عن فلوسه ("بتاعه ايه الـ٢٠ ألف اللي عند محمود منصور")
+      // كان ممكن يفلت من الريجيكس، فالديون ما تتشالش والموديل يقول «مش لاقي
+      // حساب» والفلوس موجودة. أي اسم في الديون مذكور في الرسالة بيكفي.
+      const debtNames: string[] = [
+        ...(Array.isArray(ctxObj.debts_owed_to_user) ? ctxObj.debts_owed_to_user : []),
+        ...(Array.isArray(ctxObj.debts_user_owes) ? ctxObj.debts_user_owes : []),
+      ].map((d) => (d && typeof d === "object" && typeof (d as Record<string, unknown>).person === "string")
+        ? String((d as Record<string, unknown>).person)
+        : "");
+      if (debtNames.some((n) => n.length > 1 && lastUserText.includes(n))) {
         compactCtx.debts = {
           owed_to_user: ctxObj.debts_owed_to_user,
           user_owes: ctxObj.debts_user_owes,
@@ -919,6 +934,16 @@ ${dialectOverride}`;
       }
     }
 
+
+    // قاعدة الحفظ: مفيش أي كتابة على الجهاز من السيرفر، فممنوع أي صيغة تقول
+    // إن الحاجة اتسجلت. المستخدم بيصدق الكلام ده ويقفل التطبيق والحركة مش
+    // موجودة. الصيغة الوحيدة المسموحة: عرض + سؤال تأكيد.
+    const saveRule = `
+قاعدة الحفظ (إلزامي، تغلب أي مثال تحت):
+- ممنوع تمامًا تقول «سجلت» أو «تم» أو «حفظت» أو «اتسجل» أو «سجلتها» أو «حفظتها». مفيش أي حاجة بتتحفظ قبل ما المستخدم يدوس حفظ بنفسه.
+- لما تفهم إنه عايز يسجل حاجة، اعرض عليه بس: «جاهز أسجله، أثبته؟» أو «أجهزه؟».
+- لو المستخدم أكد بكلامه، برضه ما تقولش إنه اتسجل: افتح له الشاشة في التطبيق وسيبه يدوس حفظ.`;
+
     // تعليمات الصورة: بتتضاف للبرومبت لما يكون في صورة بس، فمسار الكتابة
     // والصوت زي ما هما بالحرف.
     const visionRule = `
@@ -927,7 +952,7 @@ ${dialectOverride}`;
 - في action_text اكتب أمر واحد قصير بالعامية المصرية بنفس اللي في الصورة، مثال: «سجل 245 جنيه مصروف من كارفور». لو في أكتر من عملية، خد أهم واحدة واذكر الباقي في reply.
 - في reply اذكر اللي قريته بالأرقام والأسماء عشان يأكده قبل أي حفظ.
 - ممنوع تخترع رقم أو اسم مش باين في الصورة. لو الصورة مش واضحة أو مش فاتورة، قول كده في reply وسيب action_text فاضي.`;
-    const instructionForModel = hasImage ? `${systemInstruction}\n${visionRule}` : systemInstruction;
+    const instructionForModel = hasImage ? `${systemInstruction}\n${saveRule}\n${visionRule}` : `${systemInstruction}\n${saveRule}`;
 
     // ===== طبقة المزوّدين =====
     // كل نداء موديل بيمر من هنا. المزوّد بيتختار من الإعداد حسب نوع الطلب
@@ -969,6 +994,59 @@ ${dialectOverride}`;
         },
       }), { status: 200, headers: { "Content-Type": "application/json" } });
 
+    // ===== مخرج واحد لكل رد =====
+    // اللي كان بيحصل: لما الرد يتقص (حد التوكنز) الجيسون ما بيتقفلش، فالسيرفر
+    // كان بيمرر النص الخام، والمستخدم يشوف {"reply": "..." على الشاشة. دلوقتي
+    // مفيش نص غير صالح بيطلع: بنصلّحه أو نستخرج منه اللي ينفع، وإلا رد بديل
+    // نظيف. وكمان بنرفض أي صيغة حفظ من غير كتابة فعلية.
+    const claimRe = /(سجلت|سجّلتها|سجلتها|حفظت|حفظتها|اتسجل|تم الحفظ|تم التسجيل|تمت الإضافة)/;
+    const finalizeReply = (text: string, layerName: string): string => {
+      let reply = "";
+      let rest: Record<string, unknown> = {};
+      let parsedOk = false;
+      try {
+        const p = JSON.parse(text);
+        if (p && typeof p.reply === "string") {
+          reply = p.reply;
+          rest = p as Record<string, unknown>;
+          parsedOk = true;
+        }
+      } catch { /* اتقص أو مش جيسون */ }
+      if (!parsedOk) {
+        // بنستخرج نص reply لو موجود، ونكمّل باقي الحقول فاضية.
+        const m = text.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        if (m) {
+          reply = m[1].replace(/\\n/g, " ").replace(/\\"/g, '"');
+        } else {
+          const plain = text.replace(/^\s*[{\[]/, "").trim();
+          // نص عادي مش جيسون خالص: يبقى هو الرد.
+          reply = /^"[a-z_]+"\s*:/.test(plain) ? "" : plain;
+        }
+      }
+      reply = (reply || "").trim();
+      if (!reply) {
+        reply = "معلش، مقدرتش أجهز رد كامل. قولّي تاني وأنا هرد عليك.";
+      }
+      // مفيش كتابة على الجهاز من هنا، فأي صيغة حفظ كاذبة بتتحول لعرض وتأكيد.
+      if (claimRe.test(reply)) {
+        // مش بنرقّع الجملة: الترقيعة بتطلع كلام مكسور ("جاهز أسجله، ه عندك").
+        // بنستبدلها كلها بعرض نظيف، وأي تفاصيل مفيدة بتبقى في action_text.
+        reply = "جاهز أسجله، أثبته؟";
+        console.warn("save claim replaced", layerName);
+      }
+      return JSON.stringify({
+        reply,
+        memory_summary: typeof rest.memory_summary === "string" ? rest.memory_summary : "",
+        journal_entry: typeof rest.journal_entry === "string" ? rest.journal_entry : "",
+        progress_note: typeof rest.progress_note === "string" ? rest.progress_note : "",
+        next_step: typeof rest.next_step === "string" ? rest.next_step : "",
+        action_text: typeof rest.action_text === "string" ? rest.action_text : "",
+        layer: layerName,
+        quota: quotaInfo,
+        usage_id: lastUsageId,
+      });
+    };
+
     const schemaRule = `\n\nلازم ترجع JSON بس، من غير أي كلام حواليه، بالشكل ده: ${JSON.stringify(responseSchema)}`;
 
     const askAnthropic = async (model: string, maxOut: number): Promise<Response | null> => {
@@ -984,7 +1062,7 @@ ${dialectOverride}`;
           body: JSON.stringify({
             model,
             max_tokens: maxOut,
-            system: systemInstruction + schemaRule,
+            system: systemInstruction + saveRule + schemaRule,
             messages: [{ role: "user", content: conversationInput }],
           }),
         });
@@ -1184,7 +1262,7 @@ ${dialectOverride}`;
           body: JSON.stringify({
             model,
             input: conversationInput,
-            system_instruction: systemInstruction,
+            system_instruction: systemInstruction + saveRule,
             store: false,
             response_format: {
               type: "text",
@@ -1206,7 +1284,7 @@ ${dialectOverride}`;
     let providerUsed: ProviderName = "gemini";
     let lastModelUsed = primaryModel;
     let route = primaryRoute;
-    const maxOut = hasImage ? 500 : (wantsAdvice ? 320 : 160);
+    const maxOut = hasImage ? 700 : (wantsAdvice ? 640 : 360);
     let modelMs: number | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const tModel = Date.now();
@@ -1274,12 +1352,11 @@ ${dialectOverride}`;
           .filter((part: { type?: string }) => part.type === "text")
           .map((part: { text?: string }) => part.text ?? "")
           .join("") ?? "";
-        if (escText) {
+  
+      if (escText) {
           const escUsage = escResult?.usage ?? null;
           await logUsage("layer2", escCall.model, Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice, null, escCall.provider);
-          let escPayload = escText;
-          try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; p.usage_id = lastUsageId; escPayload = JSON.stringify(p); } catch { /* النص مش JSON: بنغلقه في المظروف بنفسه بدل ما نضيّع usage_id */ escPayload = JSON.stringify({ reply: escText, memory_summary: "", journal_entry: "", progress_note: "", next_step: "", action_text: "", layer: "layer2", quota: quotaInfo, usage_id: lastUsageId }); }
-          return new Response(escPayload, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          return new Response(finalizeReply(escText, "layer2"), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
       }
     }
@@ -1294,14 +1371,7 @@ ${dialectOverride}`;
     const cachedTok = Number(usage?.total_cached_tokens ?? 0) || 0;
     await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice, modelMs, providerUsed);
 
-    let outPayload = responseText;
-    try {
-      const parsed = JSON.parse(responseText);
-      parsed.layer = route;
-      parsed.quota = quotaInfo;
-      parsed.usage_id = lastUsageId;
-      outPayload = JSON.stringify(parsed);
-    } catch { /* passthrough raw */ }
+    const outPayload = finalizeReply(responseText, route);
 
     return new Response(outPayload, {
       status: 200,
