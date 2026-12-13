@@ -55,12 +55,50 @@ bool _isNumberWord(String w) =>
 int? _valueOf(String w) =>
     _ones[w] ?? _tens[w] ?? _hundreds[w] ?? _thousands[w];
 
+/// أرقام عربية-هندية (٢٠) لنفس الرقم المكتوب بالإنجليزي (20).
+String _asciiDigits(String w) {
+  const map = {'٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
+  final b = StringBuffer();
+  for (final ch in w.split('')) {
+    b.write(map[ch] ?? ch);
+  }
+  return b.toString();
+}
+
+const List<String> _thousandSuffix = ['ألف', 'الف', 'تلاف', 'آلاف', 'الاف', 'ك'];
+const List<String> _millionSuffix = ['مليون', 'مليونين'];
+
+/// "20 الف" و"٥ ك" و"3 مليون": رقم مكتوب وراه وحدة. الرقم بيتضرب، مش بيتقري
+/// لوحده — ده اللي كان بيخلّي "20 الف" تبقى ٢٠ جنيه.
+List<String> _multiplyWrittenNumbers(List<String> words) {
+  final out = <String>[];
+  for (var i = 0; i < words.length; i++) {
+    final w = words[i];
+    final n = int.tryParse(_asciiDigits(w));
+    if (n != null && i + 1 < words.length) {
+      final next = words[i + 1];
+      if (_thousandSuffix.contains(next)) {
+        out.add('${n * 1000}');
+        i++;
+        continue;
+      }
+      if (_millionSuffix.contains(next)) {
+        out.add('${n * 1000000}');
+        i++;
+        continue;
+      }
+    }
+    out.add(w);
+  }
+  return out;
+}
+
 /// بيحوّل كل رقم منطوق في النص لرقمه، وبيسيب باقي الكلام زي ما هو.
 ///
 /// "خمسة وتلاتين" -> 35، "مية وعشرين" -> 120، "ألفين ومية" -> 2100،
 /// "تلات تلاف" -> 3000، "١٢ ونص" بيسيبها للنص (نص مش رقم هنا).
 String digitsForSpokenNumbers(String input) {
-  final words = input.split(RegExp(r'\s+'));
+  final words = _multiplyWrittenNumbers(input.split(RegExp(r'\s+')));
   final out = <String>[];
   var i = 0;
   while (i < words.length) {
@@ -93,7 +131,9 @@ String digitsForSpokenNumbers(String input) {
       }
       if (connector && !started) connectorFirst = true;
       if (!_isNumberWord(token)) break;
-      if (started && !connector) break;
+      // "خمسة الف": الوحدة بتيجي ورا الرقم من غير واو، وبتضربه مش تقطعه.
+      final unitAfter = _thousands.containsKey(token) || _millionWords.contains(token);
+      if (started && !connector && !unitAfter) break;
       started = true;
 
       final v = _valueOf(token);
@@ -114,6 +154,13 @@ String digitsForSpokenNumbers(String input) {
       }
       if (v != null) {
         if (_thousands.containsKey(token)) {
+          // "خمسة الف" = ٥٠٠٠: رقم متجمّع قبله، والوحدة بتضربه.
+          if (total > 0) {
+            pendingThousand += total * v;
+            total = 0;
+            i++;
+            continue;
+          }
           pendingThousand += v;
         } else {
           total += v;

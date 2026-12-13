@@ -39,6 +39,7 @@ import '../../ai_router/widgets/confirm_chips.dart';
 import '../widgets/brand_avatar.dart';
 import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
+import '../services/pending_proposal.dart';
 import '../../../core/services/latency_probe.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
@@ -569,6 +570,24 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           _scrollToBottom();
           await VoiceTextCaptureSheet.show(context,
               initialText: merged, localOnly: true, proposal: true);
+          return;
+        }
+      }
+      // رد باسم حساب والمعلّق لسه مفتوح: الاسم بيتربط بالمعلّق بدل ما يتوه.
+      if (pendingProposal != null) {
+        final focus = buildPersonFocus(localState, text);
+        final who = focus?['status'] == 'found'
+            ? (focus!['name']?.toString() ?? '').trim()
+            : '';
+        if (who.isNotEmpty && !pendingProposal.contains(who)) {
+          final merged = attachAccountToProposal(pendingProposal, who);
+          _pendingProposalText = merged;
+          _focusedPersonName = who;
+          await _replyLocally('تمام، على حساب $who. راجعها ودوس حفظ.');
+          if (!mounted) return;
+          await VoiceTextCaptureSheet.show(context,
+              initialText: merged, localOnly: true, proposal: true);
+          _resumeListening = false;
           return;
         }
       }
