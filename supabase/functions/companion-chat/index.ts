@@ -169,6 +169,17 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // ===== مسار الصورة =====
+    // التطبيق بيبعت صورة فاتورة أو إيصال كـbase64. السيرفر بيحوّلها للمزوّد،
+    // والموديل بيرجع نفس شكل الرد المعتاد: reply + action_text. يعني التأكيد
+    // قبل الحفظ بيمشي على نفس المسار اللي موجود، مش مسار جديد.
+    const imageRaw = (body as Record<string, unknown>).image as
+      { mime?: string; data_base64?: string } | undefined;
+    const imageMime = typeof imageRaw?.mime === "string" ? imageRaw.mime : "";
+    const imageData = typeof imageRaw?.data_base64 === "string" ? imageRaw.data_base64 : "";
+    const hasImage = imageMime.length > 0 && imageData.length > 0;
+    if (hasImage) console.log(`FekraVision image mime=${imageMime} b64_chars=${imageData.length}`);
+
     // Resolve the caller (client sends the user JWT via supabase.functions.invoke).
     const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -510,7 +521,7 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
 
     const isVoice = body.is_voice === true;
 
-    if (l0) {
+    if (l0 && !hasImage) {
       await logUsage("layer0", "none", 0, 0, 0, isVoice);
       return new Response(JSON.stringify({
         reply: l0.reply,
@@ -576,6 +587,7 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
     console.log(`FekraCtx tokens=${ctxPacked.tokens} kept=${ctxPacked.kept.length} dropped=${ctxPacked.dropped.join(",") || "none"}`);
     const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف — نادِه «يا صاحبي»"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${ctxPacked.json}\n\n`;
     const conversationInput = dataBlock + toolResultsBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
+
 
     // قفل اللغة: لغة الرد بتتحدد من آخر رسالة للمستخدم، وبتتكتب أول حاجة في
     // البرومبت عشان تغلب أي مثال إنجليزي جوه التعليمات. الافتراضي في العربي
@@ -892,15 +904,36 @@ ${dialectOverride}`;
       }
     }
 
+    // تعليمات الصورة: بتتضاف للبرومبت لما يكون في صورة بس، فمسار الكتابة
+    // والصوت زي ما هما بالحرف.
+    const visionRule = `
+الصورة (إلزامي):
+- المستخدم رفع صورة: فاتورة، إيصال، أو تحويل. اقرأ الأرقام والأسماء زي ما هي مكتوبة في الصورة.
+- في action_text اكتب أمر واحد قصير بالعامية المصرية بنفس اللي في الصورة، مثال: «سجل 245 جنيه مصروف من كارفور». لو في أكتر من عملية، خد أهم واحدة واذكر الباقي في reply.
+- في reply اذكر اللي قريته بالأرقام والأسماء عشان يأكده قبل أي حفظ.
+- ممنوع تخترع رقم أو اسم مش باين في الصورة. لو الصورة مش واضحة أو مش فاتورة، قول كده في reply وسيب action_text فاضي.`;
+    const instructionForModel = hasImage ? `${systemInstruction}\n${visionRule}` : systemInstruction;
+
     // ===== طبقة المزوّدين =====
     // كل نداء موديل بيمر من هنا. المزوّد بيتختار من الإعداد حسب نوع الطلب
     // (chat / voice)، والافتراضي جيميناي. لو المزوّد المختار فشل أو مش
     // متسجل، بنرجع لجيميناي بنفس الطلب، فمفيش مسار بيتقفل.
     type ProviderName = "gemini" | "anthropic" | "openai";
-    type RequestKind = "chat" | "voice";
-    const requestKind: RequestKind = isVoice ? "voice" : "chat";
+    type RequestKind = "chat" | "voice" | "image";
+    // نوع الطلب: صورة لو في صورة، غير كده صوت أو كتابة.
+    const requestKind: RequestKind = hasImage ? "image" : (isVoice ? "voice" : "chat");
+    // ===== سويتش المزوّد =====
+    // كل مزوّد بيتختار من متغيّر بيئة واحد، من غير أي كود جديد:
+    //   MODEL_PROVIDER_IMAGE=openai  → أوبن إيه آي أساس للصور
+    //   (فاضي أو gemini)              → جيميناي
+    // ولما المزوّد المختار يفشل (زي رصيد خالص)، بنرجع لجيميناي تلقائيًا.
     const providerForKind = (kind: RequestKind): ProviderName => {
-      const raw = (Deno.env.get(kind === "voice" ? "MODEL_PROVIDER_VOICE" : "MODEL_PROVIDER_CHAT") ?? "gemini").trim().toLowerCase();
+      const envName = kind === "voice"
+        ? "MODEL_PROVIDER_VOICE"
+        : kind === "image"
+        ? "MODEL_PROVIDER_IMAGE"
+        : "MODEL_PROVIDER_CHAT";
+      const raw = (Deno.env.get(envName) ?? "gemini").trim().toLowerCase();
       return raw === "anthropic" || raw === "openai" ? raw : "gemini";
     };
     // المزوّد التاني ما بيشتغلش غير لو مفتاحه وموديله متسجلين في البيئة.
@@ -997,6 +1030,23 @@ ${dialectOverride}`;
     };
 
     const callModel = async (model: string, maxOut: number): Promise<{ res: Response | undefined; provider: ProviderName; model: string }> => {
+      // الصورة ليها موديلها: موديل الرؤية المسجّل في الإعداد، وإلا نفس موديل الشات.
+      if (hasImage) {
+        const visionModel = Deno.env.get("MODEL_NAME_IMAGE")?.trim() || model;
+        const chosen = providerForKind("image");
+        if (chosen === "openai") {
+          const om = providerModelId("openai");
+          if (om) {
+            const out = await askOpenAIVision(om, maxOut);
+            if (out) return { res: out, provider: "openai", model: om };
+            console.warn("openai vision failed; falling back to gemini");
+          } else {
+            console.warn("openai selected for images but MODEL_NAME_OPENAI is not configured");
+          }
+        }
+        const g = await requestGeminiVision(visionModel, maxOut);
+        return { res: g, provider: "gemini", model: visionModel };
+      }
       const chosen = providerForKind(requestKind);
       if (chosen === "gemini") {
         return { res: await requestGemini(model, maxOut), provider: "gemini", model };
@@ -1013,6 +1063,99 @@ ${dialectOverride}`;
         return { res: await requestGemini(model, maxOut), provider: "gemini", model };
       }
       return { res: out, provider: chosen, model: chosenModel };
+    };
+
+    const requestGeminiVision = async (model: string, maxOut: number): Promise<Response | undefined> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          signal: controller.signal,
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: instructionForModel + schemaRule }] },
+            contents: [{
+              role: "user",
+              parts: [
+                { text: conversationInput },
+                { inline_data: { mime_type: imageMime, data: imageData } },
+              ],
+            }],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: maxOut,
+              responseMimeType: "application/json",
+            },
+          }),
+        });
+        if (!r.ok) {
+          console.warn("gemini vision rejected", r.status, (await r.text()).slice(0, 300));
+          return undefined;
+        }
+        const j = await r.json();
+        const text = (j?.candidates?.[0]?.content?.parts ?? [])
+          .map((p: { text?: string }) => p?.text ?? "")
+          .join("");
+        if (!text) return undefined;
+        const u = j?.usageMetadata ?? {};
+        // نفس شكل رد جيميناي المعتاد، فاللي بعد كده مش بيفرق بين مسار ومسار.
+        return geminiShaped(
+          text,
+          Number(u.promptTokenCount ?? 0) || 0,
+          Number(u.candidatesTokenCount ?? 0) || 0,
+          Number(u.cachedContentTokenCount ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("Gemini vision request failed or timed out", model, error);
+        return undefined;
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+
+    const askOpenAIVision = async (model: string, maxOut: number): Promise<Response | null> => {
+      const key = Deno.env.get("OPENAI_API_KEY");
+      if (!key) { console.warn("openai selected for images but OPENAI_API_KEY is missing"); return null; }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const r = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            max_completion_tokens: maxOut + 512,
+            messages: [
+              { role: "system", content: instructionForModel + schemaRule },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: conversationInput },
+                  {
+                    type: "image_url",
+                    image_url: { url: `data:${imageMime};base64,${imageData}`, detail: "high" },
+                  },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!r.ok) { console.warn("openai vision rejected", r.status, (await r.text()).slice(0, 300)); return null; }
+        const j = await r.json();
+        const text = j?.choices?.[0]?.message?.content ?? "";
+        if (!text) return null;
+        return geminiShaped(
+          text,
+          Number(j?.usage?.prompt_tokens ?? 0) || 0,
+          Number(j?.usage?.completion_tokens ?? 0) || 0,
+          Number(j?.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("openai vision request failed", error);
+        return null;
+      } finally { clearTimeout(timeout); }
     };
 
     const requestGemini = async (model: string, maxOut: number): Promise<Response | undefined> => {
@@ -1048,7 +1191,7 @@ ${dialectOverride}`;
     let providerUsed: ProviderName = "gemini";
     let lastModelUsed = primaryModel;
     let route = primaryRoute;
-    const maxOut = wantsAdvice ? 320 : 160;
+    const maxOut = hasImage ? 500 : (wantsAdvice ? 320 : 160);
     let modelMs: number | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const tModel = Date.now();
