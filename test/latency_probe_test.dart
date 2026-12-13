@@ -24,6 +24,7 @@ void main() {
   });
 
   test('تيرن صوتي: stt وtts وtotal', () {
+    LatencyProbe.beginTurn(voice: true);
     LatencyProbe.mark('end_of_speech');
     LatencyProbe.mark('transcript');
     final pre = LatencyProbe.preRequestTiming();

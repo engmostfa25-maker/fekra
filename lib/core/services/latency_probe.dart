@@ -46,6 +46,19 @@ class LatencyProbe {
     _usageId = null;
   }
 
+  /// نوع التيرن الحالي، من اللي بدأه مش من علامة سايبة من تيرن قبله.
+  static bool _voiceTurn = false;
+
+  /// بداية تيرن جديد بنوعه. التيرن النصي اللي جاي بعد تيرن صوتي بأقل من
+  /// دقيقة كان بيتحسب صوتي، والتوقيت بتاعه ما كانش بيتبعت خالص.
+  static void beginTurn({required bool voice}) {
+    reset();
+    _voiceTurn = voice;
+  }
+
+  /// بيتحدد لما التيرن يبدأ (صوت أو كتابة).
+  static void setTurnVoice(bool voice) => _voiceTurn = voice;
+
   static String? _route;
   static String? _usageId;
 
@@ -57,7 +70,7 @@ class LatencyProbe {
   }
 
   /// تيرن صوتي؟ (اتكلم قبل ما الطلب يخرج، في نفس التيرن)
-  static bool get isVoiceTurn => _fresh('end_of_speech') != null;
+  static bool get isVoiceTurn => _voiceTurn;
 
   /// end_of_speech: ساب الزرار/خلص الكلام
   /// transcript: النص النهائي جاهز

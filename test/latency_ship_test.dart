@@ -20,7 +20,7 @@ void main() {
   });
 
   test('تيرن صوتي بيكمّل لحد أول صوت', () {
-    LatencyProbe.reset();
+    LatencyProbe.beginTurn(voice: true);
     LatencyProbe.mark('end_of_speech');
     LatencyProbe.mark('transcript');
     LatencyProbe.mark('request_sent');

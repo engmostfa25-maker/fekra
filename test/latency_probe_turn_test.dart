@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   setUp(() {
     LatencyProbe.staleMs = 60000;
-    LatencyProbe.reset();
+    LatencyProbe.beginTurn(voice: true);
   });
 
   test('تيرن صوتي: الفروق بتتحسب والـ stt موجود', () {
@@ -23,6 +23,8 @@ void main() {
   });
 
   test('تيرن نصي بعد تيرن صوتي ما يورثش علاماته', () {
+    // تيرن كتابة: بيتعلن بنوعه من أول لحظة، مش من علامة سايبة.
+    LatencyProbe.beginTurn(voice: false);
     LatencyProbe.staleMs = 1;
     LatencyProbe.mark('end_of_speech');
     LatencyProbe.mark('transcript');

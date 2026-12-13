@@ -420,7 +420,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     }
     _utteranceDedupe.markSent(spoken);
     _isFinalizingSpeech = true;
-    LatencyProbe.reset();
+    LatencyProbe.beginTurn(voice: true);
     LatencyProbe.mark('end_of_speech');
     if (mounted) setState(() => _isListening = false);
     try {
@@ -443,6 +443,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
     _textController.clear();
+    // تيرن كتابة: التوقيت بيتشحن في نفس التيرن، مش مستني صوت.
+    LatencyProbe.beginTurn(voice: false);
     await _sendTurn(text);
   }
 

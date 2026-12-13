@@ -75,6 +75,10 @@ class CompanionReply {
   /// error. null لو السيرفر مقلش.
   final String? layer;
 
+  /// رقم سطر الاستخدام اللي السيرفر كتبه للتيرن ده. التوقيت بيتربط بيه عشان
+  /// يتكتب على نفس السطر، مش على سطر جديد.
+  final String? usageId;
+
   const CompanionReply({
     required this.reply,
     required this.memorySummary,
@@ -85,6 +89,7 @@ class CompanionReply {
     this.quota,
     this.toolCall,
     this.layer,
+    this.usageId,
   });
 
   /// كل محاولات الموديل رجعت 503/429، يعني مفيش رد حقيقي. دي الحالة الوحيدة
@@ -124,7 +129,7 @@ class CompanionChatService {
     final local = image == null ? _localTurn(recentMessages, appContext, memorySummary) : null;
     if (local != null) {
       LatencyProbe.mark('reply_received');
-      LatencyProbe.bindReply(route: local.layer);
+      LatencyProbe.bindReply(route: local.layer, usageId: local.usageId);
       if (!LatencyProbe.isVoiceTurn) {
         LatencyProbe.finish();
         unawaited(LatencyProbe.ship());
@@ -173,7 +178,7 @@ class CompanionChatService {
       );
     }
     LatencyProbe.mark('reply_received');
-    LatencyProbe.bindReply(route: reply.layer);
+    LatencyProbe.bindReply(route: reply.layer, usageId: reply.usageId);
     // تيرن صوتي بيكمّل لحد أول صوت، وساعتها بيتشحن من هناك. تيرن نصي بيخلص هنا.
     if (!LatencyProbe.isVoiceTurn) {
       LatencyProbe.finish();
@@ -275,6 +280,7 @@ class CompanionChatService {
       quota: CompanionQuota.fromJson(decoded['quota']),
       toolCall: toolCall,
       layer: _optionalString(decoded['layer']),
+      usageId: _optionalString(decoded['usage_id']),
     );
   }
 

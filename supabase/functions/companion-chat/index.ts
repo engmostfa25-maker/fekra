@@ -227,21 +227,36 @@ Deno.serve(async (req: Request) => {
               });
             }
           } else {
-            const route = typeof tp.route === "string" && /^[a-z0-9_]{2,32}$/.test(tp.route) ? tp.route : "local_device";
-            await fetch(`${supaUrl}/rest/v1/companion_usage`, {
-              method: "POST",
-              headers: hdr,
-              body: JSON.stringify({
-                user_id: userId,
-                model: "none",
-                route,
-                is_voice: tp.is_voice === true,
-                input_tokens: 0,
-                output_tokens: 0,
-                cost_usd: 0,
-                usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing },
-              }),
-            });
+            // مفيش usage_id؟ بنكتب على أحدث سطر للتيرن ده بدل ما نعمل سطر
+            // زيادة. السطر الزيادة ده هو اللي كان بيلغبط القياس: صف جديد
+            // جانب الصف الحقيقي، فالصف الحقيقي بيفضل من غير توقيت.
+            const recent = await fetch(`${supaUrl}/rest/v1/companion_usage?user_id=eq.${encodeURIComponent(userId)}&created_at=gte.${encodeURIComponent(new Date(Date.now() - 15 * 60 * 1000).toISOString())}&select=id,usage_raw&order=created_at.desc&limit=1`, { headers: hdr });
+            const rrows = recent.ok ? await recent.json() : [];
+            const rrow = Array.isArray(rrows) ? rrows[0] : null;
+            if (rrow && rrow.id) {
+              const raw = (rrow.usage_raw && typeof rrow.usage_raw === "object") ? rrow.usage_raw : {};
+              await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(String(rrow.id))}`, {
+                method: "PATCH",
+                headers: hdr,
+                body: JSON.stringify({ usage_raw: { ...raw, client_timing: timing } }),
+              });
+            } else {
+              const route = typeof tp.route === "string" && /^[a-z0-9_]{2,32}$/.test(tp.route) ? tp.route : "local_device";
+              await fetch(`${supaUrl}/rest/v1/companion_usage`, {
+                method: "POST",
+                headers: hdr,
+                body: JSON.stringify({
+                  user_id: userId,
+                  model: "none",
+                  route,
+                  is_voice: tp.is_voice === true,
+                  input_tokens: 0,
+                  output_tokens: 0,
+                  cost_usd: 0,
+                  usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing },
+                }),
+              });
+            }
           }
         } catch (e) { console.warn("timing patch failed", e); }
       }
@@ -1263,7 +1278,7 @@ ${dialectOverride}`;
           const escUsage = escResult?.usage ?? null;
           await logUsage("layer2", escCall.model, Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice, null, escCall.provider);
           let escPayload = escText;
-          try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; p.usage_id = lastUsageId; escPayload = JSON.stringify(p); } catch { /* passthrough */ }
+          try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; p.usage_id = lastUsageId; escPayload = JSON.stringify(p); } catch { /* النص مش JSON: بنغلقه في المظروف بنفسه بدل ما نضيّع usage_id */ escPayload = JSON.stringify({ reply: escText, memory_summary: "", journal_entry: "", progress_note: "", next_step: "", action_text: "", layer: "layer2", quota: quotaInfo, usage_id: lastUsageId }); }
           return new Response(escPayload, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
       }
