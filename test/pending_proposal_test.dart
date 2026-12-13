@@ -1,4 +1,4 @@
-// العملية المعلّقة ما تضيعش لما يرد باسم الحساب، والاسم بيوصل للشيت.
+// العملية المعلّقة ما تضيعش لما يرد باسم الحساب، والاتجاه بيتسأل مش بيتخمّن.
 import 'package:drift/native.dart';
 import 'package:fekra/database/app_database.dart';
 import 'package:fekra/features/ai_companion/services/pending_proposal.dart';
@@ -15,18 +15,39 @@ void main() {
     expect(attachAccountToProposal('سجل مصروف 5000 جنيه', '  '), 'سجل مصروف 5000 جنيه');
   });
 
-  test('الشيت بتقرا النص المربوط وتحفظه على حساب الشخص', () async {
+  test('المبلغ بيتقرا من الاقتراح', () {
+    expect(amountInProposal('سجل مصروف 5000 جنيه'), '5000');
+    expect(amountInProposal('فهمتها 20000 جنيه مصروف'), '20000');
+    expect(amountInProposal('سجل مصروف'), isNull);
+  });
+
+  test('الاتجاه: هو مديونك ولا انت اللي عليه', () {
+    for (final t in ['هو مديونلي', 'هو اللي عليه', 'ليا عنده', 'مديونلي']) {
+      expect(readDebtDirection(t), DebtDirection.theyOwe, reason: t);
+    }
+    for (final t in ['انا اللي عليه', 'انا مديونله', 'عليا انا', 'هديه']) {
+      expect(readDebtDirection(t), DebtDirection.iOwe, reason: t);
+    }
+    for (final t in ['مش عارف', 'بعدين', '']) {
+      expect(readDebtDirection(t), DebtDirection.unclear, reason: t);
+    }
+  });
+
+  test('اقتراح الدين بيوصل للراوتر كدين على الشخص الصح', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     final router = CommandExecutionRouter(
         supabase: SupabaseClient('https://example.supabase.co', 'anon-key'), db: db);
-    final merged = attachAccountToProposal('سجل مصروف 5000 جنيه', 'محمود منصور');
-    final r = await router.parseInput(text: merged, localOnly: true);
-    expect(r.transactions, isNotEmpty, reason: merged);
-    final t = r.transactions.first;
-    expect(t.amount, 5000);
-    // الاسم محفوظ في العملية، مش ضايع. الربط بدفتر الشخص (مدين/دائن) لسه
-    // محتاج اتجاه، ومش بنخمّنه.
-    expect(t.note, contains('محمود منصور'));
+
+    final lent = debtProposal(theyOwe: true, person: 'محمود', amount: '5000');
+    final r1 = await router.parseInput(text: lent, localOnly: true);
+    expect(r1.debts, isNotEmpty, reason: lent);
+    expect(r1.debts.first.amount, 5000);
+    expect(r1.debts.first.direction, 'lent_to_them');
+
+    final borrowed = debtProposal(theyOwe: false, person: 'محمود', amount: '5000');
+    final r2 = await router.parseInput(text: borrowed, localOnly: true);
+    expect(r2.debts, isNotEmpty, reason: borrowed);
+    expect(r2.debts.first.direction, 'borrowed_from_them');
   });
 }

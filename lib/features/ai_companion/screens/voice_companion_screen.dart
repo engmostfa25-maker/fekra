@@ -449,6 +449,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   /// الاقتراح اللي ميرا قالت "أثبته؟" عليه، لحد ما يرد.
   String? _pendingProposalText;
 
+  /// الاسم اللي اتربط بالمعلّق، وسؤال الاتجاه اللي مستنيين جوابه.
+  String? _pendingPerson;
+  bool _awaitingDirection = false;
+
   /// رد محلي بسيط في المحادثة (من غير نموذج).
   Future<void> _replyLocally(String reply) async {
     _messages.add(CompanionMessage(
@@ -521,6 +525,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       if (pending != null) {
         if (isConfirmYes(text)) {
           _pendingProposalText = null;
+          _pendingPerson = null;
+          _awaitingDirection = false;
           await _replyLocally('تمام، فتحتلك الشاشة. راجعها ودوس حفظ وهتتسجل.');
           if (!mounted) return;
           await VoiceTextCaptureSheet.show(context,
@@ -530,6 +536,8 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         }
         if (isConfirmNo(text)) {
           _pendingProposalText = null;
+          _pendingPerson = null;
+          _awaitingDirection = false;
           await _replyLocally('تمام، سيبته من غير ما أسجّل حاجة.');
           return;
         }
@@ -573,21 +581,48 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           return;
         }
       }
-      // رد باسم حساب والمعلّق لسه مفتوح: الاسم بيتربط بالمعلّق بدل ما يتوه.
+      // سؤال الاتجاه اللي فتحناه في التيرن اللي فات: الاتجاه مش بنخمّنه،
+      // لأنه بيغيّر دفتر الشخص (هو اللي عليه ولا انت).
+      if (_awaitingDirection && _pendingPerson != null) {
+        final dir = readDebtDirection(text);
+        _awaitingDirection = false;
+        if (dir != DebtDirection.unclear) {
+          final who = _pendingPerson!;
+          final proposal = debtProposal(
+            theyOwe: dir == DebtDirection.theyOwe,
+            person: who,
+            amount: amountInProposal(_pendingProposalText ?? ''),
+          );
+          _pendingProposalText = proposal;
+          _pendingPerson = null;
+          await _replyLocally(dir == DebtDirection.theyOwe
+              ? 'تمام، سجلتها على $who — هو اللي عليه. راجعها ودوس حفظ.'
+              : 'تمام، سجلتها عليك انت لـ$who. راجعها ودوس حفظ.');
+          if (!mounted) return;
+          await VoiceTextCaptureSheet.show(context,
+              initialText: proposal, localOnly: true, proposal: true);
+          _resumeListening = false;
+          return;
+        }
+        // مش واضح: منكمل عادي والمعلّق لسه في إيدنا.
+      }
+
+      // رد باسم حساب والمعلّق لسه مفتوح: الاسم بيتربط بالمعلّق بدل ما يتوه،
+      // وبنسأل سؤال واحد عن الاتجاه قبل ما نفتح شاشة الحفظ.
       if (pendingProposal != null) {
         final focus = buildPersonFocus(localState, text);
         final who = focus?['status'] == 'found'
             ? (focus!['name']?.toString() ?? '').trim()
             : '';
         if (who.isNotEmpty && !pendingProposal.contains(who)) {
-          final merged = attachAccountToProposal(pendingProposal, who);
-          _pendingProposalText = merged;
+          final amount = amountInProposal(pendingProposal);
+          _pendingProposalText = attachAccountToProposal(pendingProposal, who);
+          _pendingPerson = who;
+          _awaitingDirection = true;
           _focusedPersonName = who;
-          await _replyLocally('تمام، على حساب $who. راجعها ودوس حفظ.');
-          if (!mounted) return;
-          await VoiceTextCaptureSheet.show(context,
-              initialText: merged, localOnly: true, proposal: true);
-          _resumeListening = false;
+          await _replyLocally(amount == null
+              ? 'تمام، على حساب $who. الفلوس دي هو مديونك بيها ولا انت اللي عليه؟'
+              : 'تمام، على حساب $who. الـ$amount دول هو مديونك بيهم ولا انت اللي عليه؟');
           return;
         }
       }
