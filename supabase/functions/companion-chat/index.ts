@@ -447,7 +447,9 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
       l0 = { reply: `تمام يا ${name0}، جهزته. أثبته؟`, action_text: lastUserText.slice(0, 200) };
     } else if (amount !== null && /(سجل|سجّل|صرفت|دفعت|اشتريت|مصروف|ضيف|أضف|اضف)/.test(lastUserText) && !hasQ) {
       const title = lastUserText
+        .replace(/^(عايز|عاوز|محتاج|أنا|انا)\s+(اسجل|أسجل|اسجّل|أضيف|اضيف|احسب)\s*/, "")
         .replace(/^(سجل|سجّل|ضيف|أضف|اضف)\s*/, "")
+        .replace(/^(عايز|عاوز|محتاج)\s+/, "")
         .replace(/^مصروف\s*/, "")
         .replace(/\d+(?:[.,]\d+)?\s*(جنيه|ج\.?م\.?|ج|egp|EGP)?/g, "")
         .replace(/\s+/g, " ")
@@ -1001,6 +1003,20 @@ ${dialectOverride}`;
     // مفيش نص غير صالح بيطلع: بنصلّحه أو نستخرج منه اللي ينفع، وإلا رد بديل
     // نظيف. وكمان بنرفض أي صيغة حفظ من غير كتابة فعلية.
     const claimRe = /(سجلت|سجّلتها|سجلتها|حفظت|حفظتها|اتسجل|تم الحفظ|تم التسجيل|تمت الإضافة)/;
+
+    // نوع الحركة من كلام المستخدم: دوا ولا موعد ولا فلوس. الجملة المحايدة
+    // لازم تقول النوع الصح، مش «قولّي المبلغ» على دوا.
+    const kindOf = (text: string): "meds" | "appt" | "money" => {
+      if (/(دوا|دواء|حبوب|أقراص|اقراص|جرعة|جرعه|شربت|خدت)/.test(text)) return "meds";
+      if (/(ميعاد|معاد|موعد|احجز|دكتور|عيادة|عياده|حجز)/.test(text)) return "appt";
+      return "money";
+    };
+    const neutralLine = (text: string): string => {
+      const k = kindOf(text);
+      if (k === "meds") return "تحب أسجله في الأدوية؟";
+      if (k === "appt") return "تحب أجهزه في المواعيد؟";
+      return "تحب أجهزه كمصروف؟";
+    };
     const finalizeReply = (text: string, layerName: string): string => {
       let reply = "";
       let rest: Record<string, unknown> = {};
@@ -1036,10 +1052,14 @@ ${dialectOverride}`;
         // مش بنرقّع الجملة: الترقيعة بتطلع كلام مكسور ("جاهز أسجله، ه عندك").
         // بنستبدلها كلها. ولو مفيش أمر فعلي، ممنوع نقول «جاهز أسجله»: الوعد
         // من غير حاجة تتفتح أسوأ من السكوت.
-        reply = actionText
-          ? "جاهز أسجله، أثبته؟"
-          : "تمام. لو عايز أسجله، قولّي المبلغ ونوعه وأنا أجهزه.";
+        reply = actionText ? "جاهز أسجله، أثبته؟" : neutralLine(lastUserText);
         console.warn("save claim replaced", layerName);
+      }
+      // رد قصير أو مكسور («جه أجهزها؟») مش جملة. بنبدله بجملة كاملة سليمة
+      // بنفس نوع الحركة بدل ما يطلع للمستخدم.
+      if (reply.length < 18 || /^(جه|تم|أه|اها)\b/.test(reply)) {
+        reply = neutralLine(lastUserText);
+        console.warn("short/broken reply replaced", layerName);
       }
       // أخطاء كتابة معروفة من الموديل بتتصحح قبل ما تطلع للمستخدم.
       const fixes: Array<[RegExp, string]> = [
@@ -1269,7 +1289,9 @@ ${dialectOverride}`;
 
     const requestGemini = async (model: string, maxOut: number): Promise<Response | undefined> => {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 30_000);
+      // layer2 (flash) مسقوف: لو عدّى ٥ ثواني بنسيب layer1 يرد، لأن
+      // العميل مش هستنى ٢٠ ثانية على سؤال مذاكرة.
+      const timeout = setTimeout(() => controller.abort(), model === "gemini-3.8-flash" ? 5_000 : 20_000);
       try {
         return await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
