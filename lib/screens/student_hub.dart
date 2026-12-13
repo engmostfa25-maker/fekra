@@ -519,7 +519,7 @@ class _StudentHubScreenState extends ConsumerState<StudentHubScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'دوس على "احجز حصة جديدة" أو استخدم الزرار الصوتي السريع وسجّل بالعامية',
+            'دوس على احجز حصة جديدة أو استخدم الزرار الصوتي السريع وسجّل بالعامية',
             textAlign: TextAlign.center,
             style: TextStyle(fontFamily: 'Cairo', fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
           ),
@@ -773,7 +773,7 @@ class _StageAskCardState extends ConsumerState<StageAskCard> {
 }
 
 /// تصنيف الميعاد اللي في الذاكرة لما جدول Drift يكون فاضي. قبل كده كل
-/// الأحداث (شغل، دكتور، شخصي) كانت بتتحسب «حصة مدرسية». دلوقتي المهارة
+/// الأحداث (شغل، دكتور، شخصي) كانت بتتحسب "حصة مدرسية". دلوقتي المهارة
 /// بس هي اللي بتظهر في منظم الطلاب، والباقي بيتصنّف 'other' وبيتفلتر.
 String studentFallbackCategory(EventType type) =>
     type == EventType.skill ? 'career_skill' : 'other';

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
+import '../../../core/utils/app_clock.dart';
 import '../../../core/utils/iso_time.dart';
 import '../../../core/utils/relative_day.dart';
 
@@ -16,12 +17,19 @@ class ParsedEventItem {
   final int durationMinutes;
   final String reminderType; // 'notification', 'voice_call'
 
-  /// الجملة قالت «الساعة» بس الرقم اللي بعدها مش مقروء. الوقت اللي في
+  /// تذكيرات زيادة على الميعاد، بالدقايق قبل معاده. "فكرني قبلها بأسبوع"
+  /// بيضيف 10080 هنا، ومش بيشيل التذكير الأصلي.
+  final List<int> reminderOffsetsMinutes;
+
+  /// قاعدة التكرار اللي طلعت من كلامه: daily / weekly / monthly / weekday name.
+  final String? recurrenceRule;
+
+  /// الجملة قالت "الساعة" بس الرقم اللي بعدها مش مقروء. الوقت اللي في
   /// [startTime] مجرد مكان فاضي، ولازم المستخدم يختار الوقت في شاشة
   /// المراجعة قبل الحفظ. وقت غلط أوحش من وقت ناقص.
   final bool timeNeedsConfirm;
 
-  /// true = المستخدم مقلش مدة، فالشاشة بتقول «مش محددة» وتطلبها منه.
+  /// true = المستخدم مقلش مدة، فالشاشة بتقول "مش محددة" وتطلبها منه.
   final bool durationNeedsConfirm;
 
   ParsedEventItem({
@@ -33,6 +41,8 @@ class ParsedEventItem {
     required this.startTime,
     this.durationMinutes = 60,
     this.reminderType = 'voice_call',
+    this.reminderOffsetsMinutes = const [],
+    this.recurrenceRule,
     this.timeNeedsConfirm = false,
     this.durationNeedsConfirm = false,
   }) : id = id ?? _uuid.v4();
@@ -43,9 +53,9 @@ class ParsedEventItem {
     // الوقت بيرجع من الموديل بـ "+02:00" أو "Z"؛ لازم يرجع لساعة الجهاز
     // قبل أي عرض، وإلا الشاشة بتطبع ساعة UTC (12:05 بقت 10:05).
     // مفيش وقت في رد الموديل: بنحط مكان فاضي (اللحظة الحالية) ونعلّم إن
-    // الوقت لازم يتأكد في شاشة المراجعة. مفيش «النهاردة + ساعة» بالسكوت.
+    // الوقت لازم يتأكد في شاشة المراجعة. مفيش "النهاردة + ساعة" بالسكوت.
     final rawStart = parseIsoLocal(json['start_time']);
-    final parsedStart = rawStart ?? DateTime.now();
+    final parsedStart = rawStart ?? AppClock.now();
 
     // مدة مش موجودة = المستخدم مقلش مدة. مفيش 60 افتراضية.
     final rawDuration = json['duration_minutes'];
@@ -112,6 +122,8 @@ class ParsedEventItem {
     String? reminderType,
     bool? timeNeedsConfirm,
     bool? durationNeedsConfirm,
+    List<int>? reminderOffsetsMinutes,
+    String? recurrenceRule,
   }) {
     return ParsedEventItem(
       id: id,
@@ -124,6 +136,9 @@ class ParsedEventItem {
       reminderType: reminderType ?? this.reminderType,
       timeNeedsConfirm: timeNeedsConfirm ?? this.timeNeedsConfirm,
       durationNeedsConfirm: durationNeedsConfirm ?? this.durationNeedsConfirm,
+      reminderOffsetsMinutes:
+          reminderOffsetsMinutes ?? this.reminderOffsetsMinutes,
+      recurrenceRule: recurrenceRule ?? this.recurrenceRule,
     );
   }
 }
@@ -137,7 +152,7 @@ class ParsedTransactionItem {
   final String note;
   final DateTime transactionDate;
 
-  /// اليوم مش معروف: الجملة قالت حاجة زي «الشهر اللي فات»، أو رد الموديل
+  /// اليوم مش معروف: الجملة قالت حاجة زي "الشهر اللي فات"، أو رد الموديل
   /// مجاش فيه تاريخ. بنسأل بدل ما نحسب النهاردة بالسكوت.
   final bool dateNeedsConfirm;
 
@@ -156,7 +171,7 @@ class ParsedTransactionItem {
     this.dateNeedsConfirm = false,
     this.amountNeedsConfirm = false,
   })  : id = id ?? _uuid.v4(),
-        transactionDate = transactionDate ?? DateTime.now();
+        transactionDate = transactionDate ?? AppClock.now();
 
   factory ParsedTransactionItem.fromJson(Map<String, dynamic> json, {DateTime? now}) {
     final txDate = parseIsoLocal(json['transaction_date']);
@@ -177,10 +192,10 @@ class ParsedTransactionItem {
     );
   }
 
-  /// تاريخ الفلوس من كلام المستخدم: «صرفت ٢٠٠ امبارح» يتسجل يوم امبارح حتى
+  /// تاريخ الفلوس من كلام المستخدم: "صرفت ٢٠٠ امبارح" يتسجل يوم امبارح حتى
   /// لو الموديل رجّع النهاردة. ولو الكلام فيه يوم مش واضح، بنعلّم إنه يسأل.
   ParsedTransactionItem withDayFromText(String text, {DateTime? now}) {
-    final ref = now ?? DateTime.now();
+    final ref = now ?? AppClock.now();
     final day = resolveRelativeDay(text, now: ref);
     if (day != null) {
       return copyWith(transactionDate: day, dateNeedsConfirm: false);
@@ -250,7 +265,7 @@ class ParsedCommitmentItem {
   /// إجمالي الحاجة اللي اتقسمت (مثلاً تمن التليفون). صفر يعني مش معروف.
   final double totalAmount;
 
-  /// عدد الشهور مش معروف: بنسأل «على كام شهر؟» بدل ما نفترض 12.
+  /// عدد الشهور مش معروف: بنسأل "على كام شهر؟" بدل ما نفترض 12.
   final bool needsMonths;
 
   ParsedCommitmentItem({
@@ -310,7 +325,7 @@ class ParsedDebtItem {
   final double amount;
   final DateTime? dueDate;
   final String? note;
-  /// الوضع اللي حصلت فيه العملية («قاعدين على القهوة»). السيرفر بيرجّعها في
+  /// الوضع اللي حصلت فيه العملية ("قاعدين على القهوة"). السيرفر بيرجّعها في
   /// situation_mark، ولو ما رجّعهاش بنفصلها من الجملة نفسها في الشيت.
   final String? situationMark;
 
@@ -415,6 +430,15 @@ class ParsedCommandResponse {
   final String intentType; // 'general_command', 'skill_plan_request', or 'query_summary'
   final String? queryScope; // 'today', 'this_week', 'debts', 'budget', 'skills', 'general'
   final String? replyMessage;
+
+  /// لما نفس الحاجة تتقال مرتين في نفس الكلام: بنسجلها مرة واحدة وبنقول إيه
+  /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
+  final String? mergeNote;
+
+  /// "الغيه" / "الغي ميعاد الدكتور": اسم الميعاد اللي بيتلغي. الشاشة هي اللي
+  /// بتلاقيه في التقويم وتلغيه، والتحليل مش بينشئ حاجة مكانه.
+  final String? cancelTitle;
+
   final ParsedSkillPlanRequest? skillPlanRequest;
   final List<ParsedEventItem> events;
   final List<ParsedTransactionItem> transactions;
@@ -427,6 +451,8 @@ class ParsedCommandResponse {
     this.intentType = 'general_command',
     this.queryScope,
     this.replyMessage,
+    this.mergeNote,
+    this.cancelTitle,
     this.skillPlanRequest,
     this.events = const [],
     this.transactions = const [],
@@ -455,6 +481,8 @@ class ParsedCommandResponse {
     String? intentType,
     String? queryScope,
     String? replyMessage,
+    String? mergeNote,
+    String? cancelTitle,
     ParsedSkillPlanRequest? skillPlanRequest,
     List<ParsedEventItem>? events,
     List<ParsedTransactionItem>? transactions,
@@ -467,6 +495,8 @@ class ParsedCommandResponse {
       intentType: intentType ?? this.intentType,
       queryScope: queryScope ?? this.queryScope,
       replyMessage: replyMessage ?? this.replyMessage,
+      mergeNote: mergeNote ?? this.mergeNote,
+      cancelTitle: cancelTitle ?? this.cancelTitle,
       skillPlanRequest: skillPlanRequest ?? this.skillPlanRequest,
       events: events ?? this.events,
       transactions: transactions ?? this.transactions,
@@ -477,7 +507,7 @@ class ParsedCommandResponse {
   }
 
   factory ParsedCommandResponse.fromJson(Map<String, dynamic> json, {DateTime? now}) {
-    final ref = now ?? DateTime.now();
+    final ref = now ?? AppClock.now();
     final rawEvents = json['events'] as List<dynamic>? ?? [];
     final rawTx = json['transactions'] as List<dynamic>? ?? [];
     final rawDebts = json['debts'] as List<dynamic>? ?? [];

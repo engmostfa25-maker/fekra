@@ -430,7 +430,7 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
     );
   }
 
-  /// الزرار الأساسي في كل الخطوات: «التالي» بيتنقل، وفي الأخيرة بيولّد.
+  /// الزرار الأساسي في كل الخطوات: "التالي" بيتنقل، وفي الأخيرة بيولّد.
   void _onPrimaryPressed() {
     if (_currentStep < 3) {
       if (_currentStep == 1 && _skillCtrl.text.trim().isEmpty) {
@@ -875,7 +875,7 @@ class _SkillSetupWizardSheetState extends ConsumerState<SkillSetupWizardSheet> {
           ),
           const SizedBox(height: 10),
           Text(
-            'فكرة بيقسّم "${_skillCtrl.text}" دلوقتي لخطوات يومية عملية، ويجهّز مشاريع أسبوعية وأسئلة اختبار ذاتي...',
+            'فكرة بيقسّم ${_skillCtrl.text} دلوقتي لخطوات يومية عملية، ويجهّز مشاريع أسبوعية وأسئلة اختبار ذاتي...',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
           ),

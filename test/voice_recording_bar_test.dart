@@ -1,4 +1,5 @@
 import 'package:fekra/features/ai_companion/widgets/voice_recording_bar.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,7 +10,7 @@ void main() {
         ),
       );
 
-  testWidgets('بيبان العدّاد والسلة والبعت', (tester) async {
+  testWidgets('بيبان العدّاد والإلغاء والبعت', (tester) async {
     var discarded = 0;
     var sent = 0;
     var cancelled = 0;
@@ -22,10 +23,10 @@ void main() {
 
     expect(find.text('سامعك...'), findsOneWidget);
     expect(find.textContaining('01:0'), findsOneWidget);
-    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.xmark), findsOneWidget);
     expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.tap(find.byIcon(CupertinoIcons.xmark));
     await tester.pump();
     expect(discarded, 1);
     expect(sent, 0);

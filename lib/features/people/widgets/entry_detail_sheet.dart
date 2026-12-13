@@ -6,7 +6,7 @@ import '../../../core/utils/time_format.dart';
 import '../../../models/fekra_models.dart';
 
 /// تفاصيل العملية: كل اللي اتسجل عليها في مكان واحد،
-/// مع «انسخ العلامة» عشان تبقى في إيده لو حصل خلاف.
+/// مع "انسخ العلامة" عشان تبقى في إيده لو حصل خلاف.
 Future<void> showEntryDetailSheet(
   BuildContext context, {
   required FekraTransaction tx,

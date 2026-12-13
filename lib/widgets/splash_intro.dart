@@ -2,14 +2,33 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Animated launch intro. The gradient tile flies in with perspective, the two
-/// eyes pop in as separate pieces, blink, then the whole overlay fades out.
-/// Total about 1.9 s. Tap to skip. Shown once per app launch.
+import '../core/services/startup_probe.dart';
+
+/// شاشة الإطلاق المتحركة: الشعار الجديد نفسه اللي على أيقونة التطبيق، الشكل
+/// كامل بالحبر الأبيض على الخلفية الكحلي، بيعمل إشارة بإيده مرة واحدة وبعدين
+/// الشاشة كلها بتخفى.
+///
+/// كانت قبل كده مربع متدرج بلون بنفسجي وعينين — الشكل القديم. اتشال خلاص:
+/// اللي بيظهر قبل التطبيق وفي أول ثانية منه بقى نفس العلامة اللي على الجهاز.
+/// نفس المدة (٢ ثانية) والضغط بيعدّيها.
+///
+/// الحركة ستة فريمات جاهزة من الرسمة نفسها: الوقفة، وبعدين الإيد بتطلع،
+/// وبعدين ترجع لنفس الوقفة. بتتشغل مرة واحدة بس وبتقف على آخر فريم (الوقفة)
+/// لحد ما الشاشة تخفى، فالتسليم للتطبيق زي ما كان بالظبط.
 class SplashIntro extends StatefulWidget {
   final VoidCallback onDone;
   const SplashIntro({super.key, required this.onDone});
 
   static bool shown = false;
+
+  /// للاختبارات: الفريم اللي بيتعرض عند اللحظة دي، وعدد الفريمات، ومدة الحركة.
+  @visibleForTesting
+  static int frameAtForTest(double elapsedMs) => _SplashIntroState.frameAt(elapsedMs);
+  @visibleForTesting
+  static int get frameCountForTest => _SplashIntroState._frameMs.length;
+  @visibleForTesting
+  static int get totalRunMsForTest =>
+      _SplashIntroState._frameMs.fold(0, (a, b) => a + b);
 
   @override
   State<SplashIntro> createState() => _SplashIntroState();
@@ -17,8 +36,22 @@ class SplashIntro extends StatefulWidget {
 
 class _SplashIntroState extends State<SplashIntro> with SingleTickerProviderStateMixin {
   static const _total = Duration(milliseconds: 2000);
+
+  /// مدة كل فريم بالميلي ثانية. الفريم التاني بيقف ٢٠٠ مللي عشان طلعة الإيد
+  /// متبقاش نطة، والباقي ١٤٠. المجموع ٩٠٠ مللي، وبعدها الشكل بيثبت على
+  /// آخر فريم لحد آخر الشاشة.
+  static const _frameMs = <int>[140, 200, 140, 140, 140, 140];
+
+  /// ارتفاع الشكل على الشاشة. الرسمة نفسها ارتفاعها ٥٨١ من ٦١٤، فالارتفاع ده
+  /// بيخلي الحبر على الشاشة ١٨٦ زي الشكل القديم بالظبط — مفيش فرق حجم بين
+  /// سبلاش النظام وأول شاشة.
+  static const _figureHeight = 197.0;
+
+  static String frameAsset(int index) => 'assets/brand/wave_${index + 1}.png';
+
   late final AnimationController _c = AnimationController(vsync: this, duration: _total);
   bool _finished = false;
+  bool _precached = false;
 
   @override
   void initState() {
@@ -26,9 +59,21 @@ class _SplashIntroState extends State<SplashIntro> with SingleTickerProviderStat
     _c.forward().whenComplete(_finish);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precached) return;
+    _precached = true;
+    // بنحمّل الفريمات الستة قبل ما الحركة تبدأ عشان مفيش فريم يظهر متأخر.
+    for (var i = 0; i < _frameMs.length; i++) {
+      precacheImage(AssetImage(frameAsset(i)), context);
+    }
+  }
+
   void _finish() {
     if (_finished) return;
     _finished = true;
+    StartupProbe.introDone();
     widget.onDone();
   }
 
@@ -44,6 +89,16 @@ class _SplashIntroState extends State<SplashIntro> with SingleTickerProviderStat
     return curve.transform((t - a) / (b - a));
   }
 
+  /// رقم الفريم اللي بيتعرض عند اللحظة دي بالميلي ثانية.
+  static int frameAt(double elapsedMs) {
+    var acc = 0;
+    for (var i = 0; i < _frameMs.length; i++) {
+      acc += _frameMs[i];
+      if (elapsedMs < acc) return i;
+    }
+    return _frameMs.length - 1;
+  }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -54,99 +109,36 @@ class _SplashIntroState extends State<SplashIntro> with SingleTickerProviderStat
         builder: (context, _) {
           final t = _c.value;
           final fade = 1 - _seg(t, 0.86, 1.0, Curves.easeIn);
-          final tileIn = _seg(t, 0.0, 0.34, Curves.easeOutCubic);
-          final tileScale = 0.55 + 0.45 * _seg(t, 0.0, 0.40, Curves.easeOutBack);
-          final eyeL = _seg(t, 0.26, 0.48, Curves.elasticOut);
-          final eyeR = _seg(t, 0.32, 0.54, Curves.elasticOut);
-          final glare = _seg(t, 0.48, 0.74, Curves.easeInOut);
-          final blinkT = _seg(t, 0.66, 0.74);
-          final blink = 1 - 0.85 * math.sin(blinkT * math.pi);
-          final settle = _seg(t, 0.0, 0.7, Curves.easeOut);
-          // Slow idle tilt so the tile keeps feeling 3D after it lands.
-          final tiltX = (1 - tileIn) * 0.9 + 0.05 * math.sin(t * math.pi * 2) * settle;
-          final tiltY = -(1 - tileIn) * 1.1 + 0.08 * math.cos(t * math.pi * 2) * settle;
-          const size = 148.0;
+          final frame = frameAt(t * _total.inMilliseconds);
+          // نبضة خفيفة ورا الشكل، مش جزء من الرسمة نفسها.
+          final glow = _seg(t, 0.0, 0.12, Curves.easeOut) *
+              (0.10 + 0.06 * math.sin(t * math.pi * 2).abs());
 
           return Opacity(
-            opacity: fade,
+            opacity: fade.clamp(0.0, 1.0),
             child: Container(
-              decoration: const BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(0, -0.2),
-                  radius: 1.1,
-                  colors: [Color(0xFF2A2470), Color(0xFF0F0D2E)],
-                ),
-              ),
+              color: const Color(0xFF0F0D2E),
               child: Center(
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    // Soft glow behind the tile
                     Container(
-                      width: size * 2.2,
-                      height: size * 2.2,
+                      width: 300,
+                      height: 300,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: RadialGradient(colors: [
-                          const Color(0xFF8B5CF6).withValues(alpha: 0.38 * tileIn),
+                          Colors.white.withValues(alpha: glow),
                           Colors.transparent,
                         ]),
                       ),
                     ),
-                    Opacity(
-                      opacity: tileIn.clamp(0.0, 1.0),
-                      child: Transform(
-                        alignment: Alignment.center,
-                        transform: Matrix4.identity()
-                          ..setEntry(3, 2, 0.0012)
-                          ..rotateX(tiltX)
-                          ..rotateY(tiltY)
-                          ..scale(tileScale),
-                        child: SizedBox(
-                          width: size,
-                          height: size,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(size * 0.3),
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [Color(0xFF4F46E5), Color(0xFF8B5CF6), Color(0xFF38BDF8)],
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFF6D5BF0).withValues(alpha: 0.55),
-                                      blurRadius: 40,
-                                      offset: const Offset(0, 22),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // Glare sweep
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(size * 0.3),
-                                child: Transform.translate(
-                                  offset: Offset((glare * 2 - 1) * size * 1.2, 0),
-                                  child: Transform.rotate(
-                                    angle: -0.5,
-                                    child: Container(
-                                      width: size * 0.28,
-                                      height: size * 2,
-                                      color: Colors.white.withValues(alpha: 0.22 * math.sin(glare * math.pi)),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              // Eyes: separate pieces, lifted off the tile with their own shadow.
-                              _eye(size, -1, eyeL, blink),
-                              _eye(size, 1, eyeR, blink),
-                            ],
-                          ),
-                        ),
-                      ),
+                    Image.asset(
+                      frameAsset(frame),
+                      height: _figureHeight,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                      gaplessPlayback: true,
                     ),
                   ],
                 ),
@@ -154,33 +146,6 @@ class _SplashIntroState extends State<SplashIntro> with SingleTickerProviderStat
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _eye(double size, int side, double p, double blink) {
-    final w = size * 0.17;
-    final h = size * 0.26;
-    final lift = (1 - p.clamp(0.0, 1.0)) * -size * 0.5;
-    return Positioned(
-      left: size / 2 + side * size * 0.15 - w / 2,
-      top: size / 2 - h / 2 + lift,
-      child: Opacity(
-        opacity: p.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: p.clamp(0.0, 1.4),
-          child: Container(
-            width: w,
-            height: h * blink,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(w),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 10, offset: const Offset(0, 6)),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }

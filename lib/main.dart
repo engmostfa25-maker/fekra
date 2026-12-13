@@ -38,6 +38,7 @@ import 'features/auth/services/phone_activation.dart';
 import 'features/auth/services/profile_restore.dart';
 import 'features/profile/services/profile_media_service.dart';
 import 'widgets/splash_intro.dart';
+import 'core/services/startup_probe.dart';
 import 'features/floating_avatar/floating_avatar_service.dart';
 import 'features/floating_avatar/overlay_app.dart';
 import 'database/app_database.dart';
@@ -74,6 +75,8 @@ import 'features/skills/screens/skill_roadmap_detail_screen.dart';
 void overlayMain() => runFloatingOverlay();
 
 void main() async {
+  // القياس بيبدأ قبل أي حاجة، وأول فريم بيتسجل بعد runApp.
+  StartupProbe.start();
   WidgetsFlutterBinding.ensureInitialized();
 
   try {
@@ -104,6 +107,7 @@ void main() async {
   }
 
   runApp(const ProviderScope(child: FekraApp()));
+  WidgetsBinding.instance.addPostFrameCallback((_) => StartupProbe.firstFrame());
 }
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -118,7 +122,7 @@ class AuthGate extends ConsumerStatefulWidget {
 class _AuthGateState extends ConsumerState<AuthGate> {
   var _isDisposed = false;
 
-  /// البوابة: بنعرض تحميل لحد ما نسخة الحساب توصل، ولو فشلت بنعرض «جرب تاني».
+  /// البوابة: بنعرض تحميل لحد ما نسخة الحساب توصل، ولو فشلت بنعرض "جرب تاني".
   StartupPhase _phase = StartupPhase.loading;
   bool _retrying = false;
 
@@ -566,7 +570,7 @@ class _FekraAppState extends ConsumerState<FekraApp>
   }
 
   /// ويدجت الشاشة الرئيسية فتح التطبيق (أو اتضغط والتطبيق شغال).
-  /// الضغط على الويدجت بيفتح الموجز، وزرار «+ مصروف» بيفتح الإضافة السريعة.
+  /// الضغط على الويدجت بيفتح الموجز، وزرار "+ مصروف" بيفتح الإضافة السريعة.
   Future<void> _checkWidgetLaunch() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
@@ -837,7 +841,7 @@ class _FekraAppState extends ConsumerState<FekraApp>
           endTime: end,
           scheduleReminders: true,
         );
-    say('ضفنا «$title» من ${fmtTime12(start)} لـ ${fmtTime12(end)} ✅');
+    say('ضفنا: $title من ${fmtTime12(start)} لـ ${fmtTime12(end)} ✅');
   }
 
   @override

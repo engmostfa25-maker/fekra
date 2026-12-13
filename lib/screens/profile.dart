@@ -89,7 +89,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             targetSkill: _skillCtrl.text.trim().isEmpty
                 ? current.targetSkill
                 : _skillCtrl.text.trim(),
-            // فاضي معناها «سيب اللي عندك»: الشاشة ممكن تكون اتبنت قبل ما
+            // فاضي معناها "سيب اللي عندك": الشاشة ممكن تكون اتبنت قبل ما
             // بيانات الحساب توصل، والحفظ وقتها كان بيمسح التخصص.
             specialization: _specCtrl.text.trim().isEmpty
                 ? current.specialization

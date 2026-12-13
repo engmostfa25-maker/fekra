@@ -15,8 +15,10 @@ class WorkHoursWindow {
   final DateTime end;
   const WorkHoursWindow({required this.start, required this.end});
 
-  /// "11:00 ص - 6:00 م"
-  String get rangeLabel => '${fmtHour12(start.hour)} - ${_endLabel(end)}';
+  /// "من 11:00 ص لـ 6:00 م"
+  /// بكلمات عربي مش بشرطة: "11:00 ص - 6:00 م" بتتقرأ مقلوبة في سياق RTL
+  /// (بتطلع "6:00 م - 11:00 ص")، وده كان بيخلي وقت الشغل يبان غلط.
+  String get rangeLabel => 'من ${fmtHour12(start.hour)} لـ ${_endLabel(end)}';
 
   static String _endLabel(DateTime end) =>
       (end.hour == 0 && end.minute == 0) ? '12:00 ص' : fmtHour12(end.hour);
@@ -250,14 +252,19 @@ class WorkHoursBandRow extends StatelessWidget {
                     ),
                   ),
                   if (sample != null)
-                    Text(
-                      sample.rangeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w500,
-                          color: colors.ink.withValues(alpha: 0.8)),
+                    // "من 12:00 م لـ 10:00 م" أطول من العمود، فبنصغّرها بدل
+                    // ما آخر رقم يتقطع.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        sample.rangeLabel,
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w500,
+                            color: colors.ink.withValues(alpha: 0.8)),
+                      ),
                     ),
                 ],
               ),

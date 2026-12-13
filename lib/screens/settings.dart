@@ -30,7 +30,7 @@ import '../features/support/support_contact.dart';
 const String kAppVersion = '0.1.1';
 const String kBuildLabel = '2026-12-10.31';
 
-/// سطر واحد تحت «باقة Pro مفعّلة»: بتنتهي امتى، وهل بتتجدد.
+/// سطر واحد تحت "باقة Pro مفعّلة": بتنتهي امتى، وهل بتتجدد.
 String _proRenewalLine(String? expiresIso) {
   if (expiresIso == null || expiresIso.isEmpty) {
     return 'مفيش تاريخ انتهاء مسجل عندنا. التجديد بيتظبط من المتجر لو اشتركت منه.';
@@ -197,7 +197,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF5856D6),
                     title: 'جدول العمل الرسمي',
                     subtitle:
-                        '${profile.workDays.length} أيام • ${fmtHour12(profile.workStartHour)} - ${fmtHour12(profile.workEndHour)}',
+                        '${profile.workDays.length} أيام • من ${fmtHour12(profile.workStartHour)} لـ ${fmtHour12(profile.workEndHour)}',
                     onTap: () => _configureWorkScheduleDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -331,7 +331,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFFFF9500),
                     title: 'التذكير الليلي لمراجعة اليوم',
                     subtitle:
-                        'الساعة ${fmtHour12(s.nightlyHour)}: "هل دي كل مصاريفك النهاردة؟"',
+                        'الساعة ${fmtHour12(s.nightlyHour)}: هل دي كل مصاريفك النهاردة؟',
                     value: s.nightlyCheckIn,
                     onChanged: (v) =>
                         notifier.updateSettings(s.copyWith(nightlyCheckIn: v)),
@@ -640,7 +640,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       iconBg: const Color(0xFFFF9500),
                       title: 'الترقية إلى باقة فكرة Pro',
                       subtitle:
-                          'المجاني: 60 رسالة مساعد في الشهر. Pro: 500 رسالة ومكالمات تذكير.',
+                          'المجاني: 30 رسالة مساعد في الشهر. Pro: 200 رسالة ومكالمات تذكير.',
                       onTap: () => context.push('/paywall'),
                     ),
                   ],
@@ -2202,7 +2202,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
             title: const Text('الأفاتار العائم'),
             content: const Text(
               'هتظهر فقاعة فيها الأفاتار فوق أي تطبيق، تدوس عليها وتدردش مع المساعد من غير ما تفتح التطبيق.\n\n'
-              'محتاج إذن «الظهور فوق التطبيقات» من إعدادات الموبايل. هنفتحهالك دلوقتي.',
+              'محتاج إذن الظهور فوق التطبيقات من إعدادات الموبايل. هنفتحهالك دلوقتي.',
             ),
             actions: [
               TextButton(
@@ -2226,7 +2226,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
         } else {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(r == FloatingEnableResult.permissionDenied
-                ? 'من غير إذن «الظهور فوق التطبيقات» الفقاعة مش هتشتغل.'
+                ? 'من غير إذن الظهور فوق التطبيقات الفقاعة مش هتشتغل.'
                 : 'معرفتش أشغّل الفقاعة. جرّب تاني.'),
           ));
         }
@@ -2247,7 +2247,7 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
         content: const Text(
           'موبايلات Infinix وأمثالها بتقفل التطبيقات في الخلفية. عشان الفقاعة تفضل شغالة:\n'
           '١. استثني التطبيق من توفير البطارية (الزرار تحت).\n'
-          '٢. فعّل «التشغيل التلقائي / Autostart» للتطبيق من إدارة الهاتف.\n'
+          '٢. فعّل التشغيل التلقائي / Autostart للتطبيق من إدارة الهاتف.\n'
           '٣. اقفل التطبيق في قائمة الأخيرة بقفل 🔒 لو متاح.',
         ),
         actions: [

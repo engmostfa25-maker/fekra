@@ -2,6 +2,7 @@ import '../../../core/content/stage_vocabulary.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../people/person_ledger.dart';
+import 'money_verdict.dart';
 
 /// Compact snapshot of the user's real state, sent with every companion turn.
 /// Every number comes from [state]; the server prompt forbids inventing any
@@ -32,8 +33,11 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
   final recent = state.transactions.toList()..sort((a, b) => b.date.compareTo(a.date));
 
   final horizon = now.add(const Duration(days: 7));
-  final upcoming = state.events
-      .where((e) => !e.isCompleted && e.startTime.isAfter(now.subtract(const Duration(hours: 1))) && e.startTime.isBefore(horizon))
+  // المساعد بيشوف المواعيد اللي بتشغل وقته (ومعاها الأكل). وقت الشغل مش
+  // ميعاد بيتحسب له، وبيتبعت له في مكان تاني، فمش بينزل في القايمة دي.
+  final upcoming = state
+      .eventsBetween(now.subtract(const Duration(hours: 1)), horizon)
+      .where((e) => !e.isCompleted && e.source != EventSource.workHours)
       .toList()
     ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
@@ -48,7 +52,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'first_name': companionFirstName(fullName),
     'date': now.toIso8601String(),
     'profession': state.profile.profession,
-    // المرحلة وكلماتها: المساعد بيستخدم نفس كلام المستخدم بدل «حصة» للكل.
+    // المرحلة وكلماتها: المساعد بيستخدم نفس كلام المستخدم بدل "حصة" للكل.
     if (state.profile.educationStage.trim().isNotEmpty)
       'education_stage': state.profile.educationStage,
     'stage_terms': {
@@ -98,9 +102,10 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
           if (e.linkedAmount != null) 'amount': e.linkedAmount!.round(),
         }
     ],
-    // مواعيد بعد الأسبوع ده: المساعد ما يقولش «مفيش» وهو عنده مواعيد بعيدة.
-    'later_events_count': state.events
-        .where((e) => !e.isCompleted && !e.startTime.isBefore(horizon))
+    // مواعيد بعد الأسبوع ده: المساعد ما يقولش "مفيش" وهو عنده مواعيد بعيدة.
+    'later_events_count': state
+        .eventsBetween(horizon, horizon.add(const Duration(days: 30)))
+        .where((e) => !e.isCompleted && e.source != EventSource.workHours)
         .length,
     'goals': [
       for (final g in state.goals)
@@ -117,7 +122,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     'debts_user_owes': [
       for (final p in youOwe.take(5)) {'person': p.name, 'amount': p.netBalance.abs().round()}
     ],
-    // الالتزامات واحدة واحدة: الإجمالي لوحده مش بيجاوب «أقرب قسط امتى».
+    // الالتزامات واحدة واحدة: الإجمالي لوحده مش بيجاوب "أقرب قسط امتى".
     'commitments_detail': [
       for (final c in state.commitments.take(10))
         {
@@ -177,7 +182,7 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
           ],
         }
     ],
-    // الاشتراك: الباقة وتاريخ الانتهاء، عشان «اشتراكي لحد امتى» يتجاوب.
+    // الاشتراك: الباقة وتاريخ الانتهاء، عشان "اشتراكي لحد امتى" يتجاوب.
     'subscription': {
       'is_pro': state.settings.isPro,
       if ((state.settings.proExpiresAt ?? '').isNotEmpty)
@@ -209,14 +214,32 @@ Map<String, dynamic> buildCompanionContext(FekraState state, DateTime now) {
     // تاريخ الشهور اللي فاتت: إجمالي كل شهر، مش الشهر ده بس.
     'monthly_history': _monthlyHistory(state.transactions, now),
     'monthly_commitments_total': state.totalCommitments.round(),
+    // حكم الفلوس محسوب بأجزائه، عشان أي رد (محلي أو من الموديل) يبني عليه
+    // بدل ما يهوّل أو يلطّف من غير حساب.
+    'money_verdict': () {
+      final v = moneyVerdict({
+        'currency': state.profile.currency,
+        'monthly_salary': state.profile.monthlySalary,
+        'monthly_commitments_total': state.totalCommitments,
+        'available_balance': state.availableBalance,
+        'spent_this_month': spentMonth,
+        'income_this_month': incomeMonth,
+      });
+      return {
+        'kind': v.kind.name,
+        'sentence': v.sentence,
+        'parts': v.parts,
+        'missing': v.missing,
+      };
+    }(),
     'monthly_salary': state.profile.monthlySalary.round(),
     'free_after_commitments': (state.profile.monthlySalary - state.totalCommitments).round(),
     'days_left_in_month': DateTime(now.year, now.month + 1, 0).day - now.day,
   };
 }
 
-/// الألقاب اللي بتيجي قبل الاسم من جوجل أو من كتابة المستخدم. «Mr» كان بيطلع
-/// اسم أول، فالمساعد كان بينادي «Mr» بدل الاسم.
+/// الألقاب اللي بتيجي قبل الاسم من جوجل أو من كتابة المستخدم. "Mr" كان بيطلع
+/// اسم أول، فالمساعد كان بينادي "Mr" بدل الاسم.
 const Set<String> _nameHonorifics = {
   'mr', 'mrs', 'ms', 'miss', 'dr', 'eng', 'prof', 'professor', 'sir', 'captain',
   'sheikh', 'his', 'her',
@@ -225,7 +248,7 @@ const Set<String> _nameHonorifics = {
 };
 
 /// الاسم الأول اللي بيتقال للمساعد، من غير ألقاب. بيرجع فاضي لو الاسم كله
-/// ألقاب أو مفيش اسم أصلاً، والمساعد ساعتها بيقول «يا صاحبي» بدل ما يخترع اسم.
+/// ألقاب أو مفيش اسم أصلاً، والمساعد ساعتها بيقول "يا صاحبي" بدل ما يخترع اسم.
 String companionFirstName(String fullName) {
   final parts = fullName
       .trim()
@@ -253,6 +276,9 @@ String _normalizeArabic(String input) {
   s = s.replaceAll('ة', 'ه');
   s = s.replaceAll('ؤ', 'و');
   s = s.replaceAll('ئ', 'ي');
+  // علامات الترقيم العربي (؟ ، ؛ ٫) جوّه نطاق الحروف، فكانت بتلزق في آخر
+  // الاسم وتمنع مطابقة "ايهاب؟".
+  s = s.replaceAll(RegExp(r'[\u060C\u061B\u061F\u066A-\u066D\u06D4]'), ' ');
   s = s.replaceAll(RegExp(r'[^\u0600-\u06FF0-9a-zA-Z\s]'), ' ');
   s = s.replaceAll(RegExp(r'\s+'), ' ');
   return s.toLowerCase();
@@ -268,7 +294,8 @@ String _normalizeArabic(String input) {
 ///
 /// الغرض: السؤال عن شخص ياخد بياناته هو بس. دفتر الناس كله بيتشال من السياق
 /// قبل ما يوصل للمساعد عشان ما تخلطش حسابات الناس في بعض.
-Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
+Map<String, dynamic>? buildPersonFocus(FekraState state, String text,
+    {String? previousName}) {
   final haystack = _normalizeArabic(text);
   if (haystack.isEmpty) return null;
 
@@ -278,9 +305,28 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
         .split(' ')
         .where((t) => t.trim().length >= 3)
         .toList();
-    final hit = tokens.any(
-        (t) => RegExp('(^| )' + RegExp.escape(t) + r'( |$)').hasMatch(haystack));
+    // "وايهاب" و"فمحمود": حرف العطف بيلزق في أول الاسم، والاسم مش بيتعرف،
+    // فالسؤال بيرجع للشخص اللي قبله ويرد برقمه — يعني نفس إجابة اللي قبلها.
+    final hit = tokens.any((t) =>
+        RegExp('(^| )[وف]?${RegExp.escape(t)}( |\$)').hasMatch(haystack));
     if (hit) matches.add(person);
+  }
+
+  // سؤال متابع زي "طيب الفلوس اللي ليا عنده" أو "متسجلين امتى" مفيهوش اسم،
+  // وكان بيضيّع الشخص اللي اتكلمنا عنه في الدور اللي فات ويرجع للقايمة كلها.
+  // بنكمّل على نفس الشخص طالما الكلام لسه عن فلوس أو حسابات.
+  if (matches.isEmpty && previousName != null && previousName.trim().isNotEmpty) {
+    final followUp = RegExp(
+            r'(فلوس|حساب|حسابات|دين|مديون|سلف|باقي|متسجل|مسجل|اتسجل|امتي|إمتى|امتى|عليه|ليا|عند|كام)')
+        .hasMatch(text);
+    if (followUp) {
+      for (final person in state.people) {
+        if (_normalizeArabic(person.name) == _normalizeArabic(previousName)) {
+          matches.add(person);
+          break;
+        }
+      }
+    }
   }
 
   if (matches.isEmpty) return null;
@@ -293,8 +339,8 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
 
   final p = matches.single;
   final balance = p.netBalance.round();
-  // الحركات نفسها، مش الرصيد بس: من غيرها سؤال «الفلوس اتسجلت امتى؟» مالوش
-  // إجابة، والمساعد كان بيقول «مش مسجلة» والحقيقة إنها مسجلة في التطبيق.
+  // الحركات نفسها، مش الرصيد بس: من غيرها سؤال "الفلوس اتسجلت امتى؟" مالوش
+  // إجابة، والمساعد كان بيقول "مش مسجلة" والحقيقة إنها مسجلة في التطبيق.
   final ledger = buildPersonLedger(person: p, transactions: state.transactions);
   final movements = <Map<String, dynamic>>[];
   for (final entry in ledger.entries.take(8)) {
@@ -307,6 +353,19 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
       'balance_after': entry.runningBalance.round(),
     });
   }
+  // حركات مسجلة على الشخص من غير اتجاه (اتسجلت من شاشة الناس أو من حركة
+  // عادية مربوطة باسمه): موجودة وبتاريخها، وكانت بتضيع فالمساعد يقول
+  // "مفيش تفاصيل مسجلة" وهو عنده سطر فعلاً.
+  for (final t in ledger.unclassified.take(8)) {
+    movements.add({
+      'date': t.date.toIso8601String().substring(0, 10),
+      'amount': t.amount.round(),
+      'direction': t.debtDirection ?? 'غير محدد',
+      if (t.description.trim().isNotEmpty) 'note': t.description.trim(),
+      'recorded_without_direction': true,
+    });
+  }
+  movements.sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
   return {
     'status': 'found',
     'name': p.name,
@@ -317,9 +376,14 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
     if (p.dueDate != null) 'due_date': p.dueDate!.toIso8601String().substring(0, 10),
     // الحركات مرتبة من الأحدث للأقدم، وكل واحدة بتاريخها ومبلغها واتجاهها.
     if (movements.isNotEmpty) 'movements': movements,
-    'movements_count': ledger.entries.length,
-    if (ledger.unclassified.isNotEmpty) 'movements_without_direction': ledger.unclassified.length,
-    // أقدم حركة مسجلة: بيجاوب «مسجلة من امتى».
+    'movements_count': ledger.entries.length + ledger.unclassified.length,
+    'movements_with_direction': ledger.entries.length,
+    if (ledger.unclassified.isNotEmpty)
+      'movements_without_direction': ledger.unclassified.length,
+    // مجموع الحركات نفسها: لو اختلف عن الرصيد، الأرقام دي هي الصح.
+    'records_total':
+        movements.fold<num>(0, (a, m) => a + (m['amount'] as num)).round(),
+    // أقدم حركة مسجلة: بيجاوب "مسجلة من امتى".
     if (ledger.entries.isNotEmpty)
       'first_recorded_date':
           ledger.entries.last.transaction.date.toIso8601String().substring(0, 10),
@@ -330,8 +394,8 @@ Map<String, dynamic>? buildPersonFocus(FekraState state, String text) {
 }
 
 
-/// آخر 3 شهور (غير الشهر الحالي) كإجمالي مصروف ودخل، عشان «الشهر اللي فات
-/// صرفت فيه كام» يتجاوب من السجل مش من التخمين.
+/// آخر 3 شهور (غير الشهر الحالي) كإجمالي مصروف ودخل، عشان "الشهر اللي فات
+/// صرفت فيه كام" يتجاوب من السجل مش من التخمين.
 List<Map<String, dynamic>> _monthlyHistory(
     List<FekraTransaction> transactions, DateTime now) {
   final out = <Map<String, dynamic>>[];

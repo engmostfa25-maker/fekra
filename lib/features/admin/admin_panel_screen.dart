@@ -194,7 +194,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('خطأ في منح الاشتراك: $e'),
+          content: Text('مقدرتش أمنح الاشتراك. جرّب تاني.'),
           backgroundColor: const Color(0xFFEF4444),
         ),
       );
@@ -231,7 +231,7 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
 طريقة التفعيل:
 1. افتح تطبيق فكرة
 2. ادخل على الإعدادات -> باقة فكرة Pro
-3. ضع الكود في خانة "لديك كود تفعيل؟" واضغط تفعيل الآن.
+3. ضع الكود في خانة لديك كود تفعيل؟ واضغط تفعيل الآن.
 
 استمتع بكافة مزايا الذكاء الاصطناعي والمكالمات الصوتية غير المحدودة! 🚀
 ''';
@@ -860,7 +860,19 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
                                   borderRadius: BorderRadius.circular(10),
                                   padding: const EdgeInsets.symmetric(vertical: 8),
                                   onPressed: () => _manuallyGrantPro(userId, 30),
-                                  child: const Text('+ منح شهر Pro', style: TextStyle(color: Color(0xFF007AFF), fontWeight: FontWeight.bold, fontSize: 12, fontFamily: 'Cairo')),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.add,
+                                          size: 13, color: Color(0xFF007AFF)),
+                                      Text('منح شهر Pro',
+                                          style: TextStyle(
+                                              color: Color(0xFF007AFF),
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              fontFamily: 'Cairo')),
+                                    ],
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
@@ -870,7 +882,19 @@ class _AdminPanelScreenState extends ConsumerState<AdminPanelScreen> with Single
                                   borderRadius: BorderRadius.circular(10),
                                   padding: const EdgeInsets.symmetric(vertical: 8),
                                   onPressed: () => _manuallyGrantPro(userId, 365),
-                                  child: const Text('+ منح سنة Pro', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 12, fontFamily: 'Cairo')),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.add,
+                                          size: 13, color: Color(0xFF10B981)),
+                                      Text('منح سنة Pro',
+                                          style: TextStyle(
+                                              color: Color(0xFF10B981),
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              fontFamily: 'Cairo')),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],

@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import '../../floating_avatar/floating_avatar_service.dart';
 import '../../../widgets/aurora_avatar.dart';
 import '../widgets/live_avatar_stage.dart';
-import '../widgets/voice_recording_bar.dart';
+import '../widgets/companion_composer.dart';
 import '../../voice_call/services/gemini_tts_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,16 +22,25 @@ import '../../../database/app_database.dart';
 import '../../../models/fekra_models.dart';
 import '../../../providers/fekra_provider.dart';
 import '../../ai_router/widgets/voice_text_capture_sheet.dart';
+import '../../ai_router/services/command_execution_router.dart';
 import '../../ai_router/services/local_context_builder.dart';
 import '../services/companion_study_loader.dart';
+import '../services/turn_retry.dart';
+import '../services/utterance_dedupe.dart';
 import '../services/companion_usage_context.dart';
 import '../services/usage_service.dart';
 import '../../voice_call/services/voice_call_reminder_service.dart';
 import '../services/companion_context.dart';
+import '../services/companion_gates.dart';
+import '../services/companion_tools.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
+import '../../ai_router/widgets/confirm_chips.dart';
+import '../../ai_router/widgets/confirm_actions.dart';
+import '../widgets/brand_avatar.dart';
 import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
+import '../services/pending_proposal.dart';
 import '../../../core/services/latency_probe.dart';
 
 class VoiceCompanionScreen extends ConsumerStatefulWidget {
@@ -64,6 +73,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   bool _isListening = false;
   DateTime? _recordStartedAt;
   bool _isSending = false;
+  Timer? _replyWatchdog;
   bool _isFinalizingSpeech = false;
   bool _voiceReplies = true;
   bool _liveMode = false;
@@ -87,6 +97,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   void initState() {
     super.initState();
     _loadConversation();
+    // بنسجّل "ثانية واحدة" بالصوت المتفق عليه من بدري، عشان أول صوت في
+    // المكالمة يطلع بيه مش بصوت الجهاز.
+    unawaited(GeminiTtsService.warmPhrase('ثانية واحدة'));
     GeminiTtsService.level.addListener(_syncAvatarLevel);
     _micLevel.addListener(_syncAvatarLevel);
   }
@@ -156,7 +169,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       await VoiceCallReminderService.stopAssistantReply();
       if (mounted) setState(() {});
     }
-    if (!_isListening && !_isSending) await _toggleListening();
+    if (!_isListening) await _toggleListening();
   }
 
   /// Hands-free loop: when the reply has finished, listen again.
@@ -285,7 +298,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   Future<void> _toggleListening() async {
-    if (_isSending) return;
+    // الضغط على المايك وهو بيفكر مش بيترفض: بيقطع الرد القديم ويسمع الجديد.
     if (_isListening) {
       await _stopListeningAndSend();
       return;
@@ -343,12 +356,14 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   void _handleSpeechStatus(String status) {
-    if (!mounted || !_isListening || _isFinalizingSpeech || _isSending) return;
+    if (!mounted || !_isListening || _isFinalizingSpeech) return;
     if (status == 'done' || status == 'notListening') {
       final transcript = _liveTranscript.trim();
       setState(() => _isListening = false);
       if (transcript.isNotEmpty) {
-        unawaited(_sendTurn(transcript));
+        // من نفس بوابة الكلام: الوقفة والنتيجة النهائية بتيجوا من حدثين
+        // مختلفين لنفس الكلام، وكانوا بيتبعتوا تيرنين.
+        unawaited(_submitRecognizedSpeech(transcript));
       } else {
         setState(() => _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.');
       }
@@ -357,22 +372,22 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
 
   Future<void> _stopListeningAndSend() async {
     if (_isFinalizingSpeech) return;
-    _isFinalizingSpeech = true;
-    LatencyProbe.reset();
-    LatencyProbe.mark('end_of_speech');
     final transcript = _liveTranscript.trim();
-    if (mounted) setState(() => _isListening = false);
-    try {
-      await _speech.stop();
-    } catch (_) {}
-    _isFinalizingSpeech = false;
-    if (transcript.isNotEmpty) {
-      LatencyProbe.mark('transcript');
-      if (_voiceReplies || _liveMode) unawaited(VoiceCallReminderService.speakFiller());
-      await _sendTurn(transcript);
-    } else if (mounted) {
-      setState(() => _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.');
+    if (transcript.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _status = 'ماوصلنيش كلام واضح. جرّب تاني براحة.';
+        });
+      }
+      try {
+        await _speech.stop();
+      } catch (_) {}
+      return;
     }
+    // نفس مسار نتيجة المتعرّف بالظبط، عشان الكلام الواحد يتبعت مرة واحدة
+    // مهما جاله من كذا حدث (نتيجة نهائية + وقفة + إعادة سماع).
+    await _submitRecognizedSpeech(transcript);
   }
 
   /// السلة: بيسيب التسجيل من غير ما يبعت حاجة.
@@ -390,10 +405,24 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     } catch (_) {}
   }
 
+  /// بوابة الكلام اللي جاي من المايك. كل مسارات الصوت (نتيجة المتعرّف،
+  /// الوقفة، إيقاف التسجيل بالإرسال) بتمرق من هنا، فالواحد ما يتبعتش مرتين.
+  final UtteranceDedupe _utteranceDedupe = UtteranceDedupe();
+
   Future<void> _submitRecognizedSpeech(String transcript) async {
-    if (_isFinalizingSpeech || _isSending) return;
+    if (_isFinalizingSpeech) return;
+    final spoken = transcript.trim();
+    if (spoken.isEmpty) return;
+    // المتعرّف بيرجّع نفس النتيجة النهائية أكتر من مرة، وبيعيد آخر نتيجة لما
+    // السماع يبدأ من جديد. من غير البوابة دي الكلام الواحد بيتحوّل لتيرنين:
+    // رسالتين في الشات وردّين، وأول رد بيرجّع إجابة اللي قبله.
+    if (_utteranceDedupe.isRepeat(spoken)) {
+      debugPrint('Duplicate utterance ignored: $spoken');
+      return;
+    }
+    _utteranceDedupe.markSent(spoken);
     _isFinalizingSpeech = true;
-    LatencyProbe.reset();
+    LatencyProbe.beginTurn(voice: true);
     LatencyProbe.mark('end_of_speech');
     if (mounted) setState(() => _isListening = false);
     try {
@@ -402,19 +431,93 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     _isFinalizingSpeech = false;
     LatencyProbe.mark('transcript');
     if (_voiceReplies || _liveMode) unawaited(VoiceCallReminderService.speakFiller());
-    await _sendTurn(transcript);
+    await _sendTurn(spoken);
   }
+
+  /// آخر شخص اتكلمنا عنه في المحادثة، عشان سؤال متابع مفيهوش اسم يفضل عليه.
+  String? _focusedPersonName;
+
+  /// رقم التيرن الحالي. أي كلام جديد بيزوّد الرقم، فأي رد قديم لسه في الطريق
+  /// بيتشال بدل ما يتكتب فوق الجديد — ده اللي كان بيعلّق الشاشة.
+  int _turn = 0;
 
   Future<void> _sendTypedMessage() async {
     final text = _textController.text.trim();
     if (text.isEmpty) return;
     _textController.clear();
+    // تيرن كتابة: التوقيت بيتشحن في نفس التيرن، مش مستني صوت.
+    LatencyProbe.beginTurn(voice: false);
     await _sendTurn(text);
   }
 
+  /// الاقتراح اللي ميرا قالت "أثبته؟" عليه، لحد ما يرد.
+  String? _pendingProposalText;
+
+  /// الاسم اللي اتربط بالمعلّق، وسؤال الاتجاه اللي مستنيين جوابه.
+  String? _pendingPerson;
+  bool _awaitingDirection = false;
+
+  /// رد محلي بسيط في المحادثة (من غير نموذج).
+  Future<void> _replyLocally(String reply) async {
+    _messages.add(CompanionMessage(
+      role: 'assistant',
+      text: reply,
+      createdAt: DateTime.now(),
+    ));
+    await _persistConversation();
+    if (!mounted) return;
+    setState(() {
+      _failedText = null;
+      _status = 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
+    });
+    _scrollToBottom();
+    if (_voiceReplies || _liveMode) {
+      await VoiceCallReminderService.speakAssistantReply(reply);
+    }
+  }
+
+  /// نفس شرط شاشة المراجعة: لو الأمر مفيهوش حاجة تتحفظ، الشاشة هتقول "مفيش".
+  Future<bool> _actionHasItems(String actionText) async {
+    try {
+      final router = CommandExecutionRouter(
+        supabase: Supabase.instance.client,
+        db: ref.read(appDatabaseProvider),
+      );
+      final r = await router.parseInput(
+        text: actionText,
+        knownPeople: ref.read(fekraProvider).people.map((p) => p.name).toList(),
+        categories: ref.read(fekraProvider).settings.categories,
+        appState: ref.read(fekraProvider),
+        localOnly: true,
+      );
+      return r.hasAnyItems ||
+          r.skillPlanRequest != null ||
+          r.isQuerySummary ||
+          r.hasReply;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> _sendTurn(String text) async {
-    if (_isSending || text.trim().isEmpty) return;
+    if (text.trim().isEmpty) return;
+    // كلام جديد بياخد مكان اللي قبله: بنقطع أي رد لسه بيطلع صوت أو لسه
+    // بيتولد، والتيرن القديم بيرجع من غير ما يلمس الشاشة.
+    final turn = ++_turn;
     _isSending = true;
+    // حارس: لو الرد ما وصلش في ٣٠ ثانية، المؤشر يقفل ويظهر خطأ بدل ما يفضل
+    // بيلف للأبد.
+    _replyWatchdog?.cancel();
+    _replyWatchdog = Timer(const Duration(seconds: 30), () {
+      if (!mounted || turn != _turn || !_isSending) return;
+      setState(() {
+        _isSending = false;
+        _failedText = text;
+        _status = 'الرد اتأخر. جرّب تاني.';
+      });
+      _scrollToBottom();
+    });
+    unawaited(VoiceCallReminderService.stopAssistantReply());
     final userMessage = CompanionMessage(
       role: 'user',
       text: text.trim(),
@@ -429,20 +532,128 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     });
     _scrollToBottom();
     await _persistConversation();
+    if (!mounted || turn != _turn) return;
 
     try {
+      // اقتراح لسه مفتوح من ميرا: "اه ثبته" بيفتح نفس شاشة المراجعة (الحفظ
+      // لسه بدوسة حفظ منه)، و"لا" بيقفله. الرد ده مبيروحش للنموذج.
+      final pending = _pendingProposalText;
+      if (pending != null) {
+        if (isConfirmYes(text)) {
+          _pendingProposalText = null;
+          _pendingPerson = null;
+          _awaitingDirection = false;
+          await _replyLocally('تمام، فتحتلك الشاشة. راجعها ودوس حفظ وهتتسجل.');
+          if (!mounted) return;
+          await VoiceTextCaptureSheet.show(context,
+              initialText: pending, localOnly: true, proposal: true);
+          _resumeListening = false;
+          return;
+        }
+        if (isConfirmNo(text)) {
+          _pendingProposalText = null;
+          _pendingPerson = null;
+          _awaitingDirection = false;
+          await _replyLocally('تمام، سيبته من غير ما أسجّل حاجة.');
+          return;
+        }
+        _pendingProposalText = null;
+      }
       // Scripted rules run on-device first (online or offline): no network,
       // no tokens. Same rules and same local data the server layer 0 used.
       final localState = ref.read(fekraProvider);
       final localContext = buildCompanionContext(localState, DateTime.now());
-      final localFocus = buildPersonFocus(localState, text);
+      final localFocus =
+          buildPersonFocus(localState, text, previousName: _focusedPersonName);
+      if (localFocus?['status'] == 'found') {
+        _focusedPersonName = localFocus!['name'] as String?;
+      }
       if (localFocus != null) {
         localContext['person_focus'] = localFocus;
         localContext.remove('debts_owed_to_user');
         localContext.remove('debts_user_owes');
       }
-      final localHit = offlineLayer0(text, localContext);
+      // تصحيح لاقتراح لسه مفتوح: "لأ مش بكرة، الجمعة". بنعدّل نفس الاقتراح
+      // ونعيد فتحه، بدل ما نبدأ من الأول أو نبعت التصحيح للموديل.
+      final pendingProposal = _pendingProposalText;
+      if (pendingProposal != null && isCorrection(text)) {
+        final merged = applyCorrection(pendingProposal, text);
+        if (merged != null) {
+          _pendingProposalText = merged;
+          _messages.add(CompanionMessage(
+            role: 'assistant',
+            text: 'تمام، عدّلت الاقتراح. راجعه.',
+            createdAt: DateTime.now(),
+          ));
+          await _persistConversation();
+          if (!mounted) return;
+          setState(() {
+            _failedText = null;
+            _status = 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
+          });
+          _scrollToBottom();
+          await VoiceTextCaptureSheet.show(context,
+              initialText: merged, localOnly: true, proposal: true);
+          return;
+        }
+      }
+      // سؤال الاتجاه اللي فتحناه في التيرن اللي فات: الاتجاه مش بنخمّنه،
+      // لأنه بيغيّر دفتر الشخص (هو اللي عليه ولا انت).
+      if (_awaitingDirection && _pendingPerson != null) {
+        final dir = readDebtDirection(text);
+        _awaitingDirection = false;
+        if (dir != DebtDirection.unclear) {
+          final who = _pendingPerson!;
+          final proposal = debtProposal(
+            theyOwe: dir == DebtDirection.theyOwe,
+            person: who,
+            amount: amountInProposal(_pendingProposalText ?? ''),
+          );
+          _pendingProposalText = proposal;
+          _pendingPerson = null;
+          await _replyLocally(dir == DebtDirection.theyOwe
+              ? 'تمام، سجلتها على $who — هو اللي عليه. راجعها ودوس حفظ.'
+              : 'تمام، سجلتها عليك انت لـ$who. راجعها ودوس حفظ.');
+          if (!mounted) return;
+          await VoiceTextCaptureSheet.show(context,
+              initialText: proposal, localOnly: true, proposal: true);
+          _resumeListening = false;
+          return;
+        }
+        // مش واضح: منكمل عادي والمعلّق لسه في إيدنا.
+      }
+
+      // رد باسم حساب والمعلّق لسه مفتوح: الاسم بيتربط بالمعلّق بدل ما يتوه،
+      // وبنسأل سؤال واحد عن الاتجاه قبل ما نفتح شاشة الحفظ.
+      if (pendingProposal != null) {
+        final focus = buildPersonFocus(localState, text);
+        final who = focus?['status'] == 'found'
+            ? (focus!['name']?.toString() ?? '').trim()
+            : '';
+        if (who.isNotEmpty && !pendingProposal.contains(who)) {
+          final amount = amountInProposal(pendingProposal);
+          _pendingProposalText = attachAccountToProposal(pendingProposal, who);
+          _pendingPerson = who;
+          _awaitingDirection = true;
+          _focusedPersonName = who;
+          await _replyLocally(amount == null
+              ? 'تمام، على حساب $who. الفلوس دي هو مديونك بيها ولا انت اللي عليه؟'
+              : 'تمام، على حساب $who. الـ$amount دول هو مديونك بيهم ولا انت اللي عليه؟');
+          return;
+        }
+      }
+      var localHit = offlineLayer0(text, localContext);
+      // "جهزته. أثبته؟" ما تتقالش إلا لو الشاشة هتلاقي حاجة تتحفظ فعلًا.
+      if (localHit != null && localHit.actionText.isNotEmpty) {
+        final found = await _actionHasItems(localHit.actionText);
+        if (!found) {
+          localHit = OfflineReply(missingPieceQuestion(localHit.actionText), '');
+        }
+      }
       if (localHit != null) {
+        if (localHit.actionText.isNotEmpty) {
+          _pendingProposalText = localHit.actionText;
+        }
         LocalUsageCounter.increment();
         _messages.add(CompanionMessage(
           role: 'assistant',
@@ -477,7 +688,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       final appContext = buildCompanionContext(state, now);
       // سؤال عن شخص بالاسم: بيتبعت بياناته هو بس، ودفتر الناس كله بيتشال
       // عشان المساعد ما يلخبطش حسابات الناس في بعض.
-      final personFocus = buildPersonFocus(state, text);
+      final personFocus =
+          buildPersonFocus(state, text, previousName: _focusedPersonName);
+      if (personFocus?['status'] == 'found') {
+        _focusedPersonName = personFocus!['name'] as String?;
+      }
       if (personFocus != null) {
         appContext['person_focus'] = personFocus;
         appContext.remove('debts_owed_to_user');
@@ -532,26 +747,61 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         debugPrint(
             'Companion context unavailable; continuing without app data: $e');
       }
-      Future<CompanionReply> attempt() => _chatService.sendTurn(
+      // الأدوات: الموديل بيطلب البيانات اللي محتاجها، والجهاز هو اللي بينفذها
+      // على الحالة الحقيقية. جولة واحدة بس زيادة، عشان التكلفة والوقت.
+      final toolResults = <CompanionToolResult>[];
+      Future<CompanionReply> attempt({List<Map<String, dynamic>>? results}) =>
+          _chatService.sendTurn(
             recentMessages: _messages
                 .skip(_messages.length > 12 ? _messages.length - 12 : 0)
                 .toList(),
             memorySummary: _memorySummary,
             appContext: appContext,
             dialect: ref.read(fekraProvider).settings.voiceDialect,
+            tools: companionToolCatalogue,
+            toolResults: results,
           );
       CompanionReply response;
       try {
         response = await attempt();
-      } catch (_) {
-        // One automatic retry before giving up.
+      } catch (e) {
+        // إعادة المحاولة بتبعت الطلب تاني. لو الأول وصل السيرفر واتحسب وبس
+        // الرد اتأخر، التانية بتخلّي الموديل يرد مرتين وتتحسب مرتين. بنعيد
+        // بس لما الفشل يحصل قبل ما الطلب يوصل.
+        if (!shouldRetryTurn(e)) rethrow;
         await Future.delayed(const Duration(seconds: 2));
         response = await attempt();
+      }
+      if (!mounted || turn != _turn) return;
+      final firstCall = response.toolCall;
+      if (firstCall != null) {
+        final result =
+            executeCompanionTool(state, firstCall.name, firstCall.args, now: now);
+        if (result != null) {
+          toolResults.add(result);
+          response = await attempt(results: [result.data]);
+          if (!mounted || turn != _turn) return;
+        }
+      }
+      // البوابات: مفيش رقم مش في السجلات، ومفيش حفظ من غير موافقة.
+      final gated = applyCompanionGates(
+        draft: response.reply,
+        results: toolResults,
+        personName: personFocus?['status'] == 'found'
+            ? personFocus!['name'] as String?
+            : null,
+        otherPeopleNames: [
+          for (final p in state.people)
+            if (personFocus?['name'] != p.name) p.name,
+        ],
+      );
+      if (gated.replaced) {
+        debugPrint('Companion reply replaced by gate: ${gated.violations}');
       }
 
       final assistantMessage = CompanionMessage(
         role: 'assistant',
-        text: response.reply,
+        text: gated.text,
         createdAt: DateTime.now(),
         journalEntry: response.journalEntry,
         progressNote: response.progressNote,
@@ -562,9 +812,14 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       _quota = response.quota ?? _quota;
       // Save even if the screen was closed while waiting for the reply.
       await _persistConversation();
-      if (!mounted) return;
+      if (!mounted || turn != _turn) return;
       setState(() {
         _failedText = null;
+        // الرد وصل خلاص: المؤشر يقفل هنا. قبل كده كان بيفضل شغال طول ما
+        // الصوت بيتكلم وطول ما شاشة الحفظ مفتوحة، فالمستخدم يشوف
+        // «ميرا بترد عليك» بعد ما ردت.
+        _isSending = false;
+        _replyWatchdog?.cancel();
         _status = response.nextStep?.isNotEmpty == true
             ? 'معاك خطوة صغيرة نقدر نبدأ بيها.'
             : 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
@@ -579,6 +834,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         await VoiceTextCaptureSheet.show(context, initialText: action, proposal: true);
       }
     } catch (e) {
+      if (turn != _turn) return;
       debugPrint('Companion reply failed: $e');
       // Not stored in the chat history (it would be sent to the model as if
       // the assistant had said it). Shown as an inline card with a retry.
@@ -591,9 +847,12 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         _scrollToBottom();
       }
     } finally {
-      _isSending = false;
-      if (mounted) setState(() {});
-      if (_resumeListening && _liveMode) unawaited(_continueConversation());
+      if (turn == _turn) {
+        _replyWatchdog?.cancel();
+        _isSending = false;
+        if (mounted) setState(() {});
+        if (_resumeListening && _liveMode) unawaited(_continueConversation());
+      }
     }
   }
 
@@ -715,19 +974,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     await _sendTurn(text);
   }
 
-  Widget _brandAvatar(double size) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [_brandBlue, _brandIndigo],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(size * 0.32),
-        ),
-        child: Icon(CupertinoIcons.sparkles, color: Colors.white, size: size * 0.52),
-      );
+  Widget _brandAvatar(double size) => BrandAvatar(size: size);
 
   @override
   Widget build(BuildContext context) {
@@ -750,25 +997,26 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('ميرا معاك',
+                  const Text('ميرا',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  Text(
-                    q == null
-                        ? 'ميرا'
-                        : quotaOut
-                            ? 'خلصت رسايل الشهر'
-                            : 'باقي ${q.remaining} رسالة من ${q.allowance}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: (quotaOut || quotaLow)
-                          ? Colors.orange
-                          : scheme.onSurfaceVariant,
+                  // سطر الحصة بس. لو مفيش حصة مش بنكتب «ميرا» تاني تحتها،
+                  // عشان الاسم ما يتكررش مرتين ورا بعض.
+                  if (q != null)
+                    Text(
+                      quotaOut
+                          ? 'خلصت رسايل الشهر'
+                          : 'باقي ${q.remaining} رسالة من ${q.allowance}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: (quotaOut || quotaLow)
+                            ? Colors.orange
+                            : scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -832,13 +1080,17 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                               controller: _scrollController,
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.onDrag,
-                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                               itemCount: _messages.length + (_isSending ? 1 : 0),
                               itemBuilder: (context, index) {
                                 if (index == _messages.length) {
                                   return _buildThinking(theme);
                                 }
-                                return _buildMessage(_messages[index], theme);
+                                final last = index == _messages.length - 1;
+                                return _buildMessage(_messages[index], theme,
+                                    showChips: _pendingProposalText != null && last,
+                                    showActions: last &&
+                                        _asksConfirmation(_messages[index].text));
                               },
                             ),
             ),
@@ -929,163 +1181,24 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   Widget _buildComposer(ThemeData theme, bool voiceHaptic) {
-    final scheme = theme.colorScheme;
-    final busy = _isSending || !_isLoaded;
-    if (_isListening) {
-      return VoiceRecordingBar(
-        startedAt: _recordStartedAt ?? DateTime.now(),
-        onDiscard: _discardRecording,
-        onSend: () => _stopListeningAndSend(),
-        onCancel: _discardRecording,
-      );
-    }
     final caption = _isSending
-        ? 'فكرة بترد عليك...'
+        ? 'ميرا بترد عليك...'
         : (_failedText != null || _liveMode || _status.isEmpty ? null : _status);
-
-    Widget micButton = Container(
-      width: 46,
-      height: 46,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: _isListening
-            ? const LinearGradient(colors: [Color(0xFFEF4444), Color(0xFFDC2626)])
-            : const LinearGradient(colors: [_brandBlue, _brandIndigo]),
-        boxShadow: [
-          BoxShadow(
-            color: (_isListening ? const Color(0xFFDC2626) : _brandBlue)
-                .withValues(alpha: 0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Icon(
-        _isListening ? CupertinoIcons.stop_fill : CupertinoIcons.mic_fill,
-        color: Colors.white,
-        size: 21,
-      ),
-    );
-    micButton = Opacity(opacity: busy && !_isListening ? 0.5 : 1, child: micButton);
-    micButton = Tooltip(
-      message: 'اتكلم مع فكرة',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _isSending || !_isLoaded
-            ? null
-            : () {
-                if (voiceHaptic) HapticFeedback.mediumImpact();
-                _toggleListening();
-              },
-        child: micButton,
-      ),
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        border: Border(top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6))),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ValueListenableBuilder<String?>(
-            valueListenable: LatencyProbe.lastLine,
-            builder: (context, latencyLine, _) {
-              if (latencyLine == null) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: GestureDetector(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: latencyLine));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('اتنسخ', style: TextStyle(fontFamily: 'Cairo')),
-                        duration: Duration(seconds: 1),
-                      ),
-                    );
-                  },
-                  child: Text(
-                    latencyLine,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              );
-            },
-          ),
-          if (caption != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(caption,
-                  style: TextStyle(
-                      fontSize: 11.5,
-                      color: _isListening ? const Color(0xFFDC2626) : scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600)),
-            ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _textController,
-                builder: (context, value, _) {
-                  final canSend = !busy && value.text.trim().isNotEmpty;
-                  return Opacity(
-                    opacity: canSend ? 1 : 0.45,
-                    child: Tooltip(
-                      message: 'إرسال',
-                      child: GestureDetector(
-                        onTap: canSend ? _sendTypedMessage : null,
-                        child: Container(
-                          width: 46,
-                          height: 46,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(colors: [_brandBlue, _brandIndigo]),
-                          ),
-                          child: const Icon(CupertinoIcons.arrow_up,
-                              color: Colors.white, size: 20),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-              Expanded(
-                child: TextField(
-                  controller: _textController,
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  inputFormatters: [LengthLimitingTextInputFormatter(800)],
-                  onSubmitted: (_) {
-                    if (!busy) _sendTypedMessage();
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'اكتبلي هنا...',
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              micButton,
-            ],
-          ),
-        ],
-      ),
+    return CompanionComposer(
+      controller: _textController,
+      busy: _isSending,
+      ready: _isLoaded,
+      isListening: _isListening,
+      micLevel: _micLevel,
+      recordStartedAt: _recordStartedAt,
+      caption: caption,
+      onSend: _sendTypedMessage,
+      onMicTap: () {
+        if (voiceHaptic) HapticFeedback.mediumImpact();
+        _toggleListening();
+      },
+      onStopAndSend: _stopListeningAndSend,
+      onDiscard: _discardRecording,
     );
   }
 
@@ -1097,12 +1210,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AuroraAvatar(
-              state: _isListening
-                  ? AvatarState.listening
-                  : (_isSending ? AvatarState.thinking : AvatarState.idle),
-              size: 120,
-            ),
+            // علامة ميرا بدل الوش البنفسجي: نفس الرسمة بحبره الأسود زي ما
+            // رسمها، على ارتفاع ١٢٠ (أطول من ٢٤ في الشريط، ولسه علامة مش زرار).
+            Image.asset('assets/brand/logo.png', height: 120),
             const SizedBox(height: 18),
             Text('أنا هنا أسمعك',
                 style: theme.textTheme.headlineSmall
@@ -1126,7 +1236,74 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     );
   }
 
-  Widget _buildMessage(CompanionMessage message, ThemeData theme) {
+  /// "تثبيت" بيثبت من غير دور كلام وبدون نداء موديل: نفس مسار "أيوه".
+
+  /// سؤال تأكيد من ميرا؟ «أثبتها؟» و«أجهزه؟» و«تحب أسجله؟» كلهم تأكيد.
+  static bool _asksConfirmation(String text) {
+    if (text.trim().isEmpty) return false;
+    return RegExp(r'(أثبتها|أثبته|أثبتهم|أثبتها\?|أجهزه|أجهزها|أجهزها\?|تحب أسجله|'
+            r'أفتحهالك|أفتحها|راجعها|نكمل\?)')
+        .hasMatch(text);
+  }
+
+  /// «أثبت»: نفس مسار «أيوه» بالظبط، من غير كتابة ومن غير موديل.
+  Future<void> _confirmQuick() async {
+    if (_isSending) return;
+    if (_pendingProposalText != null) return _confirmFromChips();
+    await _sendTurn('أيوه');
+  }
+
+  /// «إلغاء»: نفس مسار «لأ» بالظبط.
+  Future<void> _cancelQuick() async {
+    if (_isSending) return;
+    if (_pendingProposalText != null) {
+      _pendingProposalText = null;
+      _pendingPerson = null;
+      _awaitingDirection = false;
+      await _replyLocally('تمام، سيبته من غير ما أسجّل حاجة.');
+      return;
+    }
+    await _sendTurn('لأ');
+  }
+
+  Future<void> _confirmFromChips() async {
+    final pending = _pendingProposalText;
+    if (pending == null) return;
+    _pendingProposalText = null;
+    await _replyLocally('تمام، فتحتلك الشاشة. راجعها ودوس حفظ وهتتسجل.');
+    if (!mounted) return;
+    await VoiceTextCaptureSheet.show(context,
+        initialText: pending, localOnly: true, proposal: true);
+    _resumeListening = false;
+  }
+
+  /// "تعديل" بيفتح نفس الشاشة وهي مليانة باللي اتقال.
+  Future<void> _editFromChips() async {
+    final pending = _pendingProposalText;
+    if (pending == null) return;
+    _pendingProposalText = null;
+    if (!mounted) return;
+    await VoiceTextCaptureSheet.show(context,
+        initialText: pending, localOnly: true, proposal: true);
+    _resumeListening = false;
+  }
+
+  /// "تأجيل" بيأجّل الاقتراح. لو مالهوش وقت بيسأل عن الوقت بس.
+  Future<void> _postponeFromChips() async {
+    final pending = _pendingProposalText;
+    if (pending == null) return;
+    final hasTime = RegExp(r'(الساعة|الساعه)\s*\d|\d{1,2}\s*[:.]\s*\d{2}|بكرة|بكره|يوم\s*\d')
+        .hasMatch(pending);
+    if (hasTime) {
+      _pendingProposalText = null;
+      await _replyLocally('أجّلته. قولي إمتى تحبه وأنا أظبطه.');
+    } else {
+      await _replyLocally('تأجله لإمتى؟');
+    }
+  }
+
+  Widget _buildMessage(CompanionMessage message, ThemeData theme,
+      {bool showChips = false, bool showActions = false}) {
     final scheme = theme.colorScheme;
     final isAssistant = message.role == 'assistant';
     final radius = BorderRadiusDirectional.only(
@@ -1185,6 +1362,17 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 label: 'خطوة مقترحة',
                 value: message.nextStep!,
                 color: const Color(0xFF2563EB),
+              ),
+            if (showChips)
+              ConfirmChips(
+                onConfirm: _confirmFromChips,
+                onEdit: _editFromChips,
+                onLater: _postponeFromChips,
+              ),
+            if (showActions)
+              ConfirmActions(
+                onConfirm: _confirmQuick,
+                onCancel: _cancelQuick,
               ),
           ],
         ],

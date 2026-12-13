@@ -16,6 +16,7 @@ class CalendarMonthView extends StatelessWidget {
   final ValueChanged<DateTime> onShiftMonth;
   final ValueChanged<FekraEvent> onToggleComplete;
   final VoidCallback onAddEvent;
+  final ValueChanged<FekraEvent>? onEditTime;
 
   const CalendarMonthView({
     Key? key,
@@ -28,6 +29,7 @@ class CalendarMonthView extends StatelessWidget {
     required this.onShiftMonth,
     required this.onToggleComplete,
     required this.onAddEvent,
+    this.onEditTime,
   }) : super(key: key);
 
   @override
@@ -170,6 +172,9 @@ class CalendarMonthView extends StatelessWidget {
                     event: dayEvents[i],
                     currency: currency,
                     onToggle: () => onToggleComplete(dayEvents[i]),
+                    onTap: onEditTime == null || dayEvents[i].isFixed
+                        ? null
+                        : () => onEditTime!(dayEvents[i]),
                   ),
                 ],
             ],
@@ -272,12 +277,27 @@ class _DayCell extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                     ),
+                  // "+2": علامة الزائد مش موجودة في خط التطبيق، فبتطلع مربع
+                  // فاضي على الموبايل. بنرسمها أيقونة بدلها.
+                  // الشارة (+N) بعرض الخلية: على 320dp الأيقونة والرقم بيزيدوا
+                  // عن العرض بـ0.4px، فمن غير الـpadding بتقعد جوّه.
                   if (events.length > 3)
                     Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: Text(
-                        '+${events.length - 3}',
-                        style: TextStyle(fontSize: 8, color: theme.colorScheme.onSurfaceVariant, height: 1),
+                      padding: EdgeInsets.zero,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add,
+                              size: 7,
+                              color: theme.colorScheme.onSurfaceVariant),
+                          Text(
+                            '${events.length - 3}',
+                            style: TextStyle(
+                                fontSize: 8,
+                                color: theme.colorScheme.onSurfaceVariant,
+                                height: 1),
+                          ),
+                        ],
                       ),
                     ),
                 ],

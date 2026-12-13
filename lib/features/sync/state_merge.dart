@@ -62,9 +62,9 @@ const Map<String, List<String>> kDeviceLocalKeys = {
 
 const List<String> kDeviceLocalTop = ['isGuest', 'authProviderName'];
 
-/// مفاتيح الصفر فيها قيمة حقيقية مش «فاضي»: الساعة 12 ص بتتخزن 0، وسنة
+/// مفاتيح الصفر فيها قيمة حقيقية مش "فاضي": الساعة 12 ص بتتخزن 0، وسنة
 /// التخرج 0 معناها لسه، وسنوات الخبرة 0 معناها خريج جديد. isBlankValue بتعتبر
-/// أي صفر «فاضي» عشان قيمة افتراضية ما تمسحش قيمة حقيقية، والقاعدة دي لو
+/// أي صفر "فاضي" عشان قيمة افتراضية ما تمسحش قيمة حقيقية، والقاعدة دي لو
 /// وصلت للمفاتيح دي، الدمج بيرجّع قيمة الحساب القديمة وضربة المستخدم بتضيع.
 const Map<String, List<String>> kZeroIsMeaningful = {
   'profile': ['workStartHour', 'workEndHour', 'yearsExperience', 'graduationYear'],
@@ -141,7 +141,7 @@ bool isBlankProfile(Map<String, dynamic>? snapshot) {
   final p = snapshot?['profile'];
   if (p is! Map) return true;
   // الاسم لوحده مش بروفايل: جوجل بتحط اسم العرض في أي تثبيت جديد، وبروفايل
-  // فيه «Mr Mostafa» بس مش دليل إن الجهاز عنده حاجة تستاهل تكتب فوق الحساب.
+  // فيه "Mr Mostafa" بس مش دليل إن الجهاز عنده حاجة تستاهل تكتب فوق الحساب.
   for (final k in [
     'profession',
     'specialization',
@@ -276,7 +276,7 @@ dynamic _mergeField(
   bool zeroIsMeaningful = false,
 }) {
   // الصفر قيمة حقيقية في مفاتيح زي ساعات العمل (12 ص = 0)، فما ينفعش
-  // يتحسب «فاضي» ويسيب الحساب يكسب بالقديم.
+  // يتحسب "فاضي" ويسيب الحساب يكسب بالقديم.
   final lBlank = zeroIsMeaningful ? lv == null : isBlankValue(lv);
   final rBlank = zeroIsMeaningful ? rv == null : isBlankValue(rv);
   if (!hasBase) {

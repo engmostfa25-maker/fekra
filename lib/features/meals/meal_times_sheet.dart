@@ -1,4 +1,4 @@
-// شيت «مواعيد الأكل» الحقيقي: الأوقات جاية محسوبة من يوم المستخدم، وتحت كل
+// شيت "مواعيد الأكل" الحقيقي: الأوقات جاية محسوبة من يوم المستخدم، وتحت كل
 // وجبة سطر بيقول الوقت جه منين. المستخدم يقدر يعدّل أي وقت، والتعديل بيتحفظ
 // ويحرّك الميعاد نفسه في مواعيدي.
 import 'package:flutter/cupertino.dart';
@@ -66,7 +66,7 @@ Future<int?> pickMealMinuteOfDay(
   return hour24 * 60 + minuteOfHour;
 }
 
-/// يفتح شيت مواعيد الأكل. التغيير بيتحفظ لما يدوس «احفظ».
+/// يفتح شيت مواعيد الأكل. التغيير بيتحفظ لما يدوس "احفظ".
 Future<void> showMealTimesSheet(BuildContext context, WidgetRef ref) async {
   final state = ref.read(fekraProvider);
   final now = DateTime.now();

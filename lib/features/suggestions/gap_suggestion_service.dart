@@ -156,7 +156,7 @@ class GapSuggestionService {
     return '${d.inMinutes} دقيقة';
   }
 
-  /// «بكرة السبت فاضي من 5:00 م لـ 7:00 م. تحب أحطلك جلسة ساعة؟»
+  /// "بكرة السبت فاضي من 5:00 م لـ 7:00 م. تحب أحطلك جلسة ساعة؟"
   static String bodyFor(DateTime day, FreeGap gap, Duration session) {
     final weekday = arabicWeekdayName(day.weekday);
     final dayWord = weekday.isEmpty ? 'بكرة' : 'بكرة $weekday';

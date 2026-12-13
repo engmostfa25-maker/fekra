@@ -49,7 +49,7 @@ extension EducationStageLabel on EducationStage {
   }
 }
 
-/// كلمات المرحلة: مصدر واحد لكل شاشات التطبيق، عشان «حصة» متبقاش هي الكلمة
+/// كلمات المرحلة: مصدر واحد لكل شاشات التطبيق، عشان "حصة" متبقاش هي الكلمة
 /// اللي بتتقال لطالب جامعة أو لخريج.
 class StageVocabulary {
   /// الجلسة الواحدة: حصة / محاضرة / كورس / جلسة.
@@ -66,7 +66,7 @@ class StageVocabulary {
   final String subjects;
   /// المكان اللي بيتدرّس فيه: سنتر / سكشن / تدريب.
   final String section;
-  /// زر الحجز: «احجز حصة جديدة» / «سجّل محاضرة جديدة» ...
+  /// زر الحجز: "احجز حصة جديدة" / "سجّل محاضرة جديدة" ...
   String get bookSession => 'احجز $session جديدة';
   /// عنوان الحقل.
   String get sessionTitleHint => 'عنوان $session';

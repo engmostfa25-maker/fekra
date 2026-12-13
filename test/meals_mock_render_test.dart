@@ -331,7 +331,7 @@ void main() {
     await _loadFont('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
     await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
     await _loadFont('MaterialIcons',
-        '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
     await _loadFont('CupertinoIcons',
         '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf');
     await _loadFont('packages/cupertino_icons/CupertinoIcons',
@@ -364,7 +364,10 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(ProviderScope(
       overrides: [fekraProvider.overrideWith((ref) => PreviewNotifier(seeded))],
-      child: _frame(const CalendarScreen(initialMode: AgendaViewMode.list)),
+      // الساعة مثبتة على نفس يوم المواعيد: القايمة بقت بتعرض مواعيد اليوم
+      // اللي الشاشة شايفاه بس (مصدر واحد للحقيقة)، مش أي ميعاد في الحالة.
+      child: _frame(CalendarScreen(
+          initialMode: AgendaViewMode.list, clock: () => now)),
     ));
     await t.pump(const Duration(milliseconds: 500));
     await expectLater(find.byType(CalendarScreen),

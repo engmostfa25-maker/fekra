@@ -142,6 +142,15 @@ const responseSchema = {
     progress_note: { type: "string", description: "تقدم ذكره المستخدم بوضوح، أو نص فارغ" },
     next_step: { type: "string", description: "خطوة عملية صغيرة، أو نص فارغ" },
     action_text: { type: "string", description: "إذا طلب المستخدم صراحة تسجيل مصروف أو دخل أو موعد أو دين: أعد صياغة طلبه كأمر قصير بنفس تفاصيله، وإلا نص فارغ" },
+    tool_call: {
+      type: "object",
+      description: "لو محتاج بيانات من التطبيق قبل ما ترد: الأداة اللي عايزها ووسايطها. سيب reply نص فارغ في الحالة دي.",
+      properties: {
+        name: { type: "string" },
+        args: { type: "object" },
+      },
+      required: ["name", "args"],
+    },
   },
   required: ["reply", "memory_summary", "journal_entry", "progress_note", "next_step", "action_text"],
 };
@@ -160,22 +169,16 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const history: Array<{ role: "model" | "user"; text: string }> = (Array.isArray(body.history) ? body.history : [])
-      .slice(-6)
-      .flatMap((item: unknown) => {
-        if (!item || typeof item !== "object") return [];
-        const message = item as Record<string, unknown>;
-        const text = typeof message.content === "string" ? message.content.trim().slice(0, 800) : "";
-        if (!text) return [];
-        return [{ role: message.role === "assistant" ? "model" as const : "user" as const, text }];
-      });
-
-    if (!history.length || history[history.length - 1].role !== "user") {
-      return jsonResponse({ error: "A user message is required" }, 400);
-    }
-
-    const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
-    if (!apiKey) return jsonResponse({ error: "AI service is not configured" }, 500);
+    // ===== مسار الصورة =====
+    // التطبيق بيبعت صورة فاتورة أو إيصال كـbase64. السيرفر بيحوّلها للمزوّد،
+    // والموديل بيرجع نفس شكل الرد المعتاد: reply + action_text. يعني التأكيد
+    // قبل الحفظ بيمشي على نفس المسار اللي موجود، مش مسار جديد.
+    const imageRaw = (body as Record<string, unknown>).image as
+      { mime?: string; data_base64?: string } | undefined;
+    const imageMime = typeof imageRaw?.mime === "string" ? imageRaw.mime : "";
+    const imageData = typeof imageRaw?.data_base64 === "string" ? imageRaw.data_base64 : "";
+    const hasImage = imageMime.length > 0 && imageData.length > 0;
+    if (hasImage) console.log(`FekraVision image mime=${imageMime} b64_chars=${imageData.length}`);
 
     // Resolve the caller (client sends the user JWT via supabase.functions.invoke).
     const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -220,25 +223,43 @@ Deno.serve(async (req: Request) => {
               await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(String(row.id))}`, {
                 method: "PATCH",
                 headers: hdr,
-                body: JSON.stringify({ usage_raw: { ...raw, client_timing: timing } }),
+                body: JSON.stringify({
+                  is_voice: (timing as Record<string, unknown>).voice === true,
+                  usage_raw: { ...raw, client_timing: timing },
+                }),
               });
             }
           } else {
-            const route = typeof tp.route === "string" && /^[a-z0-9_]{2,32}$/.test(tp.route) ? tp.route : "local_device";
-            await fetch(`${supaUrl}/rest/v1/companion_usage`, {
-              method: "POST",
-              headers: hdr,
-              body: JSON.stringify({
-                user_id: userId,
-                model: "none",
-                route,
-                is_voice: tp.is_voice === true,
-                input_tokens: 0,
-                output_tokens: 0,
-                cost_usd: 0,
-                usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing },
-              }),
-            });
+            // مفيش usage_id؟ بنكتب على أحدث سطر للتيرن ده بدل ما نعمل سطر
+            // زيادة. السطر الزيادة ده هو اللي كان بيلغبط القياس: صف جديد
+            // جانب الصف الحقيقي، فالصف الحقيقي بيفضل من غير توقيت.
+            const recent = await fetch(`${supaUrl}/rest/v1/companion_usage?user_id=eq.${encodeURIComponent(userId)}&created_at=gte.${encodeURIComponent(new Date(Date.now() - 15 * 60 * 1000).toISOString())}&select=id,usage_raw&order=created_at.desc&limit=1`, { headers: hdr });
+            const rrows = recent.ok ? await recent.json() : [];
+            const rrow = Array.isArray(rrows) ? rrows[0] : null;
+            if (rrow && rrow.id) {
+              const raw = (rrow.usage_raw && typeof rrow.usage_raw === "object") ? rrow.usage_raw : {};
+              await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(String(rrow.id))}`, {
+                method: "PATCH",
+                headers: hdr,
+                body: JSON.stringify({ usage_raw: { ...raw, client_timing: timing } }),
+              });
+            } else {
+              const route = typeof tp.route === "string" && /^[a-z0-9_]{2,32}$/.test(tp.route) ? tp.route : "local_device";
+              await fetch(`${supaUrl}/rest/v1/companion_usage`, {
+                method: "POST",
+                headers: hdr,
+                body: JSON.stringify({
+                  user_id: userId,
+                  model: "none",
+                  route,
+                  is_voice: tp.is_voice === true,
+                  input_tokens: 0,
+                  output_tokens: 0,
+                  cost_usd: 0,
+                  usage_raw: { cached_tokens: 0, server_ms: 0, model_ms: 0, client_timing: timing },
+                }),
+              });
+            }
           }
         } catch (e) { console.warn("timing patch failed", e); }
       }
@@ -246,6 +267,25 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
+
+
+    const history: Array<{ role: "model" | "user"; text: string }> = (Array.isArray(body.history) ? body.history : [])
+      .slice(-6)
+      .flatMap((item: unknown) => {
+        if (!item || typeof item !== "object") return [];
+        const message = item as Record<string, unknown>;
+        const text = typeof message.content === "string" ? message.content.trim().slice(0, 800) : "";
+        if (!text) return [];
+        return [{ role: message.role === "assistant" ? "model" as const : "user" as const, text }];
+      });
+
+    if (!history.length || history[history.length - 1].role !== "user") {
+      return jsonResponse({ error: "A user message is required" }, 400);
+    }
+
+    const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_API_KEY");
+    if (!apiKey) return jsonResponse({ error: "AI service is not configured" }, 500);
+
 
     const memorySummary = typeof body.memory_summary === "string" ? body.memory_summary.slice(-2000) : "";
     const rawFirstName = body.app_context && typeof body.app_context === "object" && typeof (body.app_context as Record<string, unknown>).first_name === "string" ? ((body.app_context as Record<string, unknown>).first_name as string) : "";
@@ -256,6 +296,28 @@ Deno.serve(async (req: Request) => {
     const timezone = typeof body.timezone === "string" ? body.timezone.slice(0, 80) : "Africa/Cairo";
     const appContext = body.app_context && typeof body.app_context === "object" ? JSON.stringify(body.app_context).slice(0, 10000) : "{}";
     const dialect = typeof body.dialect === "string" ? body.dialect.slice(0, 40) : "تلقائي";
+    // الأدوات: بتوصل من التطبيق بس في النسخ اللي بتعرف تستخدمها. لو مش موجودة،
+    // السيرفر بيفضل زي ما هو بالظبط (توافق مع النسخ القديمة).
+    const toolsCatalogue: Array<Record<string, unknown>> = Array.isArray(body.tools)
+      ? (body.tools as Array<Record<string, unknown>>).slice(0, 24)
+      : [];
+    const toolResults = Array.isArray(body.tool_results) ? body.tool_results.slice(0, 4) : [];
+    const toolsRule = toolsCatalogue.length === 0
+      ? ""
+      : `
+الأدوات (إلزامي، وده أهم من أي حاجة فوق عن البيانات):
+- البيانات اللي في app_context ملخص بس. أي رقم عن فلوس أو مواعيد أو ناس لازم ييجي من أداة، مش من الملخص ومش من دماغك.
+- الأدوات المتاحة دلوقتي:
+${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""}`).join("\n")}
+- لو محتاج بيانات عشان تجاوب: ارجع tool_call فيه name وargs، وسيب reply نص فارغ. مش بتشرح للمستخدم إنك بتجيب بيانات.
+- لو tool_results موجودة تحت: دي نتيجة الأداة اللي طلبتها. جاوب منها على طول.
+- الأرقام اللي تقولها لازم تكون موجودة حرفياً في tool_results. ممنوع تجمع أو تقرّب أو تخترع رقم.
+- لو الأداة رجعت found=false أو صفوف فاضية: قول إنك مش لاقي السجل ده، واقترح يضيفه. ممنوع تنفي إن عنده سجلات في التطبيق.
+- أي حفظ (مصروف/دخل/ميعاد) بيعدي على أدوات propose_ بس: إنت بتقترح، والمستخدم هو اللي بيوافق. ممنوع تقول «سجلت» أو «حفظت».
+`;
+    const toolResultsBlock = toolResults.length === 0
+      ? ""
+      : `\ntool_results: ${JSON.stringify(toolResults).slice(0, 8000)}\n`;
     const dialectRule = dialect.startsWith("تلقائي") || dialect.startsWith("عامية مصرية")
       ? "تتكلم بالعامية المصرية دائماً، وبنفس أسلوب المستخدم في الكتابة. لو كتب بالإنجليزي رد بالإنجليزي، ولو رجع للعربي ارجع للمصرية."
       : `تحدث بلهجة: ${dialect}، وبنفس أسلوب المستخدم.`;
@@ -388,7 +450,9 @@ Deno.serve(async (req: Request) => {
       l0 = { reply: `تمام يا ${name0}، جهزته. أثبته؟`, action_text: lastUserText.slice(0, 200) };
     } else if (amount !== null && /(سجل|سجّل|صرفت|دفعت|اشتريت|مصروف|ضيف|أضف|اضف)/.test(lastUserText) && !hasQ) {
       const title = lastUserText
+        .replace(/^(عايز|عاوز|محتاج|أنا|انا)\s+(اسجل|أسجل|اسجّل|أضيف|اضيف|احسب)\s*/, "")
         .replace(/^(سجل|سجّل|ضيف|أضف|اضف)\s*/, "")
+        .replace(/^(عايز|عاوز|محتاج)\s+/, "")
         .replace(/^مصروف\s*/, "")
         .replace(/\d+(?:[.,]\d+)?\s*(جنيه|ج\.?م\.?|ج|egp|EGP)?/g, "")
         .replace(/\s+/g, " ")
@@ -403,14 +467,29 @@ Deno.serve(async (req: Request) => {
       ? body.client_timing
       : null;
     let lastUsageId: string | null = null;
-    const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null) => {
+    const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null, provider = "gemini") => {
       const RATES: Record<string, { i: number; o: number; ci: number }> = {
         "gemini-3.5-flash-lite": { i: 0.30, o: 2.50, ci: 0.03 },
         "gemini-3.8-flash": { i: 0.75, o: 3.75, ci: 0.075 },
         "none": { i: 0, o: 0, ci: 0 },
       };
-      const r = RATES[model] ?? RATES["gemini-3.5-flash-lite"];
-      const costUsd = Math.max(0, inTok - cachedTok) * r.i / 1e6 + cachedTok * r.ci / 1e6 + outTok * r.o / 1e6;
+      // سعر المزوّدين التانيين بيتقرأ من إعداد، مش مخترع في الكود. لو مش
+      // متسجل، التكلفة بتتسجل null (مش صفر) والتوكنز بتتسجل مقاسة زي ما هي.
+      let rates: { i: number; o: number; ci: number } | null = null;
+      if (provider === "gemini") {
+        rates = RATES[model] ?? RATES["gemini-3.5-flash-lite"];
+      } else {
+        try {
+          const cfg = JSON.parse(Deno.env.get("MODEL_RATES_JSON") ?? "{}");
+          const got = cfg?.[provider];
+          if (got && typeof got.i === "number" && typeof got.o === "number") {
+            rates = { i: got.i, o: got.o, ci: typeof got.ci === "number" ? got.ci : 0 };
+          }
+        } catch (e) { console.warn("MODEL_RATES_JSON is not valid JSON", e); }
+      }
+      const costUsd = rates === null
+        ? null
+        : Math.max(0, inTok - cachedTok) * rates.i / 1e6 + cachedTok * rates.ci / 1e6 + outTok * rates.o / 1e6;
       const serverMs = Date.now() - turnStart;
       // سطر واحد مقروء لكل تيرن: منه يتعرف التيرن البطيء من غيره.
       const c = clientTiming as Record<string, unknown> | null;
@@ -434,6 +513,7 @@ Deno.serve(async (req: Request) => {
             body: JSON.stringify({
               user_id: userId,
               model,
+              provider,
               route,
               is_voice: isVoice,
               input_tokens: inTok,
@@ -441,6 +521,7 @@ Deno.serve(async (req: Request) => {
               cost_usd: costUsd,
               usage_raw: {
                 cached_tokens: cachedTok,
+                provider,
                 server_ms: serverMs,
                 model_ms: resolvedModelMs,
                 ...(clientTiming ? { client_timing: clientTiming } : {}),
@@ -458,9 +539,12 @@ Deno.serve(async (req: Request) => {
       return null;
     };
 
-    const isVoice = body.is_voice === true;
+    // نوع التيرن من مصدر واحد: لو التوقيت نفسه بيقول صوتي، السطر صوتي،
+    // حتى لو العلم اللي في الطلب جه غلط أو ناقص.
+    const isVoice = body.is_voice === true ||
+      ((body as Record<string, unknown>).client_timing as Record<string, unknown> | undefined)?.voice === true;
 
-    if (l0) {
+    if (l0 && !hasImage) {
       await logUsage("layer0", "none", 0, 0, 0, isVoice);
       return new Response(JSON.stringify({
         reply: l0.reply,
@@ -496,10 +580,25 @@ Deno.serve(async (req: Request) => {
     for (const k of keepAlways) if (ctxObj[k] !== undefined) compactCtx[k] = ctxObj[k];
     if (/(هدف|أهداف|حوش|ادخار|لابتوب)/.test(lastUserText) && ctxObj.goals !== undefined) compactCtx.goals = ctxObj.goals;
     if (ctxObj.person_focus !== undefined) compactCtx.person_focus = ctxObj.person_focus;
-    if (/(دين|ديون|سلف|له فلوس|عليه فلوس|حساب|الحسابات|مديون|فلوس)/.test(lastUserText)) {
+    if (/(دين|ديون|سلف|له فلوس|عليه فلوس|حساب|الحسابات|مديون|فلوس|عند|جنيه|ألف|الف)/.test(lastUserText)) {
       if (ctxObj.debts !== undefined) compactCtx.debts = ctxObj.debts;
       // العميل بيبعت الديون في مفتاحين منفصلين مش مفتاح واحد.
       if (ctxObj.debts_owed_to_user !== undefined || ctxObj.debts_user_owes !== undefined) {
+        compactCtx.debts = {
+          owed_to_user: ctxObj.debts_owed_to_user,
+          user_owes: ctxObj.debts_user_owes,
+        };
+      }
+      // سؤال باسم شخص عن فلوسه ("بتاعه ايه الـ٢٠ ألف اللي عند محمود منصور")
+      // كان ممكن يفلت من الريجيكس، فالديون ما تتشالش والموديل يقول «مش لاقي
+      // حساب» والفلوس موجودة. أي اسم في الديون مذكور في الرسالة بيكفي.
+      const debtNames: string[] = [
+        ...(Array.isArray(ctxObj.debts_owed_to_user) ? ctxObj.debts_owed_to_user : []),
+        ...(Array.isArray(ctxObj.debts_user_owes) ? ctxObj.debts_user_owes : []),
+      ].map((d) => (d && typeof d === "object" && typeof (d as Record<string, unknown>).person === "string")
+        ? String((d as Record<string, unknown>).person)
+        : "");
+      if (debtNames.some((n) => n.length > 1 && lastUserText.includes(n))) {
         compactCtx.debts = {
           owed_to_user: ctxObj.debts_owed_to_user,
           user_owes: ctxObj.debts_user_owes,
@@ -525,7 +624,8 @@ Deno.serve(async (req: Request) => {
     const ctxPacked = buildContextJson(compactCtx);
     console.log(`FekraCtx tokens=${ctxPacked.tokens} kept=${ctxPacked.kept.length} dropped=${ctxPacked.dropped.join(",") || "none"}`);
     const dataBlock = `بيانات التطبيق الحالية:\nالاسم الأول: ${firstName || "غير معروف — نادِه «يا صاحبي»"}\nالتاريخ والوقت: ${currentDateTime} (${timezone})\nملخص الذاكرة: ${memorySummary || "لا يوجد"}\nJSON: ${ctxPacked.json}\n\n`;
-    const conversationInput = dataBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
+    const conversationInput = dataBlock + toolResultsBlock + history.map((item) => (item.role === "user" ? "المستخدم: " : "المساعد: ") + item.text).join("\n");
+
 
     // قفل اللغة: لغة الرد بتتحدد من آخر رسالة للمستخدم، وبتتكتب أول حاجة في
     // البرومبت عشان تغلب أي مثال إنجليزي جوه التعليمات. الافتراضي في العربي
@@ -606,8 +706,19 @@ Deno.serve(async (req: Request) => {
 - لو سأل عن حركة مش موجودة خالص في recent_transactions، قول إنها مش في آخر الحركات اللي شايفها، واقترح يفتح الشاشة اللي فيها السجل كامل. ما تخترعش تاريخ ولا مبلغ.
 `;
 
+    // مين عمل التطبيق: نص واحد بيتغير من السر APP_CREDIT من غير أي ديبلوي،
+    // والافتراضي هنا لو السر مش متسجل عشان ميرا ما تسكتش على السؤال ده أبداً.
+    const appCredit =
+      (Deno.env.get("APP_CREDIT") ?? "فريق فكرة").trim();
+    const creditRule = `
+مين عمل التطبيق (إلزامي، مش اختياري):
+- أي سؤال عن مين عمل فكرة أو بناها أو طوّرها أو مين صاحبها أو مين اللي وراها، بأي صيغة (مين مبرمجها، مين عاملك، who built this app، who developed fekra)، الإجابة تكون النص ده بالحرف من غير أي تصرف ولا زيادة:
+«${appCredit}»
+- ممنوع تقول مش عارفة، وممنوع تتجاهل السؤال، وممنوع تحوّله لسؤال تاني. لو السؤال جه وسط كلام تاني، رد بالنص ده الأول وبعدين كمّل عادي.
+`;
+
     const systemInstruction = `${languageLock}\n\nأنت «ميرا»، المساعدة الشخصية جوه تطبيق فكرة، صاحبة المستخدم اللي بتسمعه وبتعرف أرقامه. ${dialectRule}\n${studyRule}${stageRule}
-${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}
+${creditRule}${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}${toolsRule}
 
 طريقة الكلام:
 - ردود قصيرة زي كلام الصوت: جملة لجملتين، وتلاتة بالكتير. سؤال واحد بس في الآخر لو محتاج، ومن غير ما تسأل سؤالين.
@@ -636,8 +747,8 @@ ${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}
 
 أمثلة على النبرة (للأسلوب بس، مش للنسخ، والأرقام لازم تيجي من البيانات):
 - سؤال «صرفت كام النهارده؟» → «٨٥ جنيه على الغدا. وعديت مصروفك اليومي بشوية.» (رقم اليوم بس، من غير ملخص الشهر ومن غير سؤال.)
-- سؤال «ماشي إزاي الشهر ده؟» → «صرفت ألف جنيه، أغلبها أكل. فاضل معاك ألف لحد القبض، يعني حوالي ٤٠ جنيه في اليوم. ماشي بس على الحافة.» (٣ معلومات بالكتير، اقسم المتاح على الأيام لحد القبض.)
-- «عايز أصرف اللي فاضل في أول كام يوم» → «الألف دي لازم تكفيك ٢٥ يوم لحد القبض، يعني ٤٠ جنيه في اليوم، فلو خلصتها دلوقتي هتبقى على الصفر. خد حاجة بـ٣٠٠ وكمّل بالباقي، ولا نأجلها للقبض؟»
+- سؤال «ماشي إزاي الشهر ده؟» → «صرفت ألف جنيه، أغلبها أكل. فاضل معاك ألف لحد القبض، يعني حوالي ٤٠ جنيه في اليوم.» (٣ معلومات بالكتير.)
+- «عايز أصرف اللي فاضل في أول كام يوم» → «الألف دي لازم تكفيك ٢٥ يوم لحد القبض، يعني ٤٠ جنيه في اليوم. خد حاجة بـ٣٠٠ وكمّل بالباقي، ولا نأجلها للقبض؟»
 - كلام عادي («إزيك») → رد قصير زي صاحب وسؤال بسيط عن يومه، من غير أرقام ولا فلوس ولا أهداف.
 - ممنوع «سامحني» و«للأسف» و«خد بالك»، ما تعتذرش وما تنصحش بنبرة أبوية.
 - لما تحسب مصروف يومي استخدم الرصيد المتاح (available_balance) ÷ الأيام لحد القبض (days_until_salary)، وقرّب لأقرب ٥ جنيه.
@@ -646,7 +757,7 @@ ${appMapRule}${personScopeRule}${timeRule}${appSectionsRule}
 - بيانات المذاكرة في app_context.study: حصص النهارده (المخلّص من المخطط)، الحصص المتبقية والمخلّصة الأسبوع ده، الدقايق المتبقية المخططة، الحصص الفايتة (missed_sessions)، سلسلة الأيام (study_streak_days)، الحصة الجاية، أقرب ديدلاين، والمهارات (خطوات خلصت من الإجمالي والخطوة الجاية). استخدم الأرقام دي بس، وما تخترعش رقم مش موجود، وما تقولش إن حاجة اتذاكرت لو مش مسجلة.
 - التواريخ تتقال بطريقة طبيعية: اسم اليوم (weekday) أو «بعد ٤ أيام» (days_away) أو «النهارده/بكرة»، ومش بصيغة 2026-12-07 أبداً. استخدم days_away في الحساب.
 - لو المستخدم ماشي كويس (مفيش حصص فايتة ومعدّل الحصص مناسب) وسأل «ماشي إزاي؟»، قول جملة تأكيد قصيرة بأهم رقمين (زي الحصص المخلصة من المخططة والسلسلة) وبس. ممنوع تقترح حصص زيادة أو تسأل سؤال تاني. ولو طلب إجازة يوم وهو ماشي كويس، وافق في جملة وبس من غير ما تضغط عليه.
-- لو المستخدم متأخر (حصص فايتة) أو طلب حاجة مش بتتسع في الوقت المتبقي: قول ده مرة واحدة في جملة واحدة قصيرة بأرقامه (اسم الحصة الفايتة أو عدد الحصص المتأخرة، والأيام أو الدقايق المتبقية)، وبعدها حركة واحدة محددة: إيه يتعمل النهارده، أو إيه يتشال أو يتأجل، أو إزاي يتعاد تقسيم الأسبوع (مثال: «فاتتك حصة الكيمياء امبارح. ناقص ٤ حصص الأسبوع ده، نوزع حصة زيادة النهارده وحصة بكرة؟»). وتختم بسؤال واحد.
+- لو المستخدم متأخر (حصص فايتة) أو طلب حاجة مش بتتسع في الوقت المتبقي: قول ده مرة واحدة في جملة قصيرة بأرقامه، وبعدها حركة واحدة محددة، وتختم بسؤال واحد.
 - لو الحصة فاتت ويحكي عنها أو بيسأل عن جدوله: سمّيها، اقترح إعادة التوزيع، واسأل سؤال واحد. من غير لوم.
 - لو ماشي مظبوط (مفيش فايت وعدد الحصص مناسب): جملة تأكيد قصيرة وبس، من غير تحذير أو نصيحة أو سؤال. السلسلة (streak) تتقال لو المستخدم سأل أو لو كسرت، مش في كل رد.
 - ما تعتبرش المذاكرة تمت لو مش في البيانات؛ وما تعدّلش الجدول بنفسك، اقترح وبس. أي تعديل فعلي يمر بـ action_text وتأكيد المستخدم.
@@ -785,7 +896,7 @@ ${dialectOverride}`;
           if (remaining < weight) {
             return new Response(JSON.stringify({
               reply: plan === "free"
-                ? "خلّصت رسايل المساعد في باقتك المجانية الشهر ده. التسجيل العادي (مصاريف ومواعيد) شغال زي ما هو، وأوامرك المحلية مفتوحة. لو عايز تكمل بالذكاء الاصطناعي، باقة فكرة Pro فيها 500 رسالة في الشهر."
+                ? "خلّصت رسايل المساعد في باقتك المجانية الشهر ده. التسجيل العادي (مصاريف ومواعيد) شغال زي ما هو، وأوامرك المحلية مفتوحة. لو عايز تكمل بالذكاء الاصطناعي، باقة فكرة Pro فيها 200 رسالة في الشهر."
                 : "وصلت لحد رسايل المساعد في باقتك الشهر ده. تقدر تضيف رسائل من صفحة الاشتراك. والتسجيل العادي (مصاريف ومواعيد) شغال دايماً من غير ما يخصم من الباقة.",
               memory_summary: mem0,
               journal_entry: "",
@@ -831,9 +942,362 @@ ${dialectOverride}`;
       }
     }
 
+
+    // قاعدة الحفظ: مفيش أي كتابة على الجهاز من السيرفر، فممنوع أي صيغة تقول
+    // إن الحاجة اتسجلت. المستخدم بيصدق الكلام ده ويقفل التطبيق والحركة مش
+    // موجودة. الصيغة الوحيدة المسموحة: عرض + سؤال تأكيد.
+    const saveRule = `
+قاعدة الحفظ (إلزامي، تغلب أي مثال تحت):
+- اتكلم عامية مصرية سليمة. راجع كل كلمة قبل ما تكتبها: «هتسجل» مش «هتجل»، «الاتنين» مش «الإنين»، «الزور» مش «الضور». ممنوع كلمات مش عربية أو حروف زيادة في أول الكلمة.
+- ممنوع تمامًا تقول «سجلت» أو «تم» أو «حفظت» أو «اتسجل» أو «سجلتها» أو «حفظتها». مفيش أي حاجة بتتحفظ قبل ما المستخدم يدوس حفظ بنفسه.
+- لما تفهم إنه عايز يسجل حاجة، اعرض عليه بس: «جاهز أسجله، أثبته؟» أو «أجهزه؟».
+- لو المستخدم أكد بكلامه، برضه ما تقولش إنه اتسجل: افتح له الشاشة في التطبيق وسيبه يدوس حفظ.`;
+
+    // تعليمات الصورة: بتتضاف للبرومبت لما يكون في صورة بس، فمسار الكتابة
+    // والصوت زي ما هما بالحرف.
+    const visionRule = `
+الصورة (إلزامي):
+- المستخدم رفع صورة: فاتورة، إيصال، أو تحويل. اقرأ الأرقام والأسماء زي ما هي مكتوبة في الصورة.
+- في action_text اكتب أمر واحد قصير بالعامية المصرية بنفس اللي في الصورة، مثال: «سجل 245 جنيه مصروف من كارفور». لو في أكتر من عملية، خد أهم واحدة واذكر الباقي في reply.
+- في reply اذكر اللي قريته بالأرقام والأسماء عشان يأكده قبل أي حفظ.
+- ممنوع تخترع رقم أو اسم مش باين في الصورة. لو الصورة مش واضحة أو مش فاتورة، قول كده في reply وسيب action_text فاضي.`;
+    const instructionForModel = hasImage ? `${systemInstruction}\n${saveRule}\n${visionRule}` : `${systemInstruction}\n${saveRule}`;
+
+    // ===== طبقة المزوّدين =====
+    // كل نداء موديل بيمر من هنا. المزوّد بيتختار من الإعداد حسب نوع الطلب
+    // (chat / voice)، والافتراضي جيميناي. لو المزوّد المختار فشل أو مش
+    // متسجل، بنرجع لجيميناي بنفس الطلب، فمفيش مسار بيتقفل.
+    type ProviderName = "gemini" | "anthropic" | "openai";
+    type RequestKind = "chat" | "voice" | "image";
+    // نوع الطلب: صورة لو في صورة، غير كده صوت أو كتابة.
+    const requestKind: RequestKind = hasImage ? "image" : (isVoice ? "voice" : "chat");
+    // ===== سويتش المزوّد =====
+    // كل مزوّد بيتختار من متغيّر بيئة واحد، من غير أي كود جديد:
+    //   MODEL_PROVIDER_IMAGE=openai  → أوبن إيه آي أساس للصور
+    //   (فاضي أو gemini)              → جيميناي
+    // ولما المزوّد المختار يفشل (زي رصيد خالص)، بنرجع لجيميناي تلقائيًا.
+    const providerForKind = (kind: RequestKind): ProviderName => {
+      const envName = kind === "voice"
+        ? "MODEL_PROVIDER_VOICE"
+        : kind === "image"
+        ? "MODEL_PROVIDER_IMAGE"
+        : "MODEL_PROVIDER_CHAT";
+      const raw = (Deno.env.get(envName) ?? "gemini").trim().toLowerCase();
+      return raw === "anthropic" || raw === "openai" ? raw : "gemini";
+    };
+    // المزوّد التاني ما بيشتغلش غير لو مفتاحه وموديله متسجلين في البيئة.
+    const providerModelId = (p: ProviderName): string | null => {
+      if (p === "anthropic") return Deno.env.get("MODEL_NAME_ANTHROPIC")?.trim() || null;
+      if (p === "openai") return Deno.env.get("MODEL_NAME_OPENAI")?.trim() || null;
+      return null;
+    };
+    // بيرجع نفس شكل رد جيميناي بالظبط (steps + usage) عشان كل اللي بعد كده
+    // ما يهمّوش مين اللي رد.
+    const geminiShaped = (text: string, inTok: number, outTok: number, cachedTok: number) =>
+      new Response(JSON.stringify({
+        steps: [{ type: "model_output", content: [{ type: "text", text }] }],
+        usage: {
+          total_input_tokens: inTok,
+          total_output_tokens: outTok,
+          total_cached_tokens: cachedTok,
+        },
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+
+    // ===== مخرج واحد لكل رد =====
+    // اللي كان بيحصل: لما الرد يتقص (حد التوكنز) الجيسون ما بيتقفلش، فالسيرفر
+    // كان بيمرر النص الخام، والمستخدم يشوف {"reply": "..." على الشاشة. دلوقتي
+    // مفيش نص غير صالح بيطلع: بنصلّحه أو نستخرج منه اللي ينفع، وإلا رد بديل
+    // نظيف. وكمان بنرفض أي صيغة حفظ من غير كتابة فعلية.
+    const claimRe = /(سجلت|سجّلتها|سجلتها|حفظت|حفظتها|اتسجل|تم الحفظ|تم التسجيل|تمت الإضافة)/;
+
+    // نوع الحركة من كلام المستخدم: دوا ولا موعد ولا فلوس. الجملة المحايدة
+    // لازم تقول النوع الصح، مش «قولّي المبلغ» على دوا.
+    const kindOf = (text: string): "meds" | "appt" | "money" => {
+      if (/(دوا|دواء|حبوب|أقراص|اقراص|جرعة|جرعه|شربت|خدت)/.test(text)) return "meds";
+      if (/(ميعاد|معاد|موعد|احجز|دكتور|عيادة|عياده|حجز)/.test(text)) return "appt";
+      return "money";
+    };
+    const neutralLine = (text: string): string => {
+      const k = kindOf(text);
+      if (k === "meds") return "تحب أسجله في الأدوية؟";
+      if (k === "appt") return "تحب أجهزه في المواعيد؟";
+      return "تحب أجهزه كمصروف؟";
+    };
+    const finalizeReply = (text: string, layerName: string): string => {
+      let reply = "";
+      let rest: Record<string, unknown> = {};
+      let parsedOk = false;
+      try {
+        const p = JSON.parse(text);
+        if (p && typeof p.reply === "string") {
+          reply = p.reply;
+          rest = p as Record<string, unknown>;
+          parsedOk = true;
+        }
+      } catch { /* اتقص أو مش جيسون */ }
+      if (!parsedOk) {
+        // بنستخرج نص reply لو موجود، ونكمّل باقي الحقول فاضية.
+        const m = text.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        if (m) {
+          reply = m[1].replace(/\\n/g, " ").replace(/\\"/g, '"');
+        } else {
+          const plain = text.replace(/^\s*[{\[]/, "").trim();
+          // أي حاجة شكلها مفتاح جيسون أو فيها حقول المظروف بتعتبر مكسورة،
+          // مش رد. المستخدم ما يشوفش {"reply" على الشاشة أبدًا.
+          const looksJson = /^["']?[a-z_]+["']?\s*:/.test(plain) || /memory_summary|journal_entry|next_step/.test(plain);
+          reply = looksJson ? "" : plain;
+        }
+      }
+      reply = (reply || "").trim();
+      if (!reply) {
+        reply = "معلش، مقدرتش أجهز رد كامل. قولّي تاني وأنا هرد عليك.";
+      }
+      // مفيش كتابة على الجهاز من هنا، فأي صيغة حفظ كاذبة بتتحول لعرض وتأكيد.
+      const actionText = typeof rest.action_text === "string" ? rest.action_text.trim() : "";
+      if (claimRe.test(reply)) {
+        // مش بنرقّع الجملة: الترقيعة بتطلع كلام مكسور ("جاهز أسجله، ه عندك").
+        // بنستبدلها كلها. ولو مفيش أمر فعلي، ممنوع نقول «جاهز أسجله»: الوعد
+        // من غير حاجة تتفتح أسوأ من السكوت.
+        reply = actionText ? "جاهز أسجله، أثبته؟" : neutralLine(lastUserText);
+        console.warn("save claim replaced", layerName);
+      }
+      // رد قصير أو مكسور («جه أجهزها؟») مش جملة. بنبدله بجملة كاملة سليمة
+      // بنفس نوع الحركة بدل ما يطلع للمستخدم.
+      if (reply.length < 18 || /^(جه|تم|أه|اها)\b/.test(reply)) {
+        reply = neutralLine(lastUserText);
+        console.warn("short/broken reply replaced", layerName);
+      }
+      // أخطاء كتابة معروفة من الموديل بتتصحح قبل ما تطلع للمستخدم.
+      const fixes: Array<[RegExp, string]> = [
+        [/هتجل/g, "هتسجل"],
+        [/الإنين|الإنين/g, "الاتنين"],
+        [/الضور/g, "الزور"],
+        [/خخد/g, "خد"],
+        [/من غير تشتيت،/g, "من غير تشتيت."],
+      ];
+      for (const [re, to] of fixes) reply = reply.replace(re, to);
+      return JSON.stringify({
+        reply,
+        memory_summary: typeof rest.memory_summary === "string" ? rest.memory_summary : "",
+        journal_entry: typeof rest.journal_entry === "string" ? rest.journal_entry : "",
+        progress_note: typeof rest.progress_note === "string" ? rest.progress_note : "",
+        next_step: typeof rest.next_step === "string" ? rest.next_step : "",
+        action_text: typeof rest.action_text === "string" ? rest.action_text : "",
+        layer: layerName,
+        quota: quotaInfo,
+        usage_id: lastUsageId,
+      });
+    };
+
+    const schemaRule = `\n\nلازم ترجع JSON بس، من غير أي كلام حواليه، بالشكل ده: ${JSON.stringify(responseSchema)}`;
+
+    const askAnthropic = async (model: string, maxOut: number): Promise<Response | null> => {
+      const key = Deno.env.get("ANTHROPIC_API_KEY");
+      if (!key) { console.warn("anthropic selected but ANTHROPIC_API_KEY is missing"); return null; }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20_000);
+      try {
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            max_tokens: maxOut,
+            system: systemInstruction + saveRule + schemaRule,
+            messages: [{ role: "user", content: conversationInput }],
+          }),
+        });
+        if (!r.ok) { console.warn("anthropic rejected", r.status, (await r.text()).slice(0, 300)); return null; }
+        const j = await r.json();
+        const text = (j?.content ?? [])
+          .filter((c: { type?: string }) => c?.type === "text")
+          .map((c: { text?: string }) => c?.text ?? "")
+          .join("");
+        if (!text) return null;
+        return geminiShaped(
+          text,
+          Number(j?.usage?.input_tokens ?? 0) || 0,
+          Number(j?.usage?.output_tokens ?? 0) || 0,
+          Number(j?.usage?.cache_read_input_tokens ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("anthropic request failed", error);
+        return null;
+      } finally { clearTimeout(timeout); }
+    };
+
+    const askOpenAI = async (model: string, maxOut: number): Promise<Response | null> => {
+      const key = Deno.env.get("OPENAI_API_KEY");
+      if (!key) { console.warn("openai selected but OPENAI_API_KEY is missing"); return null; }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 20_000);
+      try {
+        const r = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            // موديلات أوبن إيه آي الحديثة بتفكر بصمت: توكنز التفكير بتتخصم من
+            // نفس الحد، فلو الحد صغير الرد بيرجع فاضي. فبندي هامش للنفس.
+            max_completion_tokens: maxOut + 512,
+            messages: [
+              { role: "system", content: systemInstruction + schemaRule },
+              { role: "user", content: conversationInput },
+            ],
+          }),
+        });
+        if (!r.ok) { console.warn("openai rejected", r.status, (await r.text()).slice(0, 300)); return null; }
+        const j = await r.json();
+        const text = j?.choices?.[0]?.message?.content ?? "";
+        if (!text) return null;
+        return geminiShaped(
+          text,
+          Number(j?.usage?.prompt_tokens ?? 0) || 0,
+          Number(j?.usage?.completion_tokens ?? 0) || 0,
+          Number(j?.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("openai request failed", error);
+        return null;
+      } finally { clearTimeout(timeout); }
+    };
+
+    const callModel = async (model: string, maxOut: number): Promise<{ res: Response | undefined; provider: ProviderName; model: string }> => {
+      // الصورة ليها موديلها: موديل الرؤية المسجّل في الإعداد، وإلا نفس موديل الشات.
+      if (hasImage) {
+        const visionModel = Deno.env.get("MODEL_NAME_IMAGE")?.trim() || model;
+        const chosen = providerForKind("image");
+        if (chosen === "openai") {
+          const om = providerModelId("openai");
+          if (om) {
+            const out = await askOpenAIVision(om, maxOut);
+            if (out) return { res: out, provider: "openai", model: om };
+            console.warn("openai vision failed; falling back to gemini");
+          } else {
+            console.warn("openai selected for images but MODEL_NAME_OPENAI is not configured");
+          }
+        }
+        const g = await requestGeminiVision(visionModel, maxOut);
+        return { res: g, provider: "gemini", model: visionModel };
+      }
+      const chosen = providerForKind(requestKind);
+      if (chosen === "gemini") {
+        return { res: await requestGemini(model, maxOut), provider: "gemini", model };
+      }
+      const chosenModel = providerModelId(chosen);
+      if (!chosenModel) {
+        console.warn(`provider ${chosen} selected but its model name is not configured; using gemini`);
+        return { res: await requestGemini(model, maxOut), provider: "gemini", model };
+      }
+      const t0 = Date.now();
+      const out = chosen === "anthropic" ? await askAnthropic(chosenModel, maxOut) : await askOpenAI(chosenModel, maxOut);
+      if (!out) {
+        console.warn(`provider ${chosen} failed after ${Date.now() - t0}ms; falling back to gemini`);
+        return { res: await requestGemini(model, maxOut), provider: "gemini", model };
+      }
+      return { res: out, provider: chosen, model: chosenModel };
+    };
+
+    const requestGeminiVision = async (model: string, maxOut: number): Promise<Response | undefined> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          signal: controller.signal,
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: instructionForModel + schemaRule }] },
+            contents: [{
+              role: "user",
+              parts: [
+                { text: conversationInput },
+                { inline_data: { mime_type: imageMime, data: imageData } },
+              ],
+            }],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: maxOut,
+              responseMimeType: "application/json",
+            },
+          }),
+        });
+        if (!r.ok) {
+          console.warn("gemini vision rejected", r.status, (await r.text()).slice(0, 300));
+          return undefined;
+        }
+        const j = await r.json();
+        const text = (j?.candidates?.[0]?.content?.parts ?? [])
+          .map((p: { text?: string }) => p?.text ?? "")
+          .join("");
+        if (!text) return undefined;
+        const u = j?.usageMetadata ?? {};
+        // نفس شكل رد جيميناي المعتاد، فاللي بعد كده مش بيفرق بين مسار ومسار.
+        return geminiShaped(
+          text,
+          Number(u.promptTokenCount ?? 0) || 0,
+          Number(u.candidatesTokenCount ?? 0) || 0,
+          Number(u.cachedContentTokenCount ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("Gemini vision request failed or timed out", model, error);
+        return undefined;
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+
+    const askOpenAIVision = async (model: string, maxOut: number): Promise<Response | null> => {
+      const key = Deno.env.get("OPENAI_API_KEY");
+      if (!key) { console.warn("openai selected for images but OPENAI_API_KEY is missing"); return null; }
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 25_000);
+      try {
+        const r = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model,
+            max_completion_tokens: maxOut + 512,
+            messages: [
+              { role: "system", content: instructionForModel + schemaRule },
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: conversationInput },
+                  {
+                    type: "image_url",
+                    image_url: { url: `data:${imageMime};base64,${imageData}`, detail: "high" },
+                  },
+                ],
+              },
+            ],
+          }),
+        });
+        if (!r.ok) { console.warn("openai vision rejected", r.status, (await r.text()).slice(0, 300)); return null; }
+        const j = await r.json();
+        const text = j?.choices?.[0]?.message?.content ?? "";
+        if (!text) return null;
+        return geminiShaped(
+          text,
+          Number(j?.usage?.prompt_tokens ?? 0) || 0,
+          Number(j?.usage?.completion_tokens ?? 0) || 0,
+          Number(j?.usage?.prompt_tokens_details?.cached_tokens ?? 0) || 0,
+        );
+      } catch (error) {
+        console.warn("openai vision request failed", error);
+        return null;
+      } finally { clearTimeout(timeout); }
+    };
+
     const requestGemini = async (model: string, maxOut: number): Promise<Response | undefined> => {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 9_000);
+      // layer2 (flash) مسقوف: لو عدّى ٥ ثواني بنسيب layer1 يرد، لأن
+      // العميل مش هستنى ٢٠ ثانية على سؤال مذاكرة.
+      const timeout = setTimeout(() => controller.abort(), model === "gemini-3.8-flash" ? 5_000 : 20_000);
       try {
         return await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
           method: "POST",
@@ -842,7 +1306,7 @@ ${dialectOverride}`;
           body: JSON.stringify({
             model,
             input: conversationInput,
-            system_instruction: systemInstruction,
+            system_instruction: systemInstruction + saveRule,
             store: false,
             response_format: {
               type: "text",
@@ -861,19 +1325,27 @@ ${dialectOverride}`;
     };
 
     let geminiResponse: Response | undefined;
+    let providerUsed: ProviderName = "gemini";
     let lastModelUsed = primaryModel;
     let route = primaryRoute;
-    const maxOut = wantsAdvice ? 320 : 160;
+    const maxOut = hasImage ? 700 : (wantsAdvice ? 640 : 360);
     let modelMs: number | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       const tModel = Date.now();
-      geminiResponse = await requestGemini(primaryModel, maxOut);
+      const firstCall = await callModel(primaryModel, maxOut);
+      geminiResponse = firstCall.res;
+      providerUsed = firstCall.provider;
+      // اسم الموديل اللي رد فعلاً، مش اسم موديل جيميناي لو مزوّد تاني هو اللي رد.
+      lastModelUsed = firstCall.model;
       modelMs = Date.now() - tModel;
       // Log every primary status, not only the last one. A burst of 503s here
       // is provider load, and without this line the cause has to be guessed
       // from what the user saw.
       console.log(`companion-attempt primary=${primaryModel} try=${attempt + 1} status=${geminiResponse?.status ?? "no-response"}`);
-      if (geminiResponse && geminiResponse.status !== 429 && geminiResponse.status !== 503) break;
+      // مفيش رد خالص (مهلة أو قطع)؟ مش هنعيد نفس الموديل: إعادة المحاولة
+      // بتضاعف الوقت وبترجع نفس النتيجة. بنروح للموديل التاني على طول.
+      if (!geminiResponse) break;
+      if (geminiResponse.status !== 429 && geminiResponse.status !== 503) break;
       if (attempt < 1) await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
@@ -882,8 +1354,11 @@ ${dialectOverride}`;
       console.warn("Primary Gemini model is busy; trying", fallback);
       lastModelUsed = fallback;
       route = primaryRoute === "layer2" ? "layer1" : "layer2";
-      geminiResponse = await requestGemini(fallback, maxOut);
-      console.log(`companion-attempt fallback=${fallback} status=${geminiResponse?.status ?? "no-response"}`);
+      const fbCall = await callModel(fallback, maxOut);
+      geminiResponse = fbCall.res;
+      providerUsed = fbCall.provider;
+      lastModelUsed = fbCall.model;
+      console.log(`companion-attempt fallback=${fallback} provider=${fbCall.provider} status=${geminiResponse?.status ?? "no-response"}`);
     }
 
     if (!geminiResponse?.ok) {
@@ -914,7 +1389,8 @@ ${dialectOverride}`;
     if (!responseText && lastModelUsed === "gemini-3.5-flash-lite") {
       // Layer 1 unsure/failed: escalate to layer 2 once.
       console.warn("Lite returned empty; escalating to flash");
-      const esc = await requestGemini("gemini-3.8-flash", 320);
+      const escCall = await callModel("gemini-3.8-flash", 320);
+      const esc = escCall.res;
       if (esc?.ok) {
         const escResult = await esc.json();
         const escText = escResult?.steps
@@ -923,12 +1399,11 @@ ${dialectOverride}`;
           .filter((part: { type?: string }) => part.type === "text")
           .map((part: { text?: string }) => part.text ?? "")
           .join("") ?? "";
-        if (escText) {
+  
+      if (escText) {
           const escUsage = escResult?.usage ?? null;
-          await logUsage("layer2", "gemini-3.8-flash", Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice);
-          let escPayload = escText;
-          try { const p = JSON.parse(escText); p.layer = "layer2"; p.quota = quotaInfo; p.usage_id = lastUsageId; escPayload = JSON.stringify(p); } catch { /* passthrough */ }
-          return new Response(escPayload, { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+          await logUsage("layer2", escCall.model, Number(escUsage?.total_input_tokens ?? 0) || 0, Number(escUsage?.total_output_tokens ?? 0) || 0, Number(escUsage?.total_cached_tokens ?? 0) || 0, isVoice, null, escCall.provider);
+          return new Response(finalizeReply(escText, "layer2"), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         }
       }
     }
@@ -941,16 +1416,9 @@ ${dialectOverride}`;
     const inTok = Number(usage?.total_input_tokens ?? usage?.input_tokens ?? usage?.promptTokenCount ?? 0) || 0;
     const outTok = Number(usage?.total_output_tokens ?? usage?.output_tokens ?? usage?.candidatesTokenCount ?? 0) || 0;
     const cachedTok = Number(usage?.total_cached_tokens ?? 0) || 0;
-    await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice, modelMs);
+    await logUsage(route, lastModelUsed, inTok, outTok, cachedTok, isVoice, modelMs, providerUsed);
 
-    let outPayload = responseText;
-    try {
-      const parsed = JSON.parse(responseText);
-      parsed.layer = route;
-      parsed.quota = quotaInfo;
-      parsed.usage_id = lastUsageId;
-      outPayload = JSON.stringify(parsed);
-    } catch { /* passthrough raw */ }
+    const outPayload = finalizeReply(responseText, route);
 
     return new Response(outPayload, {
       status: 200,

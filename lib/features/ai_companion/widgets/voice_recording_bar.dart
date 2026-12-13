@@ -2,8 +2,13 @@
 /// نقرة بدأت التسجيل، ومفيش حاجة بتتفضل مضغوطة: السلة بترمي، والبعت بيبعت،
 /// والسحب على الجنب بيلغي.
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import '../../ai_router/widgets/voice_text_capture_sheet.dart';
 
 class VoiceRecordingBar extends StatefulWidget {
   const VoiceRecordingBar({
@@ -17,6 +22,8 @@ class VoiceRecordingBar extends StatefulWidget {
     this.cancelDistance = 96,
     this.accent = const Color(0xFFDC2626),
     this.brand = const Color(0xFF2563EB),
+    this.level,
+    this.embedded = false,
   });
 
   /// وقت ما بدأ التسجيل، والعدّاد بيتحسب منه.
@@ -31,6 +38,13 @@ class VoiceRecordingBar extends StatefulWidget {
   final double cancelDistance;
   final Color accent;
   final Color brand;
+
+  /// مستوى المايك الحقيقي (‎-1 وهي مش بتسمع، ومن ٠ لـ١ وهي بتسمع). لما يتبعت،
+  /// النص اللي في النص بيتحول لمؤشر بيتنفس مع الكلام بدل النقطة والكلام.
+  final ValueListenable<double>? level;
+
+  /// جوه الشريط العائم: من غير خلفية ولا حدود، عشان الحاوية تفضل هي هي.
+  final bool embedded;
 
   @override
   State<VoiceRecordingBar> createState() => _VoiceRecordingBarState();
@@ -90,13 +104,18 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
         if (!_finished) setState(() => _drag = 0);
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          border: Border(
-            top: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-          ),
-        ),
+        padding: widget.embedded
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: widget.embedded
+            ? null
+            : BoxDecoration(
+                color: scheme.surface,
+                border: Border(
+                  top: BorderSide(
+                      color: scheme.outlineVariant.withValues(alpha: 0.6)),
+                ),
+              ),
         child: Row(
           children: [
             Semantics(
@@ -110,13 +129,16 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                   decoration: BoxDecoration(
                     color: pulling
                         ? widget.accent
-                        : widget.accent.withValues(alpha: 0.12),
+                        : widget.accent.withValues(alpha: 0.07),
                     shape: BoxShape.circle,
                   ),
+                  // الإلغاء إجراء تاني مش أساسي: أيقونة أصغر وأخفى من زر البعت.
                   child: Icon(
-                    Icons.delete_outline,
-                    size: 21,
-                    color: pulling ? Colors.white : widget.accent,
+                    CupertinoIcons.xmark,
+                    size: 15,
+                    color: pulling
+                        ? Colors.white
+                        : widget.accent.withValues(alpha: 0.75),
                   ),
                 ),
               ),
@@ -127,7 +149,9 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 height: 44,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.7),
+                  color: widget.embedded
+                      ? const Color(0xFFF2F2F5)
+                      : scheme.surfaceContainerHighest.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                     color: pulling ? widget.accent : Colors.transparent,
@@ -135,25 +159,50 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: widget.accent,
-                        shape: BoxShape.circle,
+                    // الزائد بيفتح شيت التسجيل السريع اللي في التطبيق.
+                    Semantics(
+                      button: true,
+                      label: 'تسجيل سريع',
+                      child: GestureDetector(
+                        onTap: _finished ? null : () => VoiceTextCaptureSheet.show(context),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: Icon(CupertinoIcons.plus,
+                              size: 17,
+                              color: widget.brand.withValues(alpha: 0.85)),
+                        ),
                       ),
                     ),
+                    if (widget.level != null)
+                      _LevelBars(level: widget.level!, pulling: pulling)
+                    else
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: widget.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        pulling ? 'سيب عشان تلغي' : widget.caption,
+                        pulling
+                            ? 'سيب عشان تلغي'
+                            : (widget.level != null
+                                ? 'اسألني...'
+                                : widget.caption),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: 'Cairo',
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: pulling ? widget.accent : scheme.onSurfaceVariant,
+                          color: pulling
+                              ? widget.accent
+                              : (widget.embedded
+                                  ? const Color(0xFF616875)
+                                  : scheme.onSurfaceVariant),
                         ),
                       ),
                     ),
@@ -211,5 +260,63 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
         ),
       ),
     );
+  }
+}
+
+/// مؤشر التنفس: خمس شرايين ارتفاعها بيتحرك مع مستوى المايك الحقيقي.
+/// مفيش مؤقت ومفيش حركة وهمية: لو الصوت ساكت بيرجع لأقل ارتفاع (أرضية)
+/// عشان يبان إنه شغال، ولو اتكلم بيكبر مع صوته.
+class _LevelBars extends StatelessWidget {
+  const _LevelBars({required this.level, required this.pulling});
+
+  final ValueListenable<double> level;
+  final bool pulling;
+
+  /// كل شريط له وزن وأُس مختلفين، فالشكل بيتغير مش مجرد خمس أعمدة بتطول مع
+  /// بعض. المدخل واحد (مستوى المايك) بس كل واحد بيقراه بشكل مختلف.
+  static const _bars = <(double, double)>[
+    (1.00, 0.55),
+    (0.55, 1.10),
+    (0.85, 0.80),
+    (0.35, 1.40),
+    (0.70, 0.90),
+  ];
+
+  static const double _maxHeight = 36; // قد جوه المربع (٤٤) بالسالب شوية
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<double>(
+      valueListenable: level,
+      builder: (context, raw, _) {
+        final v = raw.isFinite && raw > 0 ? raw.clamp(0.0, 1.0) : 0.0;
+        // على البيل الأبيض الشرايين بلون البراند؛ وقت السحب بتبقى حمرا.
+        final color = pulling ? const Color(0xFFDC2626) : const Color(0xFF007AFF);
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (w, e) in _bars)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 110),
+                curve: Curves.easeOut,
+                width: 5,
+                height: _heightFor(v, w, e),
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// أرضية صغيرة مختلفة لكل شريط وقت السكوت، ومدى كامل لحد ٣٦ لما الصوت
+  /// يعلى. v هو مستوى المايك زي ما هو (٠..١) من غير أي ضغط تاني.
+  static double _heightFor(double v, double w, double e) {
+    final floor = 5 + 3 * w;
+    return floor + (_maxHeight - floor) * math.pow(v, e) * w;
   }
 }

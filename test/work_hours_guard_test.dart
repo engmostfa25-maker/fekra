@@ -74,7 +74,7 @@ void main() {
 
     test('ساعات مظبوطة 9 - 17 زي ما هي', () {
       final p = profile(start: 9, end: 17, days: workDays);
-      expect(workHoursOn(monday, p)?.rangeLabel, '9:00 ص - 5:00 م');
+      expect(workHoursOn(monday, p)?.rangeLabel, 'من 9:00 ص لـ 5:00 م');
       expect(workHoursNeedSetup(monday, p), isFalse);
     });
   });

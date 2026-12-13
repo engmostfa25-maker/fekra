@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/utils/platform_settings.dart';
 import '../../ai_router/services/smart_reminder_service.dart';
+import '../../muslim/services/adhan_service.dart';
 import '../screens/notification_diagnostics_screen.dart';
 
 /// Live state of the three things that decide whether a reminder can reach the
@@ -19,10 +20,18 @@ class _NotificationHealthCardState extends State<NotificationHealthCard>
     with WidgetsBindingObserver {
   static const String _batteryAskedKey = 'notif_battery_asked';
   bool _enabling = false;
+  bool _askingBattery = false;
   static const String _packageId = 'com.fekra.app';
 
   bool? _allowed;
   bool? _exact;
+
+  /// هل النظام مستثني التطبيق من تحسين البطارية. بيتقري من النظام مباشرة،
+  /// مش متخمّن. null = مش أندرويد أو مقدرناش نقرا.
+  bool? _batteryIgnored;
+
+  /// طلبنا الاستثناء مرة واحدة قبل كده. لو رفضه مش بنعيد الطلب.
+  bool _batteryAsked = false;
   bool _loading = true;
   bool _testing = false;
 
@@ -47,16 +56,45 @@ class _NotificationHealthCardState extends State<NotificationHealthCard>
   Future<void> _load() async {
     final allowed = await SmartReminderService.notificationsAllowed();
     final exact = await SmartReminderService.exactAlarmsAllowed();
+    bool? batteryIgnored;
+    var batteryAsked = false;
+    try {
+      final health = await AdhanAudioService.diagnose();
+      batteryIgnored = health?.batteryIgnored;
+      final prefs = await SharedPreferences.getInstance();
+      batteryAsked = prefs.getBool(_batteryAskedKey) ?? false;
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _allowed = allowed;
       _exact = exact;
+      _batteryIgnored = batteryIgnored;
+      _batteryAsked = batteryAsked;
       _loading = false;
     });
   }
 
-  /// Asks for whatever is missing, in order: notifications, exact alarms,
-  /// then the battery exemption (once, its state cannot be read back).
+  /// طلب استثناء البطارية من الكارت نفسه، مرة واحدة بس. لو رفضه المستخدم
+  /// مبنطلبش تاني، والصف بيختفي.
+  Future<void> _askBattery() async {
+    if (_askingBattery) return;
+    setState(() => _askingBattery = true);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_batteryAskedKey, true);
+      await PlatformSettings.requestBatteryExemption(_packageId);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _askingBattery = false;
+          _batteryAsked = true;
+        });
+      }
+    }
+  }
+
+  /// Asks for whatever is missing, in order: notifications, then exact alarms.
+  /// استثناء البطارية له صفّه لوحده تحت، مش جوّه الزرار ده.
   Future<void> _enable() async {
     if (_enabling) return;
     setState(() => _enabling = true);
@@ -68,13 +106,6 @@ class _NotificationHealthCardState extends State<NotificationHealthCard>
       if (_allowed == true && _exact == false) {
         await PlatformSettings.openExactAlarmSettings(_packageId);
         return; // state is re-read when the app resumes
-      }
-      if (_allowed == true && _exact == true) {
-        final prefs = await SharedPreferences.getInstance();
-        if (!(prefs.getBool(_batteryAskedKey) ?? false)) {
-          await prefs.setBool(_batteryAskedKey, true);
-          await PlatformSettings.requestBatteryExemption(_packageId);
-        }
       }
     } finally {
       if (mounted) setState(() => _enabling = false);
@@ -168,6 +199,54 @@ class _NotificationHealthCardState extends State<NotificationHealthCard>
                 ),
               ),
             ),
+          if (_batteryIgnored == false && !_batteryAsked) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF7E6),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFF0D9A8)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'استثناء البطارية',
+                    style: TextStyle(
+                        fontFamily: 'Cairo',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF8A5A00)),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'من غير الاستثناء ده التنبيهات ممكن متضربش على شاومي وأوبو وهواوي، لأن النظام بيقفل التطبيق وهو مقفول.',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontFamily: 'Cairo', fontSize: 12.5, height: 1.5),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: CupertinoButton(
+                      color: const Color(0xFF4F46E5),
+                      borderRadius: BorderRadius.circular(12),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      onPressed: _askingBattery ? null : _askBattery,
+                      child: const Text(
+                        'افتح إعداد الاستثناء',
+                        style: TextStyle(
+                            fontFamily: 'Cairo',
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           Align(
             alignment: Alignment.centerRight,
             child: CupertinoButton(

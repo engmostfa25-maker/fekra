@@ -173,11 +173,51 @@ class PrayerTimeService {
     }
   }
 
-  /// أسباب «مفيش حاجة متظبطة» اللي بتتسجل في الدفتر عشان تبان في التشخيص.
+  /// أول id لتنبيهات الصلاة. كل صلاة بتاخد واحد، فالمدى كله
+  /// [_prayerNotifBaseId, _prayerNotifBaseId + ٥ × أفق الأيام].
+  static const int _prayerNotifBaseId = 50000;
+
+  /// أفق التسليح: التنبيهات والأذان بيتظبطوا ٩٠ يوم قدام، فلو المستخدم قفل
+  /// التطبيق شهور لسه في حاجة بتضرب. قبل كده كان ١٤ يوم.
+  static const int _prayerHorizonDays = 90;
+
+  /// سقف أندرويد: ٥٠٠ منبه لكل تطبيق. تجاوزه بيرمي استثناء من AlarmManager
+  /// والمنبهات اللي بعده مب تتظبطش خالص، يعني الأذان نفسه هو اللي يقع. فكل
+  /// نافذة جدولة هنا بتتحسب من السقف ده، مش رقم مخمّن.
+  static const int _androidAlarmCap = 500;
+
+  /// محجوز لباقي التطبيق: دروس ٦٠ (93000)، اشتراكات ٢٠ (60000)، تذكيرات
+  /// ومواعيد تانية.
+  static const int _otherAlarmsReserved = 100;
+
+  /// منبهات الأذان في أندرويد: AdhanScheduler.MAX_ALARMS = ١٥٠ مزروعين،
+  /// والباقي بيتزرع مع كل ضربة أذان، فالمدى الفعلي هو المخزّن (٩٠ يوم).
+  static const int _adhanArmedSlots = 150;
+
+  /// كام يوم تنبيهات عادية (flutter_local_notifications) ينفع يتظبطوا في
+  /// النظام من غير ما نعدّي السقف. التنبيهات دي مبتتجدّدش والتطبيق مقفول،
+  /// فمداها هو اللي بيتحسب؛ الأذان بيكمّل بالضربات.
+  static int _notificationWindowDays(MuslimSettings settings) =>
+      notificationWindowDays(adhanSound: settings.enableAdhanSound);
+
+  /// نفس الحساب، مكشوف للاختبار: كام يوم تنبيهات عادية ينفعوا من غير ما
+  /// نعدّي سقف المنبهات في أندرويد.
+  static int notificationWindowDays({required bool adhanSound}) {
+    final free =
+        _androidAlarmCap - _otherAlarmsReserved - (adhanSound ? _adhanArmedSlots : 0);
+    final days = free ~/ 5;
+    return days < _prayerHorizonDays ? days : _prayerHorizonDays;
+  }
+
+  /// أعلى رقم id ممكن يكون مستخدم في تنبيهات الصلاة.
+  static int get lastPrayerNotificationId =>
+      _prayerNotifBaseId + _prayerHorizonDays * 5;
+
+  /// أسباب "مفيش حاجة متظبطة" اللي بتتسجل في الدفتر عشان تبان في التشخيص.
   static const String _prayerOffReason = 'مواقيت الصلاة متوقفة من إعدادات التطبيق';
   static const String _prayerAlertsOffReason = 'تنبيهات الصلاة متوقفة من إعدادات التطبيق';
 
-  /// لو آخر خطأ مسجل هو «متوقفة من الإعدادات» والتظبيط رجع شغال، بنشيله.
+  /// لو آخر خطأ مسجل هو "متوقفة من الإعدادات" والتظبيط رجع شغال، بنشيله.
   static Future<void> _clearPrayerOffReason() async {
     try {
       final last = await NotificationLedger.lastError();
@@ -209,20 +249,23 @@ class PrayerTimeService {
       await initialize();
       await SmartReminderService.checkCanNotify(where: 'مواقيت الصلاة');
       final now = DateTime.now();
-      // أفق ١٤ يوم: لو المستخدم مقفل التطبيق أيام، الأذان لسه متظبط. قبل كده
-      // كان يومين بس، وبعدهم مفيش حاجة بتتظبط غير لما يفتح التطبيق.
       final combinedList = <PrayerItem>[];
-      for (var d = 0; d < 14; d++) {
+      for (var d = 0; d < _prayerHorizonDays; d++) {
         combinedList.addAll(
           calculateForDate(now.add(Duration(days: d)), settings).mandatoryPrayers,
         );
       }
+      // تنبيهات flutter بتقعد في النظام لحد ما تضرب، وكل واحد منهم منبه في
+      // AlarmManager. فبنسيب للأذان وللمهام مساحتهم، والباقي للتنبيهات.
+      final notifDays = _notificationWindowDays(settings);
+      final notifList = combinedList.take(notifDays * 5).toList();
+      debugPrint('Prayer window: horizon $_prayerHorizonDays d, notifications $notifDays d');
 
-      int baseId = 50000;
+      int baseId = _prayerNotifBaseId;
       var armedPrayers = 0;
       // إذن المنبهات الدقيقة بيتسأل مرة واحدة قبل الدفعة، مش ٧٠ مرة.
       final exactAllowed = await SmartReminderService.exactAlarmsAllowed();
-      for (final p in combinedList) {
+      for (final p in notifList) {
         baseId++;
         final scheduledTime = p.time.subtract(Duration(minutes: settings.reminderMinutesBefore));
 
@@ -250,6 +293,7 @@ class PrayerTimeService {
             enableVibration: true,
             sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
             playSound: true,
+          icon: 'ic_stat_mark',
           ),
           iOS: DarwinNotificationDetails(
             sound: 'default',
@@ -308,7 +352,7 @@ class PrayerTimeService {
           }
         }
       }
-      debugPrint('Prayer notifications armed: $armedPrayers of ${combinedList.length}');
+      debugPrint('Prayer notifications armed: $armedPrayers of ${notifList.length}');
       // الأذان الصوتي الكامل: نفس المواعيد، بس منبه بيفتح خدمة الصوت عشان
       // التسجيل يشتغل والتطبيق مقفول. لو المستخدم قافله، بنشيل أي منبه قديم.
       // الأذان الصوتي بيحاول لوحده: أي فشل في الإشعارات فوق مينفعش يمنعه.
@@ -350,7 +394,10 @@ class PrayerTimeService {
   static Future<void> cancelPrayerNotifications() async {
     try {
       await initialize();
-      for (int i = 50000; i <= 50120; i++) {
+      // المدى كله اللي ممكن يكون اتظبط في أي وقت، مش ١٢٠ id بس: كان فيه
+      // تنبيهات بتفضل متظبطة بعد الإلغاء لأن المدى مكانش بيغطيها.
+      final last = _prayerNotifBaseId + _prayerHorizonDays * 5;
+      for (int i = _prayerNotifBaseId; i <= last; i++) {
         await _notifications.cancel(id: i);
         await NotificationLedger.forget(i);
       }

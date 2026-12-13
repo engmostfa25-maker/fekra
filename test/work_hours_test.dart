@@ -29,7 +29,7 @@ void main() {
     expect(w, isNotNull);
     expect(w!.start, DateTime(2026, 12, 7, 11));
     expect(w.end, DateTime(2026, 12, 7, 18));
-    expect(w.rangeLabel, '11:00 ص - 6:00 م');
+    expect(w.rangeLabel, 'من 11:00 ص لـ 6:00 م');
   });
 
   test('ما بيرسمش خالص في يوم مش شغل', () {

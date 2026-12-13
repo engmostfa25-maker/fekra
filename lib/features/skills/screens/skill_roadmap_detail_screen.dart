@@ -78,7 +78,7 @@ class _SkillRoadmapDetailScreenState extends ConsumerState<SkillRoadmapDetailScr
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('تعذر فتح الرابط تلقائياً: $e', style: const TextStyle(fontFamily: 'Cairo')),
+            content: Text('مقدرتش أفتح الرابط لوحده.', style: const TextStyle(fontFamily: 'Cairo')),
             backgroundColor: const Color(0xFFEF4444),
           ),
         );

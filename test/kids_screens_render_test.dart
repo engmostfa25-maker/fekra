@@ -113,7 +113,7 @@ void main() {
     await _loadFont('CupertinoIcons', cupertino);
     await _loadFont('packages/cupertino_icons/CupertinoIcons', cupertino);
     await _loadFont('MaterialIcons',
-        '/tmp/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
   testWidgets('kids list', (t) async {
@@ -128,7 +128,7 @@ void main() {
     _phone(t);
     await t.pumpWidget(_app(_Seeded(), const KidScreen(kidId: 'k-youssef')));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('+ حصة'));
+    await t.tap(find.text('حصة'));
     await t.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/kids_real_3_add.png'));
   });

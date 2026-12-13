@@ -241,7 +241,7 @@ class SkillsListScreen extends ConsumerWidget {
                           context: context,
                           builder: (ctx) => CupertinoAlertDialog(
                             title: const Text('حذف الخطة التعليمية'),
-                            content: Text('هل تريد بالتأكيد حذف مسار "${r.skillTitle}" وجلساته المجدولة؟'),
+                            content: Text('هل تريد بالتأكيد حذف مسار: ${r.skillTitle} وجلساته المجدولة؟'),
                             actions: [
                               CupertinoDialogAction(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
                               CupertinoDialogAction(
@@ -329,7 +329,7 @@ class SkillsListScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'اضغط على زر التوليد بالأعلى أو اطلب صوتياً بالضغط على زر المايك: "عايز أتعلم برمجة Flutter"',
+            'اضغط على زر التوليد بالأعلى أو اطلب صوتياً بالضغط على زر المايك: عايز أتعلم برمجة Flutter',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant, fontFamily: 'Cairo'),
           ),

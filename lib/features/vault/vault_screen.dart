@@ -196,8 +196,12 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
                 children: [
                   GestureDetector(
                     onTap: () => showVaultEntrySheet(context, ref),
-                    child: Text('+ جديد',
-                        style: vaultStyle(14, weight: FontWeight.w700, color: kVaultBlue)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.add, size: 16, color: kVaultBlue),
+                      Text('جديد',
+                          style: vaultStyle(14,
+                              weight: FontWeight.w700, color: kVaultBlue)),
+                    ]),
                   ),
                   const SizedBox(width: 6),
                   _menu(context, controller),
@@ -254,7 +258,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
                       Text('لسه مفيش حاجة في الخزنة',
                           style: vaultStyle(13.5, weight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text('دوس «+ جديد» وتكتب الاسم والباسورد.',
+                      Text('دوس + جديد وتكتب الاسم والباسورد.',
                           style: vaultStyle(11, color: kVaultMuted, weight: FontWeight.w500)),
                       const SizedBox(height: 12),
                       SizedBox(
@@ -269,9 +273,13 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12)),
                           ),
-                          child: Text('+ جديد',
-                              style: vaultStyle(13.5,
-                                  weight: FontWeight.w700, color: Colors.white)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.add, size: 16, color: Colors.white),
+                            Text('جديد',
+                                style: vaultStyle(13.5,
+                                    weight: FontWeight.w700,
+                                    color: Colors.white)),
+                          ]),
                         ),
                       ),
                     ],
@@ -396,7 +404,7 @@ class _VaultScreenState extends ConsumerState<VaultScreen> with WidgetsBindingOb
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('التصدير فشل: $e', style: vaultStyle(12))),
+        SnackBar(content: Text('التصدير فشل. جرّب تاني.', style: vaultStyle(12))),
       );
     }
   }

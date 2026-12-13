@@ -32,7 +32,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowIntro());
   }
 
-  /// خطوة «خلّي ميرا تعرفك»: مرة واحدة بعد التسجيل، ولو التخصص لسه فاضي.
+  /// خطوة "خلّي ميرا تعرفك": مرة واحدة بعد التسجيل، ولو التخصص لسه فاضي.
   ///
   /// مش بتظهر للأدمن، وبتستنى نسخة الحساب توصل الأول: على تثبيت جديد الذاكرة
   /// المحلية فاضية، فمن غير الانتظار الشيت كان بيفتح على بروفايل فاضي ويقول
@@ -63,7 +63,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final profileReady = state.dataReady;
     final cur = state.profile.currency;
 
-    // قبل ما نسخة الحساب توصل مفيش أرقام نعرضها: «0 ج.م» غلط وبيتقري كإن
+    // قبل ما نسخة الحساب توصل مفيش أرقام نعرضها: "0 ج.م" غلط وبيتقري كإن
     // الرصيد خلص.
     String fmt(double v) => !state.dataReady
         ? '…'
@@ -130,7 +130,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(CupertinoIcons.mic_fill, color: Colors.white, size: 17),
+                          // نفس علامة ميرا بالظبط، بنسبة ٢٤/٤٦ من قطر الدايرة.
+                          child: Center(
+                            child: Image.asset(
+                              'assets/brand/logo_white.png',
+                              height: 19,
+                              filterQuality: FilterQuality.high,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 11),
                         Expanded(

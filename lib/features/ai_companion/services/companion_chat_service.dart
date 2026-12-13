@@ -40,6 +40,25 @@ class CompanionQuota {
   }
 }
 
+/// طلب أداة من الموديل: اسم الأداة والوسايط اللي طلبها.
+class CompanionToolCall {
+  final String name;
+  final Map<String, dynamic> args;
+
+  const CompanionToolCall({required this.name, required this.args});
+
+  static CompanionToolCall? fromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final name = raw['name']?.toString().trim() ?? '';
+    if (name.isEmpty) return null;
+    final args = raw['args'];
+    return CompanionToolCall(
+      name: name,
+      args: args is Map ? Map<String, dynamic>.from(args) : <String, dynamic>{},
+    );
+  }
+}
+
 class CompanionReply {
   final String reply;
   final String memorySummary;
@@ -49,9 +68,16 @@ class CompanionReply {
   final String? actionText;
   final CompanionQuota? quota;
 
+  /// لو الموديل طلب بيانات بدل ما يرد: الأداة اللي عايزها.
+  final CompanionToolCall? toolCall;
+
   /// اللي رد: layer0، layer1، layer2، busy، quota، daily_cap، capped، blocked،
   /// error. null لو السيرفر مقلش.
   final String? layer;
+
+  /// رقم سطر الاستخدام اللي السيرفر كتبه للتيرن ده. التوقيت بيتربط بيه عشان
+  /// يتكتب على نفس السطر، مش على سطر جديد.
+  final String? usageId;
 
   const CompanionReply({
     required this.reply,
@@ -61,7 +87,9 @@ class CompanionReply {
     this.nextStep,
     this.actionText,
     this.quota,
+    this.toolCall,
     this.layer,
+    this.usageId,
   });
 
   /// كل محاولات الموديل رجعت 503/429، يعني مفيش رد حقيقي. دي الحالة الوحيدة
@@ -88,15 +116,20 @@ class CompanionChatService {
     required String memorySummary,
     required Map<String, dynamic> appContext,
     String dialect = 'تلقائي',
+    List<Map<String, String>>? tools,
+    List<Map<String, dynamic>>? toolResults,
+    /// صورة مرفوعة: النوع والـbase64. لو موجودة، المسار المحلي بيتشال
+    /// بالكل عشان الصورة لازم تتقري، والسيرفر بيحولها للموديل.
+    Map<String, String>? image,
   }) async {
     // المسار المحلي الأول، قبل أي شبكة: نفس قواعد layer0 اللي في الصوت
     // وبنفس بيانات المستخدم. الاستعلامات والأوامر اللي بتتطابق بتتجاوب من
     // غير توكن ومن غير إنترنت، وبتتسجل local_device بتكلفة صفر.
     LatencyProbe.mark('turn_start');
-    final local = _localTurn(recentMessages, appContext, memorySummary);
+    final local = image == null ? _localTurn(recentMessages, appContext, memorySummary) : null;
     if (local != null) {
       LatencyProbe.mark('reply_received');
-      LatencyProbe.bindReply(route: local.layer);
+      LatencyProbe.bindReply(route: local.layer, usageId: local.usageId);
       if (!LatencyProbe.isVoiceTurn) {
         LatencyProbe.finish();
         unawaited(LatencyProbe.ship());
@@ -109,6 +142,9 @@ class CompanionChatService {
       memorySummary: memorySummary,
       appContext: appContext,
       dialect: dialect,
+      tools: tools,
+      toolResults: toolResults,
+      image: image,
     );
 
     if (reply.busy) {
@@ -122,6 +158,9 @@ class CompanionChatService {
           memorySummary: memorySummary,
           appContext: appContext,
           dialect: dialect,
+          tools: tools,
+          toolResults: toolResults,
+          image: image,
         );
         if (!second.busy) reply = second;
       } catch (e) {
@@ -139,7 +178,7 @@ class CompanionChatService {
       );
     }
     LatencyProbe.mark('reply_received');
-    LatencyProbe.bindReply(route: reply.layer);
+    LatencyProbe.bindReply(route: reply.layer, usageId: reply.usageId);
     // تيرن صوتي بيكمّل لحد أول صوت، وساعتها بيتشحن من هناك. تيرن نصي بيخلص هنا.
     if (!LatencyProbe.isVoiceTurn) {
       LatencyProbe.finish();
@@ -176,11 +215,17 @@ class CompanionChatService {
     required String memorySummary,
     required Map<String, dynamic> appContext,
     String dialect = 'تلقائي',
+    List<Map<String, String>>? tools,
+    List<Map<String, dynamic>>? toolResults,
+    Map<String, String>? image,
   }) async {
     final response = await Supabase.instance.client.functions
         .invoke(
           'companion-chat',
           body: {
+            if (image != null) 'image': image,
+            // نوع التيرن من نفس المصدر اللي بيقيسه، مش قيمة تانية.
+            'is_voice': LatencyProbe.isVoiceTurn,
             'current_datetime': DateTime.now().toIso8601String(),
             'timezone': DeviceTimezone.name,
             'dialect': dialect,
@@ -199,7 +244,13 @@ class CompanionChatService {
                 })
                 .toList(),
             'memory_summary': memorySummary,
+            // أرقام التيرن اللي معروفة قبل الطلب (stt في الصوت، والوقت اللي
+            // قعد قبل ما نطلب). السيرفر بيكتبها على نفس سطر الاستخدام.
+            if (LatencyProbe.hasMarks) 'client_timing': LatencyProbe.preRequestTiming(),
             'app_context': appContext,
+            if (tools != null && tools.isNotEmpty) 'tools': tools,
+            if (toolResults != null && toolResults.isNotEmpty)
+              'tool_results': toolResults,
           },
         )
         .timeout(const Duration(seconds: 35));
@@ -215,7 +266,10 @@ class CompanionChatService {
       usageId: decoded['usage_id']?.toString(),
     );
     final reply = decoded['reply']?.toString().trim() ?? '';
-    if (reply.isEmpty) throw const FormatException('Empty companion reply');
+    final toolCall = CompanionToolCall.fromJson(decoded['tool_call']);
+    if (reply.isEmpty && toolCall == null) {
+      throw const FormatException('Empty companion reply');
+    }
     final returnedMemory = decoded['memory_summary']?.toString().trim() ?? '';
 
     return CompanionReply(
@@ -226,7 +280,9 @@ class CompanionChatService {
       nextStep: _optionalString(decoded['next_step']),
       actionText: _optionalString(decoded['action_text']),
       quota: CompanionQuota.fromJson(decoded['quota']),
+      toolCall: toolCall,
       layer: _optionalString(decoded['layer']),
+      usageId: _optionalString(decoded['usage_id']),
     );
   }
 

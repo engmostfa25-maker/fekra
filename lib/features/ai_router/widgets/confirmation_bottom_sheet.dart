@@ -157,7 +157,7 @@ class _CategorizedConfirmationSheetState extends State<CategorizedConfirmationSh
     }
     final missingMonths = _commitments.where((c) => c.needsMonths).toList();
     if (missingMonths.isNotEmpty) {
-      // عدد الشهور مش في كلامه: بنسأل «على كام شهر؟» بدل ما نفترض 12.
+      // عدد الشهور مش في كلامه: بنسأل "على كام شهر؟" بدل ما نفترض 12.
       await _pickCommitmentMonths(_commitments.indexOf(missingMonths.first));
       if (!mounted) return;
       if (_commitments.any((c) => c.needsMonths)) return;

@@ -24,7 +24,7 @@ class DailyBrief {
   final String priorityReason;
 
   /// لو الأولوية هي ميعاد، ده وقته. الويدجت بيستخدمه عشان ميكررش نفس
-  /// الميعاد في سطر «أقرب ميعاد».
+  /// الميعاد في سطر "أقرب ميعاد".
   final DateTime? priorityAt;
 
   const DailyBrief({
@@ -79,7 +79,7 @@ class DailyBrief {
     bool sameDay(DateTime a) => a.year == today.year && a.month == today.month && a.day == today.day;
 
     // 1. المواعيد النهاردة، ولو فيه تعارض بنسميه بالاسم والوقت.
-    final todayEvents = state.events.where((e) => sameDay(e.startTime)).toList()
+    final todayEvents = state.eventsOn(now).toList()
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
     final appointmentLines = <String>[];
     for (final e in todayEvents) {
@@ -95,7 +95,7 @@ class DailyBrief {
         final b = todayEvents[j];
         if (a.startTime.isBefore(b.endTime) && b.startTime.isBefore(a.endTime)) {
           conflictLines.add(
-            '«${a.title}» ${_hm(a.startTime)} متعارض مع «${b.title}» ${_hm(b.startTime)}',
+            '${a.title} ${_hm(a.startTime)} متعارض مع ${b.title} ${_hm(b.startTime)}',
           );
         }
       }

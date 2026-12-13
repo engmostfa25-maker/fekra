@@ -2,7 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 
-/// خانة «علامة الموقف»: جملة قصيرة عن الوضع اللي حصلت فيه العملية.
+/// خانة "علامة الموقف": جملة قصيرة عن الوضع اللي حصلت فيه العملية.
 /// اختيارية، وبتتكتب أو تتقال بالمايك — الاتنين بيروحوا لنفس الخانة.
 class SituationMarkField extends StatefulWidget {
   final String? initial;

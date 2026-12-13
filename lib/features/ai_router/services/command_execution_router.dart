@@ -8,6 +8,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../database/app_database.dart';
 import '../../../providers/fekra_provider.dart';
+import '../../../core/utils/app_clock.dart';
+import '../../../core/utils/arabic_numbers.dart';
 import '../models/parsed_command_models.dart';
 import 'local_context_builder.dart';
 import 'smart_reminder_service.dart';
@@ -54,7 +56,7 @@ class CommandExecutionRouter {
     FekraState? appState,
     bool localOnly = false,
   }) async {
-    final nowIso = DateTime.now().toIso8601String();
+    final nowIso = AppClock.now().toIso8601String();
     final scopeHint = (text != null && text.trim().isNotEmpty)
         ? LocalContextBuilder.detectScope(text)
         : 'general';
@@ -343,7 +345,7 @@ class CommandExecutionRouter {
   }) {
     return _offlineFallbackParse(
       text,
-      DateTime.now().toIso8601String(),
+      AppClock.now().toIso8601String(),
       prayerTimes,
       snapshot,
     );
@@ -362,7 +364,7 @@ class CommandExecutionRouter {
     );
     return _offlineFallbackParse(
       text,
-      DateTime.now().toIso8601String(),
+      AppClock.now().toIso8601String(),
       prayerTimes,
       snapshot,
       educationStageFrom(appState?.profile.educationStage),
@@ -388,11 +390,20 @@ class CommandExecutionRouter {
     final debts = <ParsedDebtItem>[];
     final commitments = <ParsedCommitmentItem>[];
 
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     // 0. Conversational Wake / Query Intent ("هي فكرة هو أنا النهاردة عندي إيه؟", "صرفت كام النهاردة؟", "مين ليه فلوس عندي؟")
+    // سؤال في آخر مونولوج ما ياكلش المواعيد والفلوس اللي قبله.
+    final looksLikeAction = RegExp(r'\d').hasMatch(strippedBody) &&
+        RegExp(r'(صرفت|دفعت|اشتريت|قبضت|دخل|خدت|أخدت|أديت|اديت|سلفت|استلفت|فكرني|ذكرني)')
+            .hasMatch(strippedBody);
+    final hasApptWord = RegExp(
+            r'(موعد|ميعاد|دكتور|حجز|حقنة|حقنه|اجتماع|امتحان|مشوار|درس|حصة|حصه|تحليل|دواء)')
+        .hasMatch(strippedBody);
     if (strippedBody.isEmpty ||
-        _isConversationalQuery(strippedBody, normalizedRaw)) {
+        ((_isConversationalQuery(strippedBody, normalizedRaw)) &&
+            !looksLikeAction &&
+            !hasApptWord)) {
       final scope = strippedBody.isEmpty
           ? 'general'
           : LocalContextBuilder.detectScope(strippedBody);
@@ -488,11 +499,80 @@ class CommandExecutionRouter {
 
     // 2. Split into independent semantic clauses so each intent is analyzed cleanly
     final clauses = _splitIntoClauses(normalizedFull);
+    DateTime? pendingDay;
+    int? askReminderFor;
+    String? cancelTitle;
+    // تاريخ اتقال مرة في أول الكلام: بيسري على الالتزامات اللي بعده.
+    DateTime? utteranceDay;
+    if (RegExp(r'(آخر|اخر|أول|اول)\s+الشهر|الشهر\s+(?:ال)?(?:جاي|جاى|جي)|بعد\s+شهر|يوم\s+\d{1,2}')
+        .hasMatch(normalizedFull)) {
+      final t = _resolveClauseDateTime(normalizedFull, now, prayerTimes);
+      utteranceDay = DateTime(t.at.year, t.at.month, t.at.day);
+    }
 
     for (final clause in clauses) {
       if (clause.isEmpty) continue;
+      // تصحيح جوّه نفس الكلام: "لأ خلّيها 9"، "لأ مش 200 خلّيها 250"،
+      // "قصدي محمد". بيعدّل اللي قبله بدل ما يزوّد حاجة جديدة.
+      if (_applyCorrectionClause(clause, events, txs, debts, now)) continue;
+      // "الغيه" / "الغي ميعاد الدكتور": مفيش ميعاد جديد، وبنقول هنلغي إيه.
+      // لو الميعاد اتقال في نفس النفس، بيتشال من اللي هيتسجل.
+      final cancelMatch = RegExp(
+              r'(?:الغيه|ألغيه|الغيه|ألغى|الغي|ألغي|بلاش|مش\s+هروح|مش\s+رايح|مش\s+هعمل)\s*(?:ميعاد|موعد)?\s*([\u0621-\u064A ]{2,25})?')
+          .firstMatch(clause.trim());
+      if (cancelMatch != null) {
+        final subject = (cancelMatch.group(1) ?? '').trim();
+        // نفس النفس: لو فيه ميعاد بيتكلم عن نفس الحاجة، بنشيله.
+        final idx = events.lastIndexWhere((e) =>
+            subject.isEmpty ||
+            subject.split(' ').any((w) => w.length > 2 && e.title.contains(w)) ||
+            RegExp(r'(دكتور|موعد|ميعاد)').hasMatch(e.title));
+        if (idx >= 0 && subject.isNotEmpty) {
+          events.removeAt(idx);
+        } else if (idx >= 0 && events.length == 1) {
+          events.removeAt(idx);
+        }
+        if (cancelTitle == null && subject.isNotEmpty) {
+          cancelTitle = 'ميعاد $subject';
+        }
+        continue;
+      }
+      // "فكرني قبلها بأسبوع": تذكير مرتبط باللي قبله، مش ميعاد لوحده.
+      if (RegExp(r'(?:قبلها|قبله|قبل\s+ميعادها|قبل\s+ما\s+ينزلوا)')
+              .hasMatch(clause) &&
+          RegExp(r'^(?:و)?\s*(?:فكرني|فكّرني|ذكرني|ذكّرني)')
+              .hasMatch(clause.trim()) &&
+          !RegExp(r'(عندي|ميعاد|موعد|تجديد|حجز|اجتماع|فرح)').hasMatch(clause)) {
+        final offset = _reminderOffsetBefore(clause);
+        if (offset != null && events.isNotEmpty) {
+          final last = events.removeLast();
+          events.add(last.copyWith(reminderOffsetsMinutes: [
+            ...last.reminderOffsetsMinutes,
+            offset,
+          ]));
+          continue;
+        }
+        if (offset != null) askReminderFor = offset;
+        continue;
+      }
+      // "ميعاد الحجز بتاع القاعة، الساعة 5 العصر": الوقت جه في جملة لوحده،
+      // بيروح للميعاد اللي قبله بدل ما يضيع.
+      final onlyTime = RegExp(r'^(?:الساعة|الساعه)\s*\d{1,2}')
+              .hasMatch(clause.trim()) &&
+          !RegExp(r'(ميعاد|موعد|دكتور|حجز|درس|حصة|حصه|اجتماع|مشوار|فرح)')
+              .hasMatch(clause);
+      if (onlyTime &&
+          events.isNotEmpty &&
+          events.last.startTime.hour == 0 &&
+          events.last.startTime.minute == 0) {
+        final t = _resolveClauseDateTime(clause, now, prayerTimes);
+        final last = events.removeLast();
+        events.add(last.copyWith(startTime: t.at));
+        continue;
+      }
+      final before = events.length;
       _parseSingleClause(
-        clause: clause,
+        rawClause: clause,
         now: now,
         prayerTimes: prayerTimes,
         stage: stage,
@@ -500,13 +580,67 @@ class CommandExecutionRouter {
         txs: txs,
         debts: debts,
         commitments: commitments,
+        contextDay: utteranceDay,
       );
+      if (events.length > before) {
+        // "كل يوم" / "كل شهر": الميعاد بيتكرر.
+        final rule = _recurrenceRuleFromClause(clause, events.last.startTime);
+        if (rule != null) {
+          final e = events.removeLast();
+          events.add(e.copyWith(recurrenceRule: rule));
+        }
+        // "وفكرني قبلها بأسبوع" في نفس الجملة: تذكير تاني على الميعاد ده.
+        if (RegExp(r'(?:قبلها|قبله)').hasMatch(clause)) {
+          final off = _reminderOffsetBefore(clause);
+          if (off != null) {
+            final e = events.removeLast();
+            events.add(e.copyWith(
+                reminderOffsetsMinutes: [...e.reminderOffsetsMinutes, off]));
+          }
+        }
+        // التاريخ اللي جه في جملة لوحده بيروح للميعاد ده.
+        if (pendingDay != null) {
+          final e = events.removeLast();
+          events.add(e.copyWith(
+            startTime: DateTime(pendingDay.year, pendingDay.month,
+                pendingDay.day, e.startTime.hour, e.startTime.minute),
+          ));
+          pendingDay = null;
+        }
+      } else {
+        final dateOnly = RegExp(
+                r'^(?:و)?(?:بكرة|بكره|بعد بكرة|بعد بكره|بعد أسبوع|بعد اسبوع|بعد أسبوعين|بعد اسبوعين|الأسبوع اللي جاي|الاسبوع الجاي|الشهر الجاي|بعد شهر|آخر الشهر|اخر الشهر|أول الشهر الجاي|اول الشهر الجاي|يوم \d{1,2}(?: الشهر الجاي)?|(?:الخميس|السبت|الجمعة|الجمعه|الأحد|الاحد|الاتنين|التلات|الأربع|الاربع) اللي (?:جاي|جاية|جاى))$')
+            .hasMatch(clause.trim());
+        if (dateOnly) {
+          final t = _resolveClauseDateTime(clause, now, prayerTimes);
+          pendingDay = DateTime(t.at.year, t.at.month, t.at.day);
+        }
+      }
     }
 
+    // "فكرني قبلها بأسبوع" من غير ميعاد قبله: بنسأل.
+    String? reminderQuestion;
+    if (askReminderFor != null) {
+      reminderQuestion =
+          'التذكير قبل الميعاد ده بأسبوع يخص أنهي ميعاد؟ مفيش ميعاد بتاريخ قبله.';
+    }
+    // مبلغ على شكل مدى أو اختيار: مفيش تخمين، بنسأل.
+    String? rangeQuestion;
+    if (txs.isEmpty &&
+        RegExp(r'\d+\s*(?:لـ|ل\b|الى|إلى|-)\s*\d+|\d+\s*أو\s*\d+')
+            .hasMatch(normalizedFull)) {
+      rangeQuestion = 'المبلغ مش واضح. قوللي الرقم بالظبط كام وأنا أسجله؟';
+    }
+
+    // نفس الحاجة مرتين في نفس الكلام بتتسجل مرة واحدة.
+    final mergeNote = _mergeDuplicates(events, txs);
     return ParsedCommandResponse(
       transcribedText: text.trim(),
       intentType: skillPlan != null ? 'skill_plan_request' : 'general_command',
       skillPlanRequest: skillPlan,
+      mergeNote: mergeNote,
+      cancelTitle: cancelTitle,
+      replyMessage: rangeQuestion ?? reminderQuestion,
       events: events,
       transactions: txs,
       debts: debts,
@@ -569,7 +703,7 @@ class CommandExecutionRouter {
     if (heOwes && !youOwe) {
       reply =
           'تمام،$who عليه فلوس لك. قوللي المبلغ كام وأنا أسجله في دفتر$who، '
-          'وتقدر تسجله من تبويب «الناس» لو تحب.';
+          'وتقدر تسجله من تبويب الناس لو تحب.';
     } else if (youOwe && !heOwes) {
       reply =
           'تمام، أنت اللي عليك فلوس$who. قوللي المبلغ كام وأنا أسجله في دفتر$who.';
@@ -827,7 +961,7 @@ class CommandExecutionRouter {
   /// "دفعت تمن التليفون 12000 بالتقسيط على 12 شهر" -> التزام 1000 في الشهر
   /// لمدة 12 شهر، ومصروف النهاردة هو القسط (1000) مش الإجمالي (12000)،
   /// والباقي (11000) بيظهر كالتزام لسه عليه.
-  /// لو مقلش على كام شهر، بنسأل «على كام شهر؟» بدل ما نفترض.
+  /// لو مقلش على كام شهر، بنسأل "على كام شهر؟" بدل ما نفترض.
   bool _tryParseInstallmentCommitment(
     String clause,
     DateTime now,
@@ -894,7 +1028,7 @@ class CommandExecutionRouter {
     return true;
   }
 
-  /// اسم الحاجة من كلامه نفسه: بعد «تمن/ثمن/سعر/حق»، وإلا بعد «دفعت».
+  /// اسم الحاجة من كلامه نفسه: بعد "تمن/ثمن/سعر/حق"، وإلا بعد "دفعت".
   String _installmentTitle(String clause) {
     final m = RegExp(r'(?:تمن|ثمن|سعر|حق)\s+([\u0621-\u064A]{2,20})')
         .firstMatch(clause);
@@ -988,7 +1122,7 @@ class CommandExecutionRouter {
     // Split on conjunctions before new intent triggers or numbers
     s = s.replaceAllMapped(
       RegExp(
-        r'\s+(?:و\s*|w\s+)(?=(?:\d+|عندي|معايا|انا|أنا|في|بكرة|بكره|النهاردة|النهارده|بعد\s+بكر[ةه]|صرفت|دفعت|اشتريت|قبضت|جالي|خدت|اخدت|أخدت|عليا|ليا|سلفت|سددت|رجع|ميعاد|موعد|درس|حصة|حصه|محاضرة|محاضره|سكشن|كورس|دكتور|كشف|عيادة|عياده|شغل|مذاكرة|مذاكره|هذاكر|مشوار|مقابلة|مقابله|اجتماع|تمرين|عايز|عاوز|3ali|3leya|3alaya|3andi|sarft))',
+        r'\s+(?:و\s*|w\s+)(?=(?:\d+|عندي|معايا|انا|أنا|في|بكرة|بكره|النهاردة|النهارده|بعد\s+بكر[ةه]|صرفت|دفعت|اشتريت|قبضت|جالي|خدت|اخدت|أخدت|عليا|ليا|سلفت|سددت|رجع|ميعاد|موعد|درس|حصة|حصه|محاضرة|محاضره|سكشن|كورس|دكتور|كشف|عيادة|عياده|شغل|مذاكرة|مذاكره|هذاكر|مشوار|مقابلة|مقابله|اجتماع|تمرين|حجزت|حقنة|حقنه|اصرف|أصرف|سجل|ضيف|احسب|فكرني|فكّرني|ذكرني|ذكّرني|عايز|عاوز|3ali|3leya|3alaya|3andi|sarft))',
         caseSensitive: false,
       ),
       (m) => ' | ',
@@ -1008,7 +1142,7 @@ class CommandExecutionRouter {
   }
 
   /// كلمات تاريخ لو جت ملزوقة في الرقم تبقى الرقم بتاعها مش بتاع الساعة
-  /// («يوم 9» مش الساعة 9). الحشو العادي زي «بالظبط» و«حوالي» مش هنا.
+  /// ("يوم 9" مش الساعة 9). الحشو العادي زي "بالظبط" و"حوالي" مش هنا.
   static const List<String> _clockFillBreakers = <String>[
     'يوم',
     'بكرة',
@@ -1028,8 +1162,8 @@ class CommandExecutionRouter {
     'السنه',
   ];
 
-  /// بيقرا الساعة وبيسمح بكلمات حشو بين «الساعة» والرقم، عشان «الساعه
-  /// بالظبط 11:49» متبقاش «مفيش وقت» وتسقط على وقت افتراضي.
+  /// بيقرا الساعة وبيسمح بكلمات حشو بين "الساعة" والرقم، عشان "الساعه
+  /// بالظبط 11:49" متبقاش "مفيش وقت" وتسقط على وقت افتراضي.
   static RegExpMatch? _matchClock(String clause) {
     final re = RegExp(
       r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)((?:\s+[^\d\s]+){0,3}?)\s*(\d{1,2})(?:[:.](\d{2}))?',
@@ -1044,18 +1178,28 @@ class CommandExecutionRouter {
       if (_clockFillBreakers.contains(words.last)) continue;
       return m;
     }
-    // من غير «الساعة» خالص: «موعد دكتور أسنان 12:05». النقطتين بتخلّيه ساعة
+    // من غير "الساعة" خالص: "موعد دكتور أسنان 12:05". النقطتين بتخلّيه ساعة
     // أكيد، فمش منطقي نرميه ونقول مفيش وقت.
     // مجموعة أولى فاضية عشان نفس ترقيم المجموعات اللي فوق (1 حشو، 2 ساعة، 3 دقايق).
     final bare = RegExp(r'(?<![\d:])((?:))(\d{1,2}):(\d{2})(?![\d:])')
         .firstMatch(clause);
     if (bare != null) return bare;
+    // من غير "الساعة" برضه: "5 العصر"، "10 الصبح"، "7 بليل". الكلمة اللي
+    // بعد الرقم هي اللي بتقول الساعة دي إيه، من غيرها الرقم ممكن يكون فلوس.
+    final meridiem = RegExp(
+            r'(?<![\d.:])((?:))(\d{1,2})()\s*(?:ونص|ونصف|وربع)?\s*(?:الصبح|العصر|بالليل|باليل|بليل|الليل|الضهر|الظهر|بعد الضهر|بعد الظهر|الفجر|المغرب|العشا|العشاء|مساء|صباحا|صباحاً)')
+        .firstMatch(clause);
+    if (meridiem != null) return meridiem;
+    // "7 ونص" / "7 وربع": نص ساعة أو ربع من غير كلمة وقت تانية.
+    final half = RegExp(r'(?<![\d.:])((?:))(\d{1,2})()\s*(?:ونص|ونصف|وربع)(?![\d.])')
+        .firstMatch(clause);
+    if (half != null) return half;
     return null;
   }
 
   /// المدة اللي المستخدم قالها بنفسه، أو null لو مقلش.
-  /// «نص ساعة» = 30، «ساعتين» = 120، «ساعة ونص» = 90، «45 دقيقة» = 45.
-  /// «الساعة 9» مش مدة (الـ«ال» قبلها).
+  /// "نص ساعة" = 30، "ساعتين" = 120، "ساعة ونص" = 90، "45 دقيقة" = 45.
+  /// "الساعة 9" مش مدة (الـ"ال" قبلها).
   static int? _durationFromClause(String clause) {
     if (clause.contains('نص ساعة') ||
         clause.contains('نصف ساعة') ||
@@ -1088,7 +1232,7 @@ class CommandExecutionRouter {
     return null;
   }
 
-  /// كلمات مش أسماء ناس لو جت بعد «دكتور».
+  /// كلمات مش أسماء ناس لو جت بعد "دكتور".
   static const List<String> _nameStopWords = <String>[
     'عيادة',
     'عياده',
@@ -1132,8 +1276,31 @@ class CommandExecutionRouter {
     'الاسنان',
   ];
 
-  /// اسم الدكتور من الجملة نفسها: «الدكتور محمود» -> محمود. التخصصات
-  /// والكلمات الزمنية مش أسماء، ومحدش بيقول «الدكتور العيادة».
+  /// المكان اللي المستخدم قاله بنفسه: "في شربين"، "في السنتر"، "في البيت".
+  /// مفيش مكان مخترع: من غير "في" + كلمة مش وقت، بيرجع null والشاشة تقول
+  /// "مش محدد" زي ما هي.
+  String? _placeFromClause(String clause) {
+    const stop = {
+      'بكرة', 'بكره', 'النهارده', 'النهاردة', 'امبارح', 'الصبح', 'العصر',
+      'المسا', 'المساء', 'الليل', 'بالليل', 'الاسبوع', 'الأسبوع', 'الشهر',
+      'الساعة', 'الساعه', 'حاجة', 'حاجه', 'حال', 'حالة', 'الحقيقة', 'الواقع',
+      'نفسه', 'نفسها', 'الباقي', 'الأول', 'الاول', 'جنيه', 'دقيقة', 'ساعة',
+    };
+    final re = RegExp(
+        r'(?:^|[\s،,])(?:في|فى)\s+((?:[\u0600-\u06FF]{3,})(?:\s+[\u0600-\u06FF]{2,}){0,2})');
+    for (final m in re.allMatches(clause)) {
+      final words = m.group(1)!.trim().split(RegExp(r'\s+'));
+      while (words.isNotEmpty && stop.contains(words.last)) {
+        words.removeLast();
+      }
+      final place = words.join(' ').trim();
+      if (place.isNotEmpty) return place;
+    }
+    return null;
+  }
+
+  /// اسم الدكتور من الجملة نفسها: "الدكتور محمود" -> محمود. التخصصات
+  /// والكلمات الزمنية مش أسماء، ومحدش بيقول "الدكتور العيادة".
   static String _doctorName(String clause) {
     final m = RegExp(
       r'(?:الدكتور[ةه]?|دكتور[ةه]?|د\.)\s+((?:[\u0600-\u06FF]{2,}[ \t]*){1,2})',
@@ -1153,8 +1320,48 @@ class CommandExecutionRouter {
   /// وقت صلاة قاله) ولا مجرد مكان فاضي بيتحط في الشاشة عشان يختار.
   _ClauseTime _resolveClauseDateTime(
       String clause, DateTime now, Map<String, String>? prayerTimes) {
+    // 0. "بعد ساعتين"، "بعد نص ساعة"، "بعد 20 دقيقة": مدة من دلوقتي،
+    // مش ساعة على الساعة. الرقم والوحدة هما اللي بيحددوها.
+    // "بعد 3 أيام" / "بعد أسبوعين" / "بعد شهر" مش مدة ساعات: دول تواريخ.
+    final dayUnitAfter = RegExp(
+            r'بعد\s*(?:\d{1,2}|نص|ربع)\s*(?:أيام|ايام|يوم|أسبوع|اسبوع|أسابيع|اسابيع|شهر|شهور)')
+        .hasMatch(clause);
+    final rel = dayUnitAfter
+        ? null
+        : RegExp(
+                r'بعد\s+(نص|ربع|ساعتين|ساعه|ساعة|\d{1,2})\s*(ساعتين|ساعه|ساعة|ساعات|دقيقه|دقيقة|دقايق|دقائق)?')
+            .firstMatch(clause);
+    if (rel != null) {
+      final qtyRaw = rel.group(1)!;
+      final unit = rel.group(2) ?? 'ساعة';
+      final qty = switch (qtyRaw) {
+        'نص' => 0.5,
+        'ربع' => 0.25,
+        'ساعتين' => 2.0,
+        'ساعه' || 'ساعة' => 1.0,
+        _ => double.tryParse(qtyRaw) ?? 1.0,
+      };
+      final minutes = unit.contains('ساع')
+          ? (qty * 60).round()
+          : (unit.contains('نص') ? 30 : qty.round());
+      return _ClauseTime(now.add(Duration(minutes: minutes)), true);
+    }
+    // "نص الليل" من غير رقم = 12 بالليل.
+    if (clause.contains('نص الليل') || clause.contains('نصف الليل')) {
+      final midnight = DateTime(now.year, now.month, now.day);
+      final next = midnight.isAfter(now) ? midnight : midnight.add(const Duration(days: 1));
+      return _ClauseTime(next, true);
+    }
+
     // 1. Determine day offset
     var dayOffset = 0;
+    // "يوم 15": يوم الشهر نفسه، الشهر ده لو لسه جاي وإلا اللي بعده.
+    var dayOfMonth = 0;
+    final domMatch = RegExp(r'(?:يوم|في يوم)\s*(\d{1,2})(?!\s*[:.])').firstMatch(clause);
+    if (domMatch != null) {
+      final d = int.tryParse(domMatch.group(1) ?? '') ?? 0;
+      if (d >= 1 && d <= 31) dayOfMonth = d;
+    }
     if (clause.contains('بعد بكرة') ||
         clause.contains('بعد بكره') ||
         clause.contains('ba3d bokra')) {
@@ -1195,8 +1402,50 @@ class CommandExecutionRouter {
       }
     }
 
-    final baseDay =
-        DateTime(now.year, now.month, now.day).add(Duration(days: dayOffset));
+    // الشهر والأسبوع اللي جايين: "بعد أسبوع"، "الشهر الجاي"، "آخر الشهر"،
+    // "أول الشهر الجاي"، "يوم 15 الشهر الجاي".
+    final monthNext = RegExp(
+            r'(?:الشهر\s+(?:ال)?(?:جاي|جاى|جي|قادم)|بعد\s+شهر|شهر\s+من\s+دلوقتي)')
+        .hasMatch(clause);
+    final weekTwo = RegExp(r'(?:بعد\s+(?:أسبوعين|اسبوعين)|أسبوعين|اسبوعين)')
+        .hasMatch(clause);
+    final daysAhead = RegExp(r'بعد\s*(\d{1,2})\s*(?:أيام|ايام|يوم)')
+        .firstMatch(clause);
+    final weekNext = RegExp(
+            r'(?:بعد\s+(?:أسبوع|اسبوع)|(?:الأسبوع|الاسبوع)\s+(?:اللي\s+)?(?:جاي|جاى|جي)|كمان\s+أسبوع)')
+        .hasMatch(clause);
+    final monthEnd = RegExp(r'(?:آخر|اخر|نهاية|نهايه)\s+الشهر').hasMatch(clause);
+    final monthStartNext = RegExp(
+            r'(?:أول|اول)\s+الشهر\s+(?:ال)?(?:جاي|جاى|جي|قادم)')
+        .hasMatch(clause);
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime baseDay;
+    if (monthEnd && monthNext) {
+      baseDay = DateTime(now.year, now.month + 2, 0); // آخر يوم في الشهر الجاي
+    } else if (monthStartNext) {
+      baseDay = DateTime(now.year, now.month + 1, 1); // أول الشهر الجاي
+    } else if (monthEnd) {
+      baseDay = DateTime(now.year, now.month + 1, 0); // آخر الشهر ده
+    } else if (monthNext && dayOffset == 0) {
+      final lastNext = DateTime(now.year, now.month + 2, 0).day;
+      final d = (dayOfMonth > 0 ? dayOfMonth : now.day).clamp(1, lastNext);
+      baseDay = DateTime(now.year, now.month + 1, d);
+    } else if (dayOfMonth > 0 && dayOffset == 0) {
+      final thisMonth = DateTime(now.year, now.month,
+          dayOfMonth.clamp(1, DateTime(now.year, now.month + 1, 0).day));
+      baseDay = thisMonth.isBefore(today)
+          ? DateTime(now.year, now.month + 1,
+              dayOfMonth.clamp(1, DateTime(now.year, now.month + 2, 0).day))
+          : thisMonth;
+    } else if (weekTwo && dayOffset == 0) {
+      baseDay = today.add(const Duration(days: 14));
+    } else if (daysAhead != null && dayOffset == 0) {
+      baseDay = today.add(Duration(days: int.parse(daysAhead.group(1)!)));
+    } else if (weekNext && dayOffset == 0) {
+      baseDay = today.add(const Duration(days: 7));
+    } else {
+      baseDay = today.add(Duration(days: dayOffset));
+    }
 
     // 2. Check Prayer Time Anchor (use defaults if Muslim Mode is off)
     final effectivePrayers = prayerTimes ??
@@ -1221,6 +1470,7 @@ class CommandExecutionRouter {
       'الفجر': 'fajr',
       'فجر': 'fajr',
       'الظهر': 'dhuhr',
+      'الضهر': 'dhuhr',
       'ضهر': 'dhuhr',
       'العصر': 'asr',
       'عصر': 'asr',
@@ -1231,9 +1481,12 @@ class CommandExecutionRouter {
       'عشاء': 'isha',
     };
 
+    // "الساعة 12:05 بعد الضهر" ساعة صريحة، مش "بعد الضهر" بس.
+    final hasExplicitClock = _matchClock(clause) != null;
     for (final entry in prayerKeywords.entries) {
-      if (clause.contains('قبل ${entry.key}') ||
-          clause.contains('بعد ${entry.key}')) {
+      if (!hasExplicitClock &&
+          (clause.contains('قبل ${entry.key}') ||
+              clause.contains('بعد ${entry.key}'))) {
         final pTime = parsePrayer(entry.value);
         if (pTime != null) {
           final isBefore = clause.contains('قبل ${entry.key}');
@@ -1281,10 +1534,14 @@ class CommandExecutionRouter {
       final isAfterNoon = clause.contains('بعد الضهر') ||
           clause.contains('بعد الظهر') ||
           clause.contains('بعد الضحى') ||
-          clause.contains('بعد الضحي');
+          clause.contains('بعد الضحي') ||
+          // "الساعة 5 العصر" بعد ضهر، مش 5 الصبح.
+          clause.contains('العصر') ||
+          // "الساعة 12 الضهر" = 12 بالنهار.
+          RegExp(r'(?:^|\s)(?:الضهر|الظهر)(?:\s|$)').hasMatch(clause);
       final hasMeridiem = isMorning || isExplicitNight || isAfterNoon;
 
-      // «الساعة 5» من غير «الصبح» ولا «بالليل»: مفيش حد بيقصد 5 الصبح،
+      // "الساعة 5" من غير "الصبح" ولا "بالليل": مفيش حد بيقصد 5 الصبح،
       // فالساعات من 1 لـ 7 معناها بعد الضهر. من 8 لـ 11 بنميل للصبح لو
       // لسه وقتنا قبل الضهر، وإلا بالليل. وكلها بتتعلّم تخمين عشان تطلع
       // بالبرتقالي في الشاشة وتتغيّر بلمسة واحدة.
@@ -1344,15 +1601,188 @@ class CommandExecutionRouter {
           guess: guessed);
     }
 
+    // 3.4 رقم لوحده بعد كلمة يوم = ساعة: "بكرة 8"، "النهاردة 6". تخمين،
+    // والشاشة بتعرضه بالبرتقالي.
+    final bareAfterDay = RegExp(
+            r'(?:بكرة|بكره|النهاردة|النهارده)\s*(\d{1,2})(?![\d:.])')
+        .firstMatch(clause);
+    if (bareAfterDay != null) {
+      final h = int.tryParse(bareAfterDay.group(1) ?? '') ?? 0;
+      if (h >= 1 && h <= 23) {
+        final am = DateTime(baseDay.year, baseDay.month, baseDay.day, h);
+        final pm = am.add(const Duration(hours: 12));
+        final at = h <= 7 ? pm : (pm.isAfter(now) ? pm : am);
+        return _ClauseTime(at, true, guess: true);
+      }
+    }
+
+    // 3.5 "ميعاد العصر" من غير ساعة: وقت الصلاة نفسه، مش وقت مخترع.
+    for (final entry in prayerKeywords.entries) {
+      if (clause.contains('بعد ${entry.key}') ||
+          clause.contains('قبل ${entry.key}')) {
+        continue;
+      }
+      if (clause.contains(entry.key)) {
+        final pTime = parsePrayer(entry.value);
+        if (pTime != null) return _ClauseTime(pTime, true);
+      }
+    }
+
     // 4. مفيش وقت في كلام المستخدم: بنرجّع مكان فاضي (بداية اليوم المستهدف)
-    // ومش «وقت» — الشاشة بتقول «مش محدد» والمستخدم هو اللي يختار. مفيش
+    // ومش "وقت" — الشاشة بتقول "مش محدد" والمستخدم هو اللي يختار. مفيش
     // now + ساعتين ولا 18:00 ثابتة تتحسب كأنه قالها.
     return _ClauseTime(
         DateTime(baseDay.year, baseDay.month, baseDay.day), false);
   }
 
+  /// قاعدة التكرار من الكلام: "كل يوم"، "كل أسبوع"، "كل شهر"، "كل سبت".
+  String? _recurrenceRuleFromClause(String clause, DateTime start) {
+    if (RegExp(r'(كل يوم|يوميا|يوميًا|كل يومين)').hasMatch(clause)) {
+      return 'daily';
+    }
+    if (RegExp(r'(كل اسبوع|كل أسبوع|اسبوعيا|أسبوعيًا|كل جمعة|كل خميس)')
+        .hasMatch(clause)) {
+      return 'weekly';
+    }
+    if (RegExp(r'(كل شهر|شهريا|شهريًا|يوم\s+\d{1,2}\s+كل شهر)')
+        .hasMatch(clause)) {
+      return 'monthly';
+    }
+    return null;
+  }
+
+  /// "قبلها بأسبوع" -> 10080 دقيقة. بيرجع null لو الوحدة مش معروفة.
+  int? _reminderOffsetBefore(String clause) {
+    final m = RegExp(
+            r'(?:بأسبوع|باسبوع|أسبوع|اسبوع|بيوم|يوم|بشهر|شهر|بساعة|بساعه|ساعتين)')
+        .firstMatch(clause);
+    final unit = m?.group(0) ?? '';
+    if (unit.contains('أسبوع') || unit.contains('اسبوع')) return 7 * 24 * 60;
+    if (unit.contains('شهر')) return 30 * 24 * 60;
+    if (unit.contains('ساعتين')) return 120;
+    if (unit.contains('ساعة') || unit.contains('ساعه')) return 60;
+    if (unit.contains('يوم')) return 24 * 60;
+    return null;
+  }
+
+  /// نفس الحاجة مرتين في نفس الكلام: بتتسجل مرة واحدة، والرد بيقول إيه
+  /// اللي اتدمج، عشان لو دفع مرتين فعلاً يقول ونسجلها.
+  String? _mergeDuplicates(
+      List<ParsedEventItem> events, List<ParsedTransactionItem> txs) {
+    final notes = <String>[];
+    final seenEvents = <String>{};
+    final keptEvents = <ParsedEventItem>[];
+    for (final e in events) {
+      final key = '${e.title}|${e.startTime.year}-${e.startTime.month}-${e.startTime.day} ${e.startTime.hour}:${e.startTime.minute}';
+      if (seenEvents.add(key)) {
+        keptEvents.add(e);
+      } else {
+        notes.add('سجلت ميعاد واحد: ${e.title} — قلت نفس الحاجة مرتين');
+      }
+    }
+    events
+      ..clear()
+      ..addAll(keptEvents);
+
+    final seenTx = <String>{};
+    final keptTx = <ParsedTransactionItem>[];
+    for (final t in txs) {
+      final key =
+          '${t.type}|${t.amount.toStringAsFixed(2)}|${t.transactionDate.year}-${t.transactionDate.month}-${t.transactionDate.day}';
+      if (seenTx.add(key)) {
+        keptTx.add(t);
+      } else {
+        notes.add('سجلت ${t.amount.toStringAsFixed(t.amount == t.amount.roundToDouble() ? 0 : 2)} مرة واحدة — قلت نفس الحاجة مرتين');
+      }
+    }
+    txs
+      ..clear()
+      ..addAll(keptTx);
+    return notes.isEmpty ? null : notes.join('، ');
+  }
+
+  /// تصحيح في نفس المونولوج. بيرجع true لو اتعالج، عشان الجملة ما تتحولش
+  /// لحاجة جديدة.
+  bool _applyCorrectionClause(
+    String clause,
+    List<ParsedEventItem> events,
+    List<ParsedTransactionItem> txs,
+    List<ParsedDebtItem> debts,
+    DateTime now,
+  ) {
+    final c = digitsForSpokenNumbers(clause);
+    final isFix = RegExp(r'(?:^|\s)(?:لأ|لا|مش|خلّيها|خليها|بدلها|قصدي|يعني)')
+        .hasMatch(c.trim());
+    if (!isFix) return false;
+
+    // "قصدي محمد": الاسم الصح بدل الغلط في آخر ميعاد.
+    final nameFix = RegExp(r'قصدي\s+([\u0621-\u064A]{3,})').firstMatch(c);
+    if (nameFix != null && events.isNotEmpty) {
+      final name = nameFix.group(1)!;
+      final last = events.removeLast();
+      events.add(last.copyWith(
+          title: last.title.replaceAll(
+              RegExp(r'(مع الدكتور|الدكتور|دكتور)\s+\S+$'), 'الدكتور $name')));
+      return true;
+    }
+
+    // ساعة: "خلّيها 9" — نفس النهار ونفس الصبح/بالليل بتاع الوقت القديم.
+    final clock = RegExp(r'(?:خلّيها|خليها|الساعة|الساعه)\s*(\d{1,2})(?!\d)')
+        .firstMatch(c);
+    final onlyNumber = RegExp(r'^(?:لأ|لا|مش|خلّيها|خليها)?\s*(\d{1,2})\s*$').firstMatch(c.trim());
+    final hourRaw = clock?.group(1) ?? onlyNumber?.group(1);
+    if (hourRaw != null && events.isNotEmpty && int.parse(hourRaw) <= 23) {
+      final h = int.parse(hourRaw);
+      final last = events.removeLast();
+      final old = last.startTime;
+      final keepPm = old.hour >= 12;
+      var hour = h;
+      if (keepPm && h < 12) hour = h + 12;
+      if (!keepPm && h == 12) hour = 0;
+      events.add(last.copyWith(
+        startTime: DateTime(old.year, old.month, old.day, hour, old.minute),
+      ));
+      return true;
+    }
+
+    // مبلغ: "لأ مش 200 خلّيها 250".
+    final amtFix = RegExp(r'(?:خلّيها|خليها)\s*(\d+(?:[.,]\d+)?)').firstMatch(c);
+    // "خدت من كريم 200، لأ مش 200 خلّيها 250": التصحيح بيمسك الدين مش حركة.
+    if (amtFix != null && txs.isEmpty && debts.isEmpty) {
+      // تصحيح مبلغ أول مرة: الحركة نفسها بتتسجل بالمبلغ الصح.
+      final v = double.tryParse(amtFix.group(1)!.replaceAll(',', '.'));
+      if (v != null && v > 0) {
+        final isIncome = RegExp(r'(قبضت|دخل|جالي)').hasMatch(c);
+        txs.add(ParsedTransactionItem(
+          type: isIncome ? 'income' : 'expense',
+          amount: v,
+          category: isIncome ? 'دخل' : 'مصروف',
+          note: _cleanClauseNote(c),
+        ));
+        return true;
+      }
+    }
+    if (amtFix != null && txs.isEmpty && debts.isNotEmpty) {
+      final v = double.tryParse(amtFix.group(1)!.replaceAll(',', '.'));
+      if (v != null && v > 0) {
+        final last = debts.removeLast();
+        debts.add(last.copyWith(amount: v));
+        return true;
+      }
+    }
+    if (amtFix != null && txs.isNotEmpty) {
+      final v = double.tryParse(amtFix.group(1)!.replaceAll(',', '.'));
+      if (v != null) {
+        final last = txs.removeLast();
+        txs.add(last.copyWith(amount: v));
+        return true;
+      }
+    }
+    return false;
+  }
+
   void _parseSingleClause({
-    required String clause,
+    required String rawClause,
     required DateTime now,
     required Map<String, String>? prayerTimes,
     required EducationStage stage,
@@ -1360,7 +1790,10 @@ class CommandExecutionRouter {
     required List<ParsedTransactionItem> txs,
     required List<ParsedDebtItem> debts,
     required List<ParsedCommitmentItem> commitments,
+    DateTime? contextDay,
   }) {
+    // الأرقام زي ما بتتقال: "خمسين"، "ألفين ومية"، "تلات تلاف".
+    final clause = digitsForSpokenNumbers(rawClause);
     // Gam'eya with a month count is a recurring monthly commitment.
     if (_tryParseGameyaCommitment(clause, now, commitments)) return;
     // "دفعت تمن التليفون 12000 بالتقسيط على 12 شهر": قسط شهري + مصروف النهاردة.
@@ -1387,34 +1820,71 @@ class CommandExecutionRouter {
         clause.contains('أسنان') ||
         clause.contains('doctor');
 
-    final isWork = clause.contains('شغل') ||
-        clause.contains('شفت') ||
-        clause.contains('دوام') ||
-        clause.contains('اجتماع') ||
-        clause.contains('work');
+    // "الشغل" كلمة بتتقال في الفلوس كتير ("قبضت من الشغل"، "روحت الشغل").
+    // عشان تبقى ميعاد لازم شكل ميعاد: ساعة أو يوم أو "اجتماع".
+    final hasWhen = _matchClock(clause) != null ||
+        RegExp(r'(بكرة|بكره|النهارده|النهاردة|بعد بكرة|يوم\s*\d|السبت|الأحد|الاحد|الاتنين|الثلاثاء|التلات|الأربع|الاربع|الخميس|الجمعة|الجمعه|الجاي|الجاية)')
+            .hasMatch(clause);
+    final isWork = clause.contains('اجتماع') ||
+        ((clause.contains('شغل') ||
+                clause.contains('شفت') ||
+                clause.contains('دوام') ||
+                clause.contains('work')) &&
+            hasWhen);
     final isStudy = clause.contains('مذاكرة') ||
         clause.contains('مذاكره') ||
         clause.contains('هذاكر') ||
         clause.contains('مراجعة') ||
         clause.contains('مراجعه') ||
         clause.contains('mozakra');
-    final isGeneralAppt = clause.contains('ميعاد') ||
+    // إجراء طبي بدون كلمة "دكتور": "عندي حقنة الساعة 12". بنكتب اسمه زي ما قاله.
+    final medicalWord = RegExp(
+            r'(حقنة|حقنه|تحليل|تحاليل|علاج|دواء|دوا|أشعة|اشعة|سونار|تطعيم|فحص|عملية)')
+        .firstMatch(clause)
+        ?.group(1);
+    final isExam = RegExp(r'(امتحان|إمتحان|اختبار|كويز|كويز)').hasMatch(clause);
+    final isReminder = RegExp(r'(فكرني|فكّرني|ذكرني|ذكّرني|افتكرني)').hasMatch(clause);
+    // "فكرني بيهم" / "ذكرني بحاجة": مفيش حاجة تتسجل، فالسؤال أحسن من
+    // ميعاد عنوانه "بيهم".
+    final reminderTitle = isReminder ? _reminderTitle(clause) : null;
+    final reminderIsReal = reminderTitle != null &&
+        reminderTitle != 'تذكير' &&
+        !RegExp(r'^ب?(?:يهم|يه|ها|هم|حاجة|حاجه|كذا|موضوع|حاجات|شي|اللي|الي|كده)(?:\s|$)')
+            .hasMatch(reminderTitle);
+    // "صرفت 200 على الدوا" مصروف، مش ميعاد. الدوا ميعاد بس لو فيه وقت.
+    final medicalIsAppt =
+        medicalWord != null && !RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause);
+    final isGeneralAppt = medicalIsAppt ||
+        isExam ||
+        (isReminder && reminderIsReal) ||
+        clause.contains('ميعاد') ||
         clause.contains('موعد') ||
+        clause.contains('حجزت') ||
+        RegExp(r'(احجزلي|احجزلى|احجز\s)').hasMatch(clause) ||
+        RegExp(r'(تجديد|رخصة|رخصه|استخراج)').hasMatch(clause) ||
         clause.contains('مشوار') ||
         clause.contains('مقابلة') ||
         clause.contains('مقابله') ||
         clause.contains('تمرين') ||
-        clause.contains('سفر');
+        (clause.contains('سفر') &&
+            !RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause)) ||
+        // "فرح بنت خالتي الساعة 8": مناسبة بوقت، بتتسجل ميعاد.
+        (RegExp(r'(فرح|عزومة|عزومه|سبوع|كتب\s+كتاب)').hasMatch(clause) &&
+            hasWhen &&
+            !RegExp(r'(صرفت|دفعت|اشتريت)').hasMatch(clause));
 
     if (isClass || isDoctor || isWork || isStudy || isGeneralAppt) {
       final resolvedTime = _resolveClauseDateTime(clause, now, prayerTimes);
       final startTime = resolvedTime.at;
       // المدة اللي قالها بنفسه. لو مقلش: مفيش 45 ولا 60 — الشاشة تسأله.
       final statedDuration = _durationFromClause(clause);
+      // المكان اللي قاله بنفسه ("في شربين")، عشان الشاشة ما تقولش "مش محدد"
+      // وهو قاله. لو مقلش، بيفضل null.
+      final saidPlace = _placeFromClause(clause);
       final eventsBefore = events.length;
 
       if (isClass) {
-        // مفيش «مادة دراسية» افتراضية: لو مقلش المادة، العنوان يبقى «حصة» بس.
+        // مفيش "مادة دراسية" افتراضية: لو مقلش المادة، العنوان يبقى "حصة" بس.
         var subject = '';
         if (clause.contains('فيزيا') || clause.contains('physics'))
           subject = 'فيزياء';
@@ -1434,7 +1904,7 @@ class CommandExecutionRouter {
         if (clause.contains('احياء') || clause.contains('أحياء'))
           subject = 'أحياء';
 
-        // كلمة المستخدم بتغلب: لو قال «محاضرة» أو «حصة» بنسيبها زي ما قال.
+        // كلمة المستخدم بتغلب: لو قال "محاضرة" أو "حصة" بنسيبها زي ما قال.
         // لو مقلش، بنستخدم كلمة مرحلته: محاضرة للجامعة، كورس للخريج، حصة للمدرسة.
         final vocab = StageVocabulary.forStage(stage);
         final saidLecture =
@@ -1448,6 +1918,7 @@ class CommandExecutionRouter {
           title: subject.isEmpty ? sessionWord : '$sessionWord $subject',
           category: 'class_lesson',
           subjectName: subject.isEmpty ? null : subject,
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1468,11 +1939,11 @@ class CommandExecutionRouter {
         else if (clause.contains('أطفال') || clause.contains('اطفال'))
           specialty = 'أطفال';
 
-        // اسم الدكتور جزء من الميعاد: «الدكتور محمود» مش «موعد كشف طبي».
+        // اسم الدكتور جزء من الميعاد: "الدكتور محمود" مش "موعد كشف طبي".
         // التخصص بيفضل تلميح جنبه، مش بديل عن الاسم.
         final doctorName = _doctorName(clause);
-        // العنوان من كلامه: الاسم لو قاله، والتخصص لو قاله، وإلا «موعد» بس.
-        // مفيش «كشف طبي وعيادة» ولا «العيادة» من عندنا.
+        // العنوان من كلامه: الاسم لو قاله، والتخصص لو قاله، وإلا "موعد" بس.
+        // مفيش "كشف طبي وعيادة" ولا "العيادة" من عندنا.
         final title = doctorName.isNotEmpty
             ? 'موعد مع الدكتور $doctorName${specialty.isNotEmpty ? ' - $specialty' : ''}'
             : (specialty.isNotEmpty ? 'موعد دكتور $specialty' : 'موعد');
@@ -1480,7 +1951,7 @@ class CommandExecutionRouter {
           title: title,
           category: 'appointment',
           instructorOrPlace:
-              doctorName.isNotEmpty ? 'الدكتور $doctorName' : null,
+              doctorName.isNotEmpty ? 'الدكتور $doctorName' : saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1490,6 +1961,7 @@ class CommandExecutionRouter {
         events.add(ParsedEventItem(
           title: clause.contains('اجتماع') ? 'اجتماع عمل' : 'موعد عمل وشفت',
           category: 'appointment',
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1502,6 +1974,7 @@ class CommandExecutionRouter {
         events.add(ParsedEventItem(
           title: 'جلسة مذاكرة وتركيز',
           category: 'study_session',
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1509,13 +1982,26 @@ class CommandExecutionRouter {
         ));
       } else {
         events.add(ParsedEventItem(
-          // لو قال «موعد» بنكتب «موعد»، مش «مشوار وميعاد شخصي».
-          title: clause.contains('تمرين')
+          // لو قال "موعد" بنكتب "موعد"، مش "مشوار وميعاد شخصي".
+          title: medicalIsAppt && medicalWord != null
+              ? medicalWord
+              : isExam
+              ? 'امتحان'
+              : (isReminder && reminderIsReal ? reminderTitle : null) ??
+                  (clause.contains('تمرين')
               ? 'موعد تمرين ورياضة'
               : (clause.contains('مقابلة') || clause.contains('مقابله')
                   ? 'مقابلة هامة'
-                  : (clause.contains('موعد') ? 'موعد' : 'مشوار وميعاد شخصي')),
+                  : (RegExp(r'(?:فرح|عزومة|عزومه|سبوع|كتب\s+كتاب)\s+([\u0621-\u064A ]{2,22})')
+                              .firstMatch(clause)
+                              ?.group(0)
+                              ?.replaceAll(RegExp(r'\s*(?:الساعة|الساعه).*$'), '')
+                              .trim() ??
+                          (clause.contains('موعد') || clause.contains('ميعاد')
+                              ? 'موعد'
+                              : 'مشوار وميعاد شخصي')))),
           category: 'appointment',
+          instructorOrPlace: saidPlace,
           startTime: startTime,
           durationMinutes: statedDuration ?? 0,
           durationNeedsConfirm: statedDuration == null,
@@ -1523,7 +2009,7 @@ class CommandExecutionRouter {
         ));
       }
 
-      // الوقت مش من كلامه (مفيش ساعة، أو «بكرة» من غير ساعة، أو ساعة مش
+      // الوقت مش من كلامه (مفيش ساعة، أو "بكرة" من غير ساعة، أو ساعة مش
       // مقروءة): يتساب للمستخدم يختاره في شاشة المراجعة، بدل ما نخترع وقت
       // ونبعته كأنه صح.
       if ((!resolvedTime.fromUser || resolvedTime.guess) &&
@@ -1532,18 +2018,62 @@ class CommandExecutionRouter {
             events.last.copyWith(timeNeedsConfirm: true);
       }
 
-      // Only continue to check money inside this same clause if it explicitly mentions currency ("جنيه" / "egp")
-      if (!RegExp(r'(?:جنيه|جنية|geneh|egp|ج\.م)', caseSensitive: false)
-          .hasMatch(clause)) {
-        return;
-      }
+      // الفلوس جوه جملة فيها ميعاد: لازم علامة فلوس واضحة، مش أي رقم.
+      // "ميعاد الساعة 5" مفيش فيه فلوس، "ميعاد 8 ونص بـ 80" فيه.
+      final moneyMarker = RegExp(
+              r'(?:جنيه|جنية|geneh|egp|ج\.م|دولار|ريال|يورو|درهم)',
+              caseSensitive: false)
+          .hasMatch(clause) ||
+          RegExp(r'(?:^|\s)(?:بـ|ب)\s*\d').hasMatch(clause) ||
+          RegExp(r'(?:دفعت|صرفت|اشتريت|قبضت|دخل|خدت|حجزت|اصرف|أصرف)').hasMatch(clause);
+      if (!moneyMarker) return;
     }
 
     // -------------------------------------------------------------------------
     // B. Financial & Debt Patterns inside this isolated clause
     // -------------------------------------------------------------------------
+    // "لأ مش 200 خلّيها 250" تصحيح، مش حركة جديدة.
+    if (RegExp(r'^(?:لأ|لا|مش)\s').hasMatch(clause.trim()) &&
+        (clause.contains('خلّيها') || clause.contains('خليها'))) {
+      return;
+    }
+    // "باقي عليه 150" بيعدّ اللي فاضل، مش مصروف.
+    if (RegExp(r'باقي\s+علي(?:ه|ها|هم|هما)').hasMatch(clause)) return;
+    // "من 100 لـ200" / "20 أو 21": مدى أو اختيار، مش مبلغ ولا يوم. بنسأل.
+    if (RegExp(r'\d+\s*(?:لـ|ل\b|الى|إلى|-)\s*\d+|\d+\s*أو\s*\d+')
+        .hasMatch(clause)) {
+      return;
+    }
+    // "يعني المجموع 100": بيعدّ اللي اتقال، مش مصروف جديد.
+    if (txs.isNotEmpty &&
+        RegExp(r'(?:المجموع|الاجمالي|الإجمالي|كده\s+يبقى|يبقى\s+كده)')
+            .hasMatch(clause)) {
+      return;
+    }
     final amount = _extractClauseAmount(clause);
     if (amount <= 0) return;
+    // "قسط العربية 1200 آخر الشهر": التزام بمبلغ وتاريخ استحقاق، مش مصروف.
+    final isDueThing = RegExp(
+            r'(قسط|اقساط|أقساط|تأمين|تامين|التزام|ايجار|إيجار|فاتورة|فاتوره|جمعية|جمعيه)')
+        .hasMatch(clause);
+    final paidNow = RegExp(r'(دفعت|سددت|سلمت)').hasMatch(clause);
+    final hasDueDate = RegExp(
+            r'(بكرة|بكره|بعد|الشهر|شهر|آخر|اخر|أول|اول|يوم|النهاردة|النهارده|الجمعة|الجمعه|الخميس|السبت|الأحد|الاحد|الاتنين|التلات|الأربع|الاربع)')
+        .hasMatch(clause);
+    if (isDueThing && !paidNow && (hasDueDate || contextDay != null)) {
+      final t = hasDueDate
+          ? _resolveClauseDateTime(clause, now, prayerTimes)
+          : _ClauseTime(contextDay!, true);
+      final title = _cleanClauseNote(clause);
+      commitments.add(ParsedCommitmentItem(
+        title: title.isEmpty ? 'التزام' : title,
+        type: 'installment',
+        monthlyAmount: amount,
+        totalMonths: 1,
+        dueDay: t.at.day,
+      ));
+      return;
+    }
 
     // 1. Repayments: "أحمد رجعلي 300 جنيه" or "سددت لمحمد 200"
     if (clause.contains('رجعلي') ||
@@ -1672,9 +2202,50 @@ class CommandExecutionRouter {
         clause.contains('فاتوره') ||
         clause.contains('sarft');
 
+    // "أديت/سلفت" = فلوس خرجت من إيده لحد، "خدت من/استلفت من" = فلوس دخلت
+    // وعليها دين. الاتنين ديون مش مصروف ولا إيراد.
+    final lendsTo = RegExp(r'(?:أديت|اديت|سلفت|سلفته)\s').hasMatch(clause);
+    final borrowsFrom = RegExp(r'(?:خدت|أخدت|اخدت|استلفت)\s+(?:من\s+)?')
+            .hasMatch(clause) &&
+        (clause.contains('من ') ||
+            clause.contains('استلفت') ||
+            // "وخدت منها 300": ضمير على آخر شخص اتكلم عنه.
+            RegExp(r'خدت\s+من(?:ها|ه|هم|هما)').hasMatch(clause));
+    if (lendsTo) {
+      final name = _extractPersonName(clause, ['أديت', 'اديت', 'سلفت', 'لـ', 'ل']);
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'lent_to_them',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+    if (borrowsFrom) {
+      final name = _extractPersonName(clause, ['من', 'استلفت من', 'استلفت']);
+      debts.add(ParsedDebtItem(
+        personName: name,
+        direction: 'borrowed_from_them',
+        amount: amount,
+        note: _cleanClauseNote(clause),
+      ));
+      return;
+    }
+
     final isExplicitIncome = clause.contains('قبضت') ||
+        clause.contains('رجعت') ||
+        clause.contains('رجعلي') ||
+        clause.contains('رجعلى') ||
+        clause.contains('استرجعت') ||
+        clause.contains('دخل') ||
+        clause.contains('دخلت') ||
+        clause.contains('وارد') ||
+        clause.contains('إيراد') ||
+        clause.contains('ايراد') ||
         clause.contains('جالي') ||
         clause.contains('جايلي') ||
+        clause.contains('جاتلي') ||
+        clause.contains('جاتلى') ||
         clause.contains('كسبت') ||
         clause.contains('اتحولي') ||
         clause.contains('بعتلي') ||
@@ -1692,6 +2263,7 @@ class CommandExecutionRouter {
       txs.add(ParsedTransactionItem(
         type: 'income',
         amount: amount,
+        currency: _extractCurrency(clause),
         category: fromName != null ? 'تحصيل وإيرادات' : 'إيراد',
         note: note,
       ).withDayFromText(clause, now: now));
@@ -1703,6 +2275,7 @@ class CommandExecutionRouter {
     txs.add(ParsedTransactionItem(
       type: 'expense',
       amount: amount,
+      currency: _extractCurrency(clause),
       category: category,
       note: _cleanClauseNote(clause),
     ).withDayFromText(clause, now: now));
@@ -1716,12 +2289,24 @@ class CommandExecutionRouter {
     if (currMatch != null) {
       return double.tryParse(currMatch.group(1) ?? '0') ?? 0.0;
     }
-    // Remove explicit clock numbers before falling back to bare digits
-    final withoutClock = clause.replaceAll(
-      RegExp(r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*\d{1,2}(?:[:.]\d{2})?',
-          caseSensitive: false),
-      '',
-    );
+    // الساعة ويوم الشهر والتاريخ مش فلوس: بنشيلهم قبل ما نلمس أي رقم.
+    final withoutClock = clause
+        .replaceAll(
+          RegExp(r'(?:الساع[ةه]|ساع[ةه]|el\s*sa3a|sa3a)\s*\d{1,2}(?:[:.]\d{2})?',
+              caseSensitive: false),
+          '',
+        )
+        .replaceAll(RegExp(r'(?<![\d.])\d{1,2}\s*[:.]\s*\d{2}(?![\d.])'), '')
+        .replaceAll(
+          RegExp(r'(?:يوم|في يوم|تاريخ)\s*\d{1,2}(?:\s*[/-]\s*\d{1,2}(?:\s*[/-]\s*\d{2,4})?)?'),
+          '',
+        )
+        .replaceAll(
+          RegExp(
+              r'(?<![\d.])\d{1,2}\s*(?:الصبح|العصر|بالليل|باليل|بليل|الليل|الضهر|الظهر|بعد الضهر|بعد الظهر|الفجر|المغرب|العشا|العشاء|مساء|صباحا|صباحاً)'),
+          '',
+        )
+        .replaceAll(RegExp(r'(?<![\d.])\d{1,2}\s*(?:ونص|ونصف|وربع)(?![\d.])'), '');
     final bareMatch =
         RegExp(r'(?:^|\s)(\d+(?:\.\d+)?)(?=\s|$)').firstMatch(withoutClock);
     if (bareMatch != null) {
@@ -1782,16 +2367,66 @@ class CommandExecutionRouter {
     return 'مصروفات عامة';
   }
 
+  /// عنوان التذكير من كلامه نفسه: "فكرني أدفع الكهربا" -> "أدفع الكهربا".
+  String _reminderTitle(String clause) {
+    final m = RegExp(
+            r'(?:فكرني|فكّرني|ذكرني|ذكّرني|افتكرني)\s*(?:إن|ان|بـ)?\s*(.{2,40})')
+        .firstMatch(clause);
+    var body = (m?.group(1) ?? '').trim();
+    body = body
+        .replaceAll(
+            RegExp(
+                r'(?:بكرة|بكره|النهارده|النهاردة|الساع[ةه]\s*\d{1,2}(?:[:.]\d{2})?|\d{1,2}\s*[:.]\s*\d{2}|بعد\s+(?:نص|ربع|ساعتين|ساعه|ساعة|\d{1,2})\s*(?:ساعتين|ساعه|ساعة|ساعات|دقيقه|دقيقة|دقايق|دقائق)?|\d{1,2}\s*(?:الصبح|العصر|بالليل|بليل|الظهر|بعد الضهر))'),
+            '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    // الحشو في أول العنوان: "فكرني... آه فكرني أدفع الكهربا" -> "أدفع الكهربا".
+    body = body
+        .replaceAll(
+            RegExp(
+                r'^(?:[.\u2026،,\s]+|آه\s+|أه\s+|يعني\s+|بص\s+|بقولك\s+(?:إيه|ايه)?\s*|يا\s+سيدي\s+|طيب\s+|خلاص\s+|المهم\s+)+'),
+            '')
+        .replaceAll(RegExp(r'^(?:فكرني|فكّرني|ذكرني|ذكّرني)\s*'), '')
+        .trim();
+    if (body.isEmpty) return 'تذكير';
+    return body.length > 40 ? body.substring(0, 40) : body;
+  }
+
+  /// عملة الجملة زي ما قالها. الافتراضي جنيه، بس "دولار" مش جنيه.
+  String _extractCurrency(String clause) {
+    if (RegExp(r'دولار|dollar|usd', caseSensitive: false).hasMatch(clause)) {
+      return 'USD';
+    }
+    if (RegExp(r'ريال|riyal|sar', caseSensitive: false).hasMatch(clause)) {
+      return 'SAR';
+    }
+    if (RegExp(r'يورو|euro|eur', caseSensitive: false).hasMatch(clause)) {
+      return 'EUR';
+    }
+    if (RegExp(r'درهم|aed', caseSensitive: false).hasMatch(clause)) {
+      return 'AED';
+    }
+    return 'EGP';
+  }
+
+  /// الملاحظة اللي بتتحفظ: من غير الكلمة اللي المحادثة كتبتها (سجل مصروف…)،
+  /// ومن غير المبلغ والعملة. \b مش بيتعامل مع العربي، فبنستخدم حدود أرقام.
   String _cleanClauseNote(String clause) {
     if (clause.contains('جمعية') || clause.contains('جمعيه'))
       return 'دفع جمعية';
     var clean = clause
+        .replaceFirst(
+            RegExp(r'^(?:سجل|سجّل|ضيف|أضف|اضف)\s+(?:مصروف|دخل|موعد|ميعاد)\s*'),
+            '')
         .replaceAll(
-            RegExp(r'\b\d+(?:\.\d+)?\s*(?:جنيه|جنية|geneh|egp|ج\.م)?\b',
+            RegExp(
+                r'(?<![\d.])[\d]+(?:[.,][\d]+)?\s*(?:جنيه|جنية|geneh|egp|ج\.م|دولار|ريال|يورو|درهم)?',
                 caseSensitive: false),
             '')
-        .replaceAll(RegExp(r'^(?:هو|و|صرفت|دفعت|اشتريت|على|في)\s+'), '')
+        .replaceAll(RegExp(r'^(?:هو|و|صرفت|دفعت|اشتريت|على|في|سجل|سجّل)\s+'), '')
+        .replaceAll(RegExp(r'(?:الساع[ةه]|ساع[ةه])'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll(RegExp(r'^[بـ\s]+|[بـ\s]+$'), '')
         .trim();
     if (clean.isEmpty) return clause;
     return clean;
@@ -1886,8 +2521,8 @@ class _ClauseTime {
   /// كلامه وده مجرد مكان فاضي لحد ما يختار.
   final bool fromUser;
 
-  /// true = الوقت مقروء بس فيه تخمين: «12» من غير ص/م، أو ساعة من 1 لـ 11
-  /// من غير «الصبح». الشاشة بتعرضه وتتأكد منه بدل ما تمشي عليه كأنه مؤكد.
+  /// true = الوقت مقروء بس فيه تخمين: "12" من غير ص/م، أو ساعة من 1 لـ 11
+  /// من غير "الصبح". الشاشة بتعرضه وتتأكد منه بدل ما تمشي عليه كأنه مؤكد.
   final bool guess;
 
   const _ClauseTime(this.at, this.fromUser, {this.guess = false});

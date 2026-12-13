@@ -105,7 +105,7 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
             title: const Text('🎉 مبروك! فكرة Pro اتفعّلت'),
             content: Text(
               'اشتراكك اتفعّل لمدة $durationDays يوم'
-              '${expiresAtStr.isNotEmpty ? " (حتى $expiresAtStr)" : ""}.\n\nاستمتع بـ500 رسالة مساعد في الشهر، والردود الصوتية، ومكالمات التذكير، وخارطة المهارات.',
+              '${expiresAtStr.isNotEmpty ? " (حتى $expiresAtStr)" : ""}.\n\nاستمتع بـ200 رسالة مساعد في الشهر، والردود الصوتية، ومكالمات التذكير، وخارطة المهارات.',
               style: const TextStyle(fontFamily: 'Cairo'),
             ),
             actions: [
@@ -265,9 +265,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen> {
                       _FeatureRow(
                         icon: CupertinoIcons.waveform,
                         color: Color(0xFF007AFF),
-                        title: 'المساعد الذكي: 500 رسالة في الشهر',
+                        title: 'المساعد الذكي: 200 رسالة في الشهر',
                         subtitle:
-                            'الباقة المجانية فيها 60 رسالة في الشهر، وPro بتوصلها لـ500',
+                            'الباقة المجانية فيها 30 رسالة في الشهر، وPro بتوصلها لـ200',
                       ),
                       Divider(height: 20, thickness: 0.7),
                       _FeatureRow(
@@ -692,7 +692,7 @@ class _ProActiveScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '500 رسالة مساعد في الشهر، ومكالمات تذكير. كل حاجة تانية (المصاريف والمواعيد والموجز والخزنة والمزامنة) متاحة لكل الحسابات.',
+                  '200 رسالة مساعد في الشهر، ومكالمات تذكير. كل حاجة تانية (المصاريف والمواعيد والموجز والخزنة والمزامنة) متاحة لكل الحسابات.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontFamily: 'Cairo',

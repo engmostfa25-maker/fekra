@@ -26,6 +26,7 @@ class AgendaEventTile extends StatelessWidget {
     final color = switch (event.source) {
       EventSource.workHours => const Color(0xFF5856D6),
       EventSource.prayer => const Color(0xFF10B981),
+      EventSource.meal => const Color(0xFFF59E0B),
       EventSource.user => agendaEventColor(event.type),
     };
     return InkWell(

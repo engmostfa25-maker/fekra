@@ -109,7 +109,7 @@ String templateAmountText(dynamic value) {
   return value?.toString() ?? '';
 }
 
-/// نوع الميعاد المحفوظ في القالب بيرجع لنوعه، ولو مش معروف بيرجع «شخصي».
+/// نوع الميعاد المحفوظ في القالب بيرجع لنوعه، ولو مش معروف بيرجع "شخصي".
 EventType eventTypeFromName(String? name) => EventType.values.firstWhere(
       (e) => e.name == (name ?? ''),
       orElse: () => EventType.personal,

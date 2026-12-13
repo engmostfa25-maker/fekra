@@ -134,8 +134,8 @@ class BankNotificationService {
 
   // Amount before currency (Arabic style) or currency before amount
   // (English style: "EGP 1,250.00").
-  // (?![\\p{L}]): العملة لازم تكون كلمة لوحدها. «500 جمعية» كانت بتتقرا
-  // 500 جم، و«5 LEFT» كانت بتتقرا 5 LE.
+  // (?![\\p{L}]): العملة لازم تكون كلمة لوحدها. "500 جمعية" كانت بتتقرا
+  // 500 جم، و"5 LEFT" كانت بتتقرا 5 LE.
   static final _amountRe =
       RegExp('($_num)\\s*(?:$_cur)(?![\\p{L}])', unicode: true);
   static final _amountRe2 =
@@ -181,7 +181,7 @@ class BankNotificationService {
   );
 
   /// الأرقام الهندية (١٢٠٠) والفاصلة العربية بتتحول لأرقام عادية. قبل كده
-  /// «تم خصم ١٢٠٠ جنيه» كانت بتتجاهل وماحدش بيعرف إن في عملية فاتت.
+  /// "تم خصم ١٢٠٠ جنيه" كانت بتتجاهل وماحدش بيعرف إن في عملية فاتت.
   static String _westernDigits(String s) {
     final b = StringBuffer();
     for (final r in s.runes) {
@@ -200,8 +200,8 @@ class BankNotificationService {
     return b.toString();
   }
 
-  /// أول مبلغ في النص مش مسبوق بكلمة رصيد. قبل كده «رصيدك الحالي 5,000 جنيه.
-  /// تم خصم 150 جنيه» كانت بتطلع مصروف 5000.
+  /// أول مبلغ في النص مش مسبوق بكلمة رصيد. قبل كده "رصيدك الحالي 5,000 جنيه.
+  /// تم خصم 150 جنيه" كانت بتطلع مصروف 5000.
   static final _balanceBefore = RegExp(
     r'(?:رصيد\S*|المتاح|balance|available)\s*(?:الحالي|المتاح|هو|is|:)?\s*$',
     caseSensitive: false,
@@ -217,8 +217,8 @@ class BankNotificationService {
     }
     return null;
   }
-  /// «تم تحويل 1,250 جنيه الى احمد»: كلمة تحويل وبعدها الى بمسافة. قبل كده
-  /// كنا بندور على «تحويل الى» ورا بعض بس، فالنص الطبيعي كان بيتجاهل.
+  /// "تم تحويل 1,250 جنيه الى احمد": كلمة تحويل وبعدها الى بمسافة. قبل كده
+  /// كنا بندور على "تحويل الى" ورا بعض بس، فالنص الطبيعي كان بيتجاهل.
   static final _transferTo = RegExp(r'تحويل[^\n]{0,40}?\s(?:إلى|الى)\s');
 
   /// Parse a notification's text into a transaction guess, or null when it
