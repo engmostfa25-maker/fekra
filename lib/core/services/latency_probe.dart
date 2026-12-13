@@ -163,8 +163,18 @@ class LatencyProbe {
     // محاولة تانية بعد ثانية ونص: patch ضايع = رقم ضايع، والتيرن مش بيتكرر.
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
+        // التوكن بيتبعت صريح على الـpatch. من غيره السيرفر مش بيعرف مين
+        // المستخدم، وبيرفض يكتب على السطر، والتوقيت بيضيع.
+        final token = Supabase.instance.client.auth.currentSession?.accessToken;
         await Supabase.instance.client.functions
-            .invoke('companion-chat', body: body)
+            .invoke(
+              'companion-chat',
+              body: body,
+              headers: {
+                if (token != null && token.isNotEmpty)
+                  'Authorization': 'Bearer $token',
+              },
+            )
             .timeout(const Duration(seconds: 15));
         debugPrint('$_tag shipped route=${_route ?? "text"}');
         return;

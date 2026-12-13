@@ -223,7 +223,10 @@ Deno.serve(async (req: Request) => {
               await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(String(row.id))}`, {
                 method: "PATCH",
                 headers: hdr,
-                body: JSON.stringify({ usage_raw: { ...raw, client_timing: timing } }),
+                body: JSON.stringify({
+                  is_voice: (timing as Record<string, unknown>).voice === true,
+                  usage_raw: { ...raw, client_timing: timing },
+                }),
               });
             }
           } else {
@@ -536,7 +539,10 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
       return null;
     };
 
-    const isVoice = body.is_voice === true;
+    // نوع التيرن من مصدر واحد: لو التوقيت نفسه بيقول صوتي، السطر صوتي،
+    // حتى لو العلم اللي في الطلب جه غلط أو ناقص.
+    const isVoice = body.is_voice === true ||
+      ((body as Record<string, unknown>).client_timing as Record<string, unknown> | undefined)?.voice === true;
 
     if (l0 && !hasImage) {
       await logUsage("layer0", "none", 0, 0, 0, isVoice);

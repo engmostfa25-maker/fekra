@@ -224,6 +224,8 @@ class CompanionChatService {
           'companion-chat',
           body: {
             if (image != null) 'image': image,
+            // نوع التيرن من نفس المصدر اللي بيقيسه، مش قيمة تانية.
+            'is_voice': LatencyProbe.isVoiceTurn,
             'current_datetime': DateTime.now().toIso8601String(),
             'timezone': DeviceTimezone.name,
             'dialect': dialect,
