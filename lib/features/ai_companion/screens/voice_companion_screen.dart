@@ -36,6 +36,7 @@ import '../services/companion_tools.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
 import '../../ai_router/widgets/confirm_chips.dart';
+import '../../ai_router/widgets/confirm_actions.dart';
 import '../widgets/brand_avatar.dart';
 import '../services/local_usage_counter.dart';
 import '../services/offline_layer0.dart';
@@ -72,6 +73,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   bool _isListening = false;
   DateTime? _recordStartedAt;
   bool _isSending = false;
+  Timer? _replyWatchdog;
   bool _isFinalizingSpeech = false;
   bool _voiceReplies = true;
   bool _liveMode = false;
@@ -503,6 +505,18 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     // بيتولد، والتيرن القديم بيرجع من غير ما يلمس الشاشة.
     final turn = ++_turn;
     _isSending = true;
+    // حارس: لو الرد ما وصلش في ٣٠ ثانية، المؤشر يقفل ويظهر خطأ بدل ما يفضل
+    // بيلف للأبد.
+    _replyWatchdog?.cancel();
+    _replyWatchdog = Timer(const Duration(seconds: 30), () {
+      if (!mounted || turn != _turn || !_isSending) return;
+      setState(() {
+        _isSending = false;
+        _failedText = text;
+        _status = 'الرد اتأخر. جرّب تاني.';
+      });
+      _scrollToBottom();
+    });
     unawaited(VoiceCallReminderService.stopAssistantReply());
     final userMessage = CompanionMessage(
       role: 'user',
@@ -801,6 +815,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       if (!mounted || turn != _turn) return;
       setState(() {
         _failedText = null;
+        // الرد وصل خلاص: المؤشر يقفل هنا. قبل كده كان بيفضل شغال طول ما
+        // الصوت بيتكلم وطول ما شاشة الحفظ مفتوحة، فالمستخدم يشوف
+        // «ميرا بترد عليك» بعد ما ردت.
+        _isSending = false;
+        _replyWatchdog?.cancel();
         _status = response.nextStep?.isNotEmpty == true
             ? 'معاك خطوة صغيرة نقدر نبدأ بيها.'
             : 'أنا معاك. احكيلي أكتر أو اسألني عن يومك.';
@@ -829,6 +848,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       }
     } finally {
       if (turn == _turn) {
+        _replyWatchdog?.cancel();
         _isSending = false;
         if (mounted) setState(() {});
         if (_resumeListening && _liveMode) unawaited(_continueConversation());
@@ -1066,9 +1086,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                                 if (index == _messages.length) {
                                   return _buildThinking(theme);
                                 }
+                                final last = index == _messages.length - 1;
                                 return _buildMessage(_messages[index], theme,
-                                    showChips: _pendingProposalText != null &&
-                                        index == _messages.length - 1);
+                                    showChips: _pendingProposalText != null && last,
+                                    showActions: last &&
+                                        _asksConfirmation(_messages[index].text));
                               },
                             ),
             ),
@@ -1215,6 +1237,35 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   /// "تثبيت" بيثبت من غير دور كلام وبدون نداء موديل: نفس مسار "أيوه".
+
+  /// سؤال تأكيد من ميرا؟ «أثبتها؟» و«أجهزه؟» و«تحب أسجله؟» كلهم تأكيد.
+  static bool _asksConfirmation(String text) {
+    if (text.trim().isEmpty) return false;
+    return RegExp(r'(أثبتها|أثبته|أثبتهم|أثبتها\?|أجهزه|أجهزها|أجهزها\?|تحب أسجله|'
+            r'أفتحهالك|أفتحها|راجعها|نكمل\?)')
+        .hasMatch(text);
+  }
+
+  /// «أثبت»: نفس مسار «أيوه» بالظبط، من غير كتابة ومن غير موديل.
+  Future<void> _confirmQuick() async {
+    if (_isSending) return;
+    if (_pendingProposalText != null) return _confirmFromChips();
+    await _sendTurn('أيوه');
+  }
+
+  /// «إلغاء»: نفس مسار «لأ» بالظبط.
+  Future<void> _cancelQuick() async {
+    if (_isSending) return;
+    if (_pendingProposalText != null) {
+      _pendingProposalText = null;
+      _pendingPerson = null;
+      _awaitingDirection = false;
+      await _replyLocally('تمام، سيبته من غير ما أسجّل حاجة.');
+      return;
+    }
+    await _sendTurn('لأ');
+  }
+
   Future<void> _confirmFromChips() async {
     final pending = _pendingProposalText;
     if (pending == null) return;
@@ -1252,7 +1303,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   }
 
   Widget _buildMessage(CompanionMessage message, ThemeData theme,
-      {bool showChips = false}) {
+      {bool showChips = false, bool showActions = false}) {
     final scheme = theme.colorScheme;
     final isAssistant = message.role == 'assistant';
     final radius = BorderRadiusDirectional.only(
@@ -1317,6 +1368,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
                 onConfirm: _confirmFromChips,
                 onEdit: _editFromChips,
                 onLater: _postponeFromChips,
+              ),
+            if (showActions)
+              ConfirmActions(
+                onConfirm: _confirmQuick,
+                onCancel: _cancelQuick,
               ),
           ],
         ],
