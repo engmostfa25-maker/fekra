@@ -12,6 +12,7 @@ import 'chat_intent.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/utils/iso_time.dart';
 import 'money_verdict.dart';
+import 'pending_proposal.dart';
 
 class OfflineReply {
   final String reply;
@@ -313,6 +314,22 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   if (has(r'(?:خدت|أخدت|اخدت|استلفت)[^.،]{0,15}?من\s|(?:سلفت|أديت|اديت|ليا عند|عليا لـ|سددت|رديت)')) {
     return handOff('تمام يا $name0، جهزت الحساب. أثبته؟');
   }
+  // سلفة/دين بأي صيغة: "عايزك تعمل لي سلفه باسم محمد نزار قيمه 500"،
+  // "قرض"، "دين"، "خد مني". دي مش مصروف: بتتسجل على الشخص بنوعها.
+  // قبل كده الجملة دي كانت بتقع على فرع "رقم + جنيه" فتطلع مصروف.
+  if (has(r'(سلفة|سلفه|سلف|قرض|دين|ديون|دينت|سلفته|سلفتها|أديت فلوس|اديت فلوس|خد مني|خدت مني|استلفت)')) {
+    final person = _loanPerson(text);
+    if (person != null && amount != null) {
+      return OfflineReply(
+        'فهمتها سلفة لـ$person بمبلغ ${egp(amount)}. أثبتها؟',
+        debtProposal(theyOwe: true, person: person, amount: amt(amount)),
+      );
+    }
+    if (person != null) {
+      return handOff('سلفة لـ$person. أثبتها؟');
+    }
+    return handOff('تمام يا $name0، جهزت السلفة. أثبتها؟');
+  }
   // رقم لوحده من غير عملة: "50". بنجهز مصروف ونقوله إيه اللي فهمناه.
   if (amount != null && !incomeWord && RegExp(r'^\s*\d+(?:[.,]\d+)?\s*$').hasMatch(text)) {
     return OfflineReply(
@@ -465,4 +482,31 @@ bool isConfirmNo(String raw) {
       .trim();
   return RegExp(r'^(?:لا|لأ|لاء|مش عايز|الغي|الغيه|الغيها|سيبه|سيبها|بلاش)(?:\s+\S+)?$')
       .hasMatch(t);
+}
+
+/// اسم الشخص في جملة سلفة: "سلفة باسم محمد نزار قيمه 500"، "سلفت محمود ١٠٠"،
+/// "أديت كريم ٣٠٠". بيرجع null لو مفيش اسم واضح.
+String? _loanPerson(String text) {
+  // الترتيب مقصود: "باسم" أوضح صيغة، بعدها "لـ/ل" بشرط تكون كلمة لوحدها
+  // (مش جوّه "لي")، وبعدها الفعل اللي بياخد مفعول مباشر.
+  final patterns = <RegExp>[
+    RegExp(r'باسم\s+([\u0621-\u064A]+(?:\s+[\u0621-\u064A]+){0,3})'),
+    RegExp(r'(?:^|\s)ل[ـ]?\s*([\u0621-\u064A]+(?:\s+[\u0621-\u064A]+){0,3})'),
+    RegExp(r'(?:سلفت|سلفته|سلفتها|أديت|اديت|دينت|استلفت من)\s+([\u0621-\u064A]+(?:\s+[\u0621-\u064A]+){0,2})'),
+  ];
+  const stopWords = ['قيمه', 'قيمة', 'بقيمة', 'جنيه', 'جنية', 'دولار', 'ريال', 'يورو',
+    'درهم', 'النهارده', 'النهاردة', 'بكرة', 'بكره', 'على', 'من', 'في', 'بـ'];
+  for (final re in patterns) {
+    final m = re.firstMatch(text);
+    if (m == null) continue;
+    final words = m.group(1)!.trim().split(RegExp(r'\s+')).where((w) {
+      if (w.isEmpty) return false;
+      if (stopWords.contains(w)) return false;
+      if (RegExp(r'^[\d٠-٩]+$').hasMatch(w)) return false;
+      return true;
+    }).take(3).toList();
+    if (words.isEmpty) continue;
+    return words.join(' ');
+  }
+  return null;
 }
