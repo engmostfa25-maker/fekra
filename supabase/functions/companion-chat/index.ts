@@ -225,7 +225,15 @@ Deno.serve(async (req: Request) => {
                 headers: hdr,
                 body: JSON.stringify({
                   is_voice: (timing as Record<string, unknown>).voice === true,
-                  usage_raw: { ...raw, client_timing: timing },
+                  // دمج مش استبدال: التوقيت اللي جاي مع الطلب فيه حقول
+                  // (زي timing_lost) لازم تفضل، والباقي بيتضاف عليها.
+                  usage_raw: {
+                    ...raw,
+                    client_timing: {
+                      ...((raw as Record<string, unknown>).client_timing as Record<string, unknown> | undefined ?? {}),
+                      ...(timing as Record<string, unknown>),
+                    },
+                  },
                 }),
               });
             }

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// قياس زمن رد المساعد الصوتي، مرحلة مرحلة.
@@ -62,6 +65,30 @@ class LatencyProbe {
   static String? _route;
   static String? _usageId;
 
+  /// كام مرة رفع التوقيت فشل. كان الفشل بيتكتب في اللوج وبس، واللوج مش
+  /// بيتقري في الريليز، فالنتيجة كانت صفر صفوف ومفيش سبب. العدد ده بيتحفظ
+  /// وبيتبعت مع التيرن اللي بعده، فيتكتب في نفس صف الاستخدام ونشوفه.
+  static int _lostShips = 0;
+  static bool _lostLoaded = false;
+  static const String _lostKey = 'latency_ship_lost';
+
+  static Future<void> _loadLost() async {
+    if (_lostLoaded) return;
+    _lostLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _lostShips = prefs.getInt(_lostKey) ?? 0;
+    } catch (_) {}
+  }
+
+  static Future<void> _bumpLost() async {
+    _lostShips++;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_lostKey, _lostShips);
+    } catch (_) {}
+  }
+
   /// بيربط التيرن بسطر الاستخدام اللي السيرفر كتبه، عشان التوقيت يتكتب على
   /// نفس السطر بدل ما يتأجل للطلب اللي بعده.
   static void bindReply({String? route, String? usageId}) {
@@ -113,6 +140,7 @@ class LatencyProbe {
             ? 'transcript'
             : (_fresh('turn_start') != null ? 'turn_start' : 'request_sent'));
     final end = _fresh('first_audio') != null ? 'first_audio' : 'reply_received';
+    unawaited(_loadLost());
     final stt = _delta('end_of_speech', 'transcript');
     final model = _delta('request_sent', 'reply_received');
     final tts = _delta('tts_start', 'first_audio');
@@ -182,6 +210,10 @@ class LatencyProbe {
         debugPrint('$_tag ship failed (attempt ${attempt + 1}): $e');
         if (attempt == 0) {
           await Future<void>.delayed(const Duration(milliseconds: 1500));
+        } else {
+          // فشل الاتنين: بنسجل العدد عشان يتبعت مع التيرن الجاي ويتكتب في
+          // صف الاستخدام. اللوج لوحده مش بيتقري في الريليز.
+          await _bumpLost();
         }
       }
     }
@@ -201,6 +233,7 @@ class LatencyProbe {
       if (started != null && sent != null) 'pre_request_ms': sent - started,
       'voice': isVoiceTurn,
       if (started != null) 'turn_started_at': started,
+      if (_lostShips > 0) 'timing_lost': _lostShips,
     };
   }
 
