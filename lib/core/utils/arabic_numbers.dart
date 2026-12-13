@@ -74,6 +74,17 @@ List<String> _multiplyWrittenNumbers(List<String> words) {
   final out = <String>[];
   for (var i = 0; i < words.length; i++) {
     final w = words[i];
+    // "نص مليون" = 500000، "ربع مليون" = 250000، "نص الف" = 500.
+    final fraction = w == 'نص' ? 0.5 : (w == 'ربع' ? 0.25 : null);
+    if (fraction != null && i + 1 < words.length) {
+      final next = words[i + 1];
+      if (_millionSuffix.contains(next) || _thousandSuffix.contains(next)) {
+        final base = _millionSuffix.contains(next) ? 1000000 : 1000;
+        out.add('${(fraction * base).round()}');
+        i++;
+        continue;
+      }
+    }
     final n = int.tryParse(_asciiDigits(w));
     if (n != null && i + 1 < words.length) {
       final next = words[i + 1];

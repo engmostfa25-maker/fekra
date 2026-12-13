@@ -8,6 +8,7 @@
 /// Pure Dart, no I/O.
 
 import '../../../core/utils/arabic_numbers.dart';
+import 'chat_intent.dart';
 import '../../../core/utils/time_format.dart';
 import '../../../core/utils/iso_time.dart';
 import 'money_verdict.dart';
@@ -295,12 +296,9 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   final currencyWord_ = has(r'(جنيه|جنية|دولار|ريال|يورو|درهم|ج\.م)');
   // سؤال عن مبلغ أو رصيد موجود، مش أمر تسجيل. "بتاعه ايه الـ20 الف" كان بيتقرا
   // "فهمتها 20 جنيه مصروف" لأن الرقم والجنيه بس هما اللي اتشافوا.
-  final asksAboutMoney = has(
-      r'(بتاعه|بتاع|إيه ال|ايه ال|رصيد|فاضل|باقي|اللي عند|اللي معايا|عنده ايه|عندي كام|حسابه ايه)');
-  final recordVerb = has(
-      r'(سجل|سجّل|صرفت|دفعت|اشتريت|ضيف|أضف|اضف|قبضت|خدت|أديت|اديت|حولت|حجزت)');
-  if (asksAboutMoney && !recordVerb) {
-    // مش بنخمّن: بنسيبها للموديل يجيب الرصيد من البيانات.
+  if (classifyChatIntent(text) == ChatIntent.question) {
+    // سؤال عن مبلغ أو رصيد مش أمر تسجيل: بنسيبها للموديل/فرع الشخص يجيب
+    // الرقم من البيانات بدل ما نعمل عملية من سؤال.
     return null;
   }
 
