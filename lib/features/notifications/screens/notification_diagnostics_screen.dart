@@ -400,7 +400,7 @@ class _NotificationDiagnosticsScreenState
         label: 'البطارية',
         value: data.batteryIgnored
             ? 'التطبيق مستثنى من تحسين البطارية'
-            : 'النظام ممكن يوقف التطبيق في الخلفية',
+            : 'من غير الاستثناء ده التنبيهات ممكن متضربش على شاومي وأوبو وهواوي',
         actionLabel: data.batteryIgnored ? null : 'استثني',
         onAction: () => PlatformSettings.requestBatteryExemption(_packageId),
       ),
