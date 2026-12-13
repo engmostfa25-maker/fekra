@@ -113,12 +113,15 @@ class CompanionChatService {
     String dialect = 'تلقائي',
     List<Map<String, String>>? tools,
     List<Map<String, dynamic>>? toolResults,
+    /// صورة مرفوعة: النوع والـbase64. لو موجودة، المسار المحلي بيتشال
+    /// بالكل عشان الصورة لازم تتقري، والسيرفر بيحولها للموديل.
+    Map<String, String>? image,
   }) async {
     // المسار المحلي الأول، قبل أي شبكة: نفس قواعد layer0 اللي في الصوت
     // وبنفس بيانات المستخدم. الاستعلامات والأوامر اللي بتتطابق بتتجاوب من
     // غير توكن ومن غير إنترنت، وبتتسجل local_device بتكلفة صفر.
     LatencyProbe.mark('turn_start');
-    final local = _localTurn(recentMessages, appContext, memorySummary);
+    final local = image == null ? _localTurn(recentMessages, appContext, memorySummary) : null;
     if (local != null) {
       LatencyProbe.mark('reply_received');
       LatencyProbe.bindReply(route: local.layer);
@@ -136,6 +139,7 @@ class CompanionChatService {
       dialect: dialect,
       tools: tools,
       toolResults: toolResults,
+      image: image,
     );
 
     if (reply.busy) {
@@ -151,6 +155,7 @@ class CompanionChatService {
           dialect: dialect,
           tools: tools,
           toolResults: toolResults,
+          image: image,
         );
         if (!second.busy) reply = second;
       } catch (e) {
@@ -207,11 +212,13 @@ class CompanionChatService {
     String dialect = 'تلقائي',
     List<Map<String, String>>? tools,
     List<Map<String, dynamic>>? toolResults,
+    Map<String, String>? image,
   }) async {
     final response = await Supabase.instance.client.functions
         .invoke(
           'companion-chat',
           body: {
+            if (image != null) 'image': image,
             'current_datetime': DateTime.now().toIso8601String(),
             'timezone': DeviceTimezone.name,
             'dialect': dialect,
