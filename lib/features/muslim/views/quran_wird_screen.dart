@@ -493,7 +493,10 @@ class _QuranWirdScreenState extends ConsumerState<QuranWirdScreen> {
                   Text(
                     index.ayahsOfPage(page).map((a) => a.text).join(' '),
                     textAlign: TextAlign.justify,
-                    style: const TextStyle(fontSize: 20, height: 2.0),
+                    // خط نسخ كامل مع التطبيق: نص المصحف فيه علامات (الأقواس
+                    // المزخرفة وغيرها) مش موجودة في خط الواجهة.
+                    style: const TextStyle(
+                        fontFamily: 'NaskhArabic', fontSize: 20, height: 2.0),
                   ),
                   if (page < portion.to) const Divider(height: 28),
                 ],

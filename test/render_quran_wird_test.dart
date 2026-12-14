@@ -39,6 +39,8 @@ void main() {
     // النوتو العربي مفيهوش % ولا •، والموبايل بيرسمهم من خط النظام.
     await _loadFont('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
     await _loadFont('Cairo', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
+    await _loadFont('NaskhArabic', 'assets/fonts/NotoNaskhArabic-Regular.ttf');
+    await _loadFont('NaskhArabic', 'assets/fonts/NotoNaskhArabic-Bold.ttf');
     await _loadFont('MaterialIcons',
         '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });

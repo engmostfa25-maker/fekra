@@ -28,6 +28,7 @@ import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/daily_money/services/daily_money_service.dart';
+import '../features/azkar/azkar_models.dart';
 import '../features/cycle/cycle_models.dart';
 import '../features/study_planner/exam_models.dart';
 import '../features/medications/models/medication_models.dart';
@@ -86,6 +87,9 @@ class FekraState {
   /// مع الحساب بس.
   final CycleLog? cycle;
 
+  /// أذكار الصباح والمساء: العدّاد النهاردة وإعدادات التذكير.
+  final AzkarProgress azkar;
+
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
 
@@ -138,6 +142,7 @@ class FekraState {
     this.dailyMoney = const {'enabled': true, 'hour': 8, 'minute': 0},
     this.exams = const [],
     this.cycle,
+    this.azkar = const AzkarProgress(),
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -308,6 +313,7 @@ class FekraState {
     Map<String, dynamic>? dailyMoney,
     List<ExamEntry>? exams,
     CycleLog? cycle,
+    AzkarProgress? azkar,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -334,6 +340,7 @@ class FekraState {
       dailyMoney: dailyMoney ?? this.dailyMoney,
       exams: exams ?? this.exams,
       cycle: cycle ?? this.cycle,
+      azkar: azkar ?? this.azkar,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -771,6 +778,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(cycle: log));
   }
 
+  /// بيحفظ عدّاد الأذكار وإعدادات التذكير، ويعيد جدولة تنبيهي الصبح والمساء.
+  void setAzkar(AzkarProgress next) {
+    _setStateAndPersist(state.copyWith(azkar: next));
+    SmartReminderService.syncAzkarReminders(
+      morningEnabled: next.morningReminder,
+      morningHour: next.morningHour,
+      morningMinute: next.morningMinute,
+      eveningEnabled: next.eveningReminder,
+      eveningHour: next.eveningHour,
+      eveningMinute: next.eveningMinute,
+    ).catchError((Object e) => debugPrint('azkar reminders failed: $e'));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -964,6 +984,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'dailyMoney': s.dailyMoney,
         'exams': s.exams.map((e) => e.toJson()).toList(),
         'cycle': s.cycle?.toJson(),
+        'azkar': s.azkar.toJson(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1150,6 +1171,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           : const {'enabled': true, 'hour': 8, 'minute': 0},
       exams: ExamEntry.listFromJson(map['exams']),
       cycle: CycleLog.fromJson(map['cycle']),
+      azkar: AzkarProgress.fromJson(map['azkar']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),

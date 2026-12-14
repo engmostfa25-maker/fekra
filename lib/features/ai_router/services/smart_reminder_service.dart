@@ -925,6 +925,84 @@ class SmartReminderService {
     }
   }
 
+  /// أذكار الصباح والمساء: تنبيهين في اليوم. النطاق 740001 و740002.
+  static const int azkarMorningId = 740001;
+  static const int azkarEveningId = 740002;
+
+  static Future<void> syncAzkarReminders({
+    required bool morningEnabled,
+    required int morningHour,
+    required int morningMinute,
+    required bool eveningEnabled,
+    required int eveningHour,
+    required int eveningMinute,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    await _scheduleDaily(
+      id: azkarMorningId,
+      enabled: morningEnabled,
+      hour: morningHour,
+      minute: morningMinute,
+      title: 'أذكار الصباح',
+      body: 'ابدأ يومك بالأذكار، والعداد مستنيك.',
+    );
+    await _scheduleDaily(
+      id: azkarEveningId,
+      enabled: eveningEnabled,
+      hour: eveningHour,
+      minute: eveningMinute,
+      title: 'أذكار المساء',
+      body: 'وقت أذكار المساء، كمّل اللي فاضل.',
+    );
+  }
+
+  static Future<void> _scheduleDaily({
+    required int id,
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required String title,
+    required String body,
+  }) async {
+    try {
+      await _notifications.cancel(id: id);
+      await NotificationLedger.forget(id);
+      if (!enabled) return;
+      final now = tz.TZDateTime.now(tz.local);
+      var when = tz.TZDateTime(
+          tz.local, now.year, now.month, now.day, hour.clamp(0, 23), minute.clamp(0, 59));
+      if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
+      await _notifications.zonedSchedule(
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            icon: 'ic_stat_mark',
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'open_azkar',
+      );
+      await NotificationLedger.record(id: id, title: title, at: when);
+    } catch (e) {
+      debugPrint('azkar reminder failed: $e');
+      await NotificationLedger.forget(id);
+      await NotificationLedger.recordError(where: 'جدولة $title', error: e);
+    }
+  }
+
   // Gap suggestion: one evening alert that names tomorrow's free stretch.
   // The body and the slot it offers are computed by GapSuggestionService from
   // work hours, appointments, quiet hours and prayer times, then handed here;

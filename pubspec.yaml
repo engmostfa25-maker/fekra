@@ -58,9 +58,16 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: NaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic-Regular.ttf
+        - asset: assets/fonts/NotoNaskhArabic-Bold.ttf
+          weight: 700
   assets:
     - assets/images/
     - assets/sounds/
     - assets/plan/
     - assets/quran/
+    - assets/azkar/
     - assets/brand/

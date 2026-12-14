@@ -11,6 +11,7 @@ import '../features/muslim/providers/muslim_provider.dart';
 import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
+import '../features/azkar/azkar_screen.dart';
 import '../features/cycle/cycle_screen.dart';
 import '../features/daily_money/screens/daily_money_screen.dart';
 import '../features/study_planner/study_today_screen.dart';
@@ -181,6 +182,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب محلي بالكامل.
               _SettingsGroup(
                 children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.sun_max,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'أذكار الصباح والمساء',
+                    subtitle: 'عداد لكل ذكر، وتذكيرين في اليوم',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const AzkarScreen()),
+                    ),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.calendar,
                     iconBg: const Color(0xFFE91E63),
