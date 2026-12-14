@@ -16,6 +16,8 @@ import '../features/health/health_models.dart';
 import '../features/health/water_weight_screen.dart';
 import '../features/screen_time/screen_time_screen.dart';
 import '../features/cycle/cycle_screen.dart';
+import '../features/dated/dated_models.dart';
+import '../features/dated/dated_screen.dart';
 import '../features/daily_money/screens/daily_money_screen.dart';
 import '../features/study_planner/study_today_screen.dart';
 import '../features/medications/screens/medications_screen.dart';
@@ -210,6 +212,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: '${state.water.today(DateTime.now())} مل من ${WaterLog.goalFor(state.weight.latest)} النهاردة',
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const WaterWeightScreen()),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.doc_text,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'الفواتير والاشتراكات',
+                    subtitle:
+                        '${state.dated.dueSoon(DatedKind.bill, DateTime.now()).length} مستحق خلال أسبوع',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const DatedScreen(kind: DatedKind.bill)),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.creditcard,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'صلاحية الأوراق',
+                    subtitle:
+                        '${state.dated.dueSoon(DatedKind.document, DateTime.now(), days: 60).length} ورق هيخلص خلال شهرين',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const DatedScreen(kind: DatedKind.document)),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.gift,
+                    iconBg: const Color(0xFFE91E63),
+                    title: 'المناسبات والواجب',
+                    subtitle:
+                        '${state.dated.dueSoon(DatedKind.occasion, DateTime.now(), days: 30).length} مناسبة خلال شهر',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const DatedScreen(kind: DatedKind.occasion)),
                     ),
                   ),
                   _SettingsTile(

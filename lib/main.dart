@@ -60,6 +60,8 @@ import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
 import 'features/azkar/azkar_screen.dart';
+import 'features/dated/dated_models.dart';
+import 'features/dated/dated_screen.dart';
 import 'features/screen_time/screen_time_screen.dart';
 import 'features/daily_money/screens/daily_money_screen.dart';
 import 'features/medications/screens/dose_alarm_screen.dart';
@@ -787,6 +789,13 @@ class _FekraAppState extends ConsumerState<FekraApp>
             builder: (_) => DoseAlarmScreen(planId: planId, time: time),
             fullscreenDialog: true,
           ),
+        );
+      }
+    } else if (payload == 'open_dated') {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        Navigator.of(navContext).push(
+          MaterialPageRoute(builder: (_) => const DatedScreen(kind: DatedKind.bill)),
         );
       }
     } else if (payload == 'open_screen_time') {

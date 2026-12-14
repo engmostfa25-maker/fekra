@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../dated/dated_models.dart';
 import '../../medications/models/medication_models.dart';
 
 import 'package:flutter/foundation.dart';
@@ -1046,6 +1047,56 @@ class SmartReminderService {
       debugPrint('screen time reminder failed: $e');
       await NotificationLedger.forget(screenTimeAlertId);
       await NotificationLedger.recordError(where: 'جدولة وقت الشاشة', error: e);
+    }
+  }
+
+  /// تنبيهات الفواتير والأوراق والمناسبات: تنبيه واحد قبل الموعد بيومين،
+  /// للنطاق 760000+.
+  static const int datedReminderBaseId = 760000;
+
+  static Future<void> syncDatedReminders(List<DatedItem> items) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    for (var i = 0; i < 100; i++) {
+      try {
+        await _notifications.cancel(id: datedReminderBaseId + i);
+        await NotificationLedger.forget(datedReminderBaseId + i);
+      } catch (_) {}
+    }
+    final now = DateTime.now();
+    final upcoming = items
+        .where((i) => !i.done && i.daysLeft(now) >= 0 && i.daysLeft(now) <= 60)
+        .toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    var index = 0;
+    for (final item in upcoming) {
+      if (index >= 100) break;
+      final id = datedReminderBaseId + index;
+      final at = DateTime(item.date.year, item.date.month, item.date.day, 9)
+          .subtract(const Duration(days: 2));
+      if (!at.isAfter(now)) continue;
+      final when = tz.TZDateTime.from(at, tz.local);
+      await _zonedScheduleWithExactFallback(
+        id: id,
+        title: 'قرب ميعاد: ${item.title}',
+        body: 'باقي يومين على ${item.title}.',
+        scheduledDate: when,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            icon: 'ic_stat_mark',
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        payload: 'open_dated',
+      );
+      index++;
     }
   }
 

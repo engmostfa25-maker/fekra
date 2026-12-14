@@ -30,6 +30,7 @@ import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/daily_money/services/daily_money_service.dart';
 import '../features/azkar/azkar_models.dart';
 import '../features/cycle/cycle_models.dart';
+import '../features/dated/dated_models.dart';
 import '../features/health/health_models.dart';
 import '../features/study_planner/exam_models.dart';
 import '../features/medications/models/medication_models.dart';
@@ -98,6 +99,9 @@ class FekraState {
   /// إعدادات تذكير وقت الشاشة: مفعّل ولا لأ، والساعة.
   final Map<String, dynamic> screenTime;
 
+  /// الفواتير والأوراق والمناسبات: كلها عناصر بتاريخ.
+  final DatedBook dated;
+
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
 
@@ -154,6 +158,7 @@ class FekraState {
     this.water = const WaterLog(),
     this.weight = const WeightLog(),
     this.screenTime = const {'enabled': false, 'hour': 20},
+    this.dated = const DatedBook(),
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -328,6 +333,7 @@ class FekraState {
     WaterLog? water,
     WeightLog? weight,
     Map<String, dynamic>? screenTime,
+    DatedBook? dated,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -358,6 +364,7 @@ class FekraState {
       water: water ?? this.water,
       weight: weight ?? this.weight,
       screenTime: screenTime ?? this.screenTime,
+      dated: dated ?? this.dated,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -828,6 +835,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
         .catchError((Object e) => debugPrint('screen time reminder failed: $e'));
   }
 
+  /// بيحفظ الفواتير والأوراق والمناسبات، ويعيد جدولة تنبيهات الاستحقاق.
+  void setDated(DatedBook book) {
+    _setStateAndPersist(state.copyWith(dated: book));
+    SmartReminderService.syncDatedReminders(book.items)
+        .catchError((Object e) => debugPrint('dated reminders failed: $e'));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -1025,6 +1039,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'water': s.water.toJson(),
         'weight': s.weight.toJson(),
         'screenTime': s.screenTime,
+        'dated': s.dated.toJson(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1217,6 +1232,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       screenTime: map['screenTime'] is Map
           ? Map<String, dynamic>.from(map['screenTime'] as Map)
           : const {'enabled': false, 'hour': 20},
+      dated: DatedBook.fromJson(map['dated']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),
