@@ -12,6 +12,8 @@ import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/azkar/azkar_screen.dart';
+import '../features/health/health_models.dart';
+import '../features/health/water_weight_screen.dart';
 import '../features/cycle/cycle_screen.dart';
 import '../features/daily_money/screens/daily_money_screen.dart';
 import '../features/study_planner/study_today_screen.dart';
@@ -189,6 +191,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     subtitle: 'عداد لكل ذكر، وتذكيرين في اليوم',
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const AzkarScreen()),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.drop,
+                    iconBg: const Color(0xFF32ADE6),
+                    title: 'المية والوزن',
+                    subtitle: '${state.water.today(DateTime.now())} مل من ${WaterLog.goalFor(state.weight.latest)} النهاردة',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const WaterWeightScreen()),
                     ),
                   ),
                   _SettingsTile(

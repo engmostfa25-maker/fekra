@@ -30,6 +30,7 @@ import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/daily_money/services/daily_money_service.dart';
 import '../features/azkar/azkar_models.dart';
 import '../features/cycle/cycle_models.dart';
+import '../features/health/health_models.dart';
 import '../features/study_planner/exam_models.dart';
 import '../features/medications/models/medication_models.dart';
 import '../features/muslim/models/quran_wird_model.dart';
@@ -90,6 +91,10 @@ class FekraState {
   /// أذكار الصباح والمساء: العدّاد النهاردة وإعدادات التذكير.
   final AzkarProgress azkar;
 
+  /// المية والوزن. بيانات صحية: على الجهاز بس ومابتترفعش.
+  final WaterLog water;
+  final WeightLog weight;
+
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
 
@@ -143,6 +148,8 @@ class FekraState {
     this.exams = const [],
     this.cycle,
     this.azkar = const AzkarProgress(),
+    this.water = const WaterLog(),
+    this.weight = const WeightLog(),
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -314,6 +321,8 @@ class FekraState {
     List<ExamEntry>? exams,
     CycleLog? cycle,
     AzkarProgress? azkar,
+    WaterLog? water,
+    WeightLog? weight,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -341,6 +350,8 @@ class FekraState {
       exams: exams ?? this.exams,
       cycle: cycle ?? this.cycle,
       azkar: azkar ?? this.azkar,
+      water: water ?? this.water,
+      weight: weight ?? this.weight,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -791,6 +802,16 @@ class FekraNotifier extends StateNotifier<FekraState> {
     ).catchError((Object e) => debugPrint('azkar reminders failed: $e'));
   }
 
+  /// بيحفظ سجل المية (على الجهاز، مابيت رفعش للسحابة).
+  void setWater(WaterLog next) {
+    _setStateAndPersist(state.copyWith(water: next));
+  }
+
+  /// بيحفظ قراءة الوزن (على الجهاز، مابيت رفعش للسحابة).
+  void setWeight(WeightLog next) {
+    _setStateAndPersist(state.copyWith(weight: next));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -985,6 +1006,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'exams': s.exams.map((e) => e.toJson()).toList(),
         'cycle': s.cycle?.toJson(),
         'azkar': s.azkar.toJson(),
+        'water': s.water.toJson(),
+        'weight': s.weight.toJson(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1172,6 +1195,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
       exams: ExamEntry.listFromJson(map['exams']),
       cycle: CycleLog.fromJson(map['cycle']),
       azkar: AzkarProgress.fromJson(map['azkar']),
+      water: WaterLog.fromJson(map['water']),
+      weight: WeightLog.fromJson(map['weight']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),

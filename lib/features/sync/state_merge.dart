@@ -71,6 +71,8 @@ const List<String> kDeviceLocalTop = [
   'authProviderName',
   'medications',
   'cycle',
+  'water',
+  'weight',
 ];
 
 /// مفاتيح الصفر فيها قيمة حقيقية مش "فاضي": الساعة 12 ص بتتخزن 0، وسنة
