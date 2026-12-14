@@ -27,6 +27,7 @@ import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
+import '../features/muslim/models/quran_wird_model.dart';
 import '../features/templates/template_models.dart';
 import '../features/goal_plan/goal_plan_models.dart';
 import '../features/suggestions/gap_finder.dart';
@@ -62,6 +63,10 @@ class FekraState {
   /// Muslim-mode settings including the confirmed location. Kept inside the
   /// synced state so a reinstall gets them back with the rest of the account.
   final Map<String, dynamic> muslim;
+
+  /// ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب كله محلي، والبيانات
+  /// بتتخزن مع الحالة المتزامنة عشان ترجع بعد إعادة التثبيت.
+  final QuranWird quranWird;
 
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
@@ -110,6 +115,7 @@ class FekraState {
     this.isGuest = false,
     this.authProviderName = 'Google',
     this.muslim = const {},
+    this.quranWird = const QuranWird(),
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -265,6 +271,7 @@ class FekraState {
     bool? isGuest,
     String? authProviderName,
     Map<String, dynamic>? muslim,
+    QuranWird? quranWird,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -286,6 +293,7 @@ class FekraState {
       isGuest: isGuest ?? this.isGuest,
       authProviderName: authProviderName ?? this.authProviderName,
       muslim: muslim ?? this.muslim,
+      quranWird: quranWird ?? this.quranWird,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -664,6 +672,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _syncGapSuggestion(state);
   }
 
+  /// بيحفظ ورد القرآن (أو ورد ابن) في الحالة المتزامنة، وبيعيد جدولة تنبيه
+  /// الورد على نفس الساعة المختارة. [reminderBody] هو نص الإشعار اللي الشاشة
+  /// بتحسبه من المصحف، ولو مش موجود بنستخدم نص عام.
+  void setQuranWird(QuranWird wird, {String? reminderBody}) {
+    _setStateAndPersist(state.copyWith(quranWird: wird));
+    SmartReminderService.syncQuranWirdReminder(
+      enabled: wird.enabled && wird.reminderEnabled,
+      hour: wird.reminderHour,
+      minute: wird.reminderMinute,
+      body: reminderBody,
+    ).catchError((Object e) => debugPrint('quran wird reminder failed: $e'));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -852,6 +873,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'isGuest': s.isGuest,
         'authProviderName': s.authProviderName,
         'muslim': s.muslim,
+        'quranWird': s.quranWird.toJson(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1031,6 +1053,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       muslim: map['muslim'] is Map
           ? Map<String, dynamic>.from(map['muslim'] as Map)
           : const {},
+      quranWird: QuranWird.fromJson(map['quranWird']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),

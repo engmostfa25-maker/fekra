@@ -59,6 +59,7 @@ import 'screens/people_ledger.dart';
 import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
+import 'features/muslim/views/quran_wird_screen.dart';
 import 'screens/support_faq_screen.dart';
 import 'screens/profile.dart';
 import 'screens/student_hub.dart';
@@ -770,6 +771,13 @@ class _FekraAppState extends ConsumerState<FekraApp>
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {
         DailyBriefSheet.show(navContext, ref);
+      }
+    } else if (payload == 'open_quran_wird') {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        Navigator.of(navContext).push(
+          MaterialPageRoute(builder: (_) => const QuranWirdScreen()),
+        );
       }
     } else if (payload == 'open_voice_quick_add') {
       final navContext = rootNavigatorKey.currentContext;

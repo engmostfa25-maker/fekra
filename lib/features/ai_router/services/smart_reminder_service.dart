@@ -730,6 +730,62 @@ class SmartReminderService {
     }
   }
 
+  /// ورد القرآن: تنبيه يومي واحد في الساعة اللي المستخدم اختارها. الـid بره
+  /// كل النطاقات التانية (المراجعة الليلية 99999، الشغل 90000+، الاقتراح 700001)
+  /// عشان ما يمسحش تنبيه تاني بالغلط.
+  static const int quranWirdNotificationId = 710001;
+
+  static Future<void> syncQuranWirdReminder({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    String? body,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.cancel(id: quranWirdNotificationId);
+      await NotificationLedger.forget(quranWirdNotificationId);
+      if (!enabled) return;
+      final now = tz.TZDateTime.now(tz.local);
+      var scheduledDate = tz.TZDateTime(
+          tz.local, now.year, now.month, now.day, hour.clamp(0, 23), minute.clamp(0, 59));
+      if (!scheduledDate.isAfter(now)) {
+        scheduledDate = scheduledDate.add(const Duration(days: 1));
+      }
+      await _notifications.zonedSchedule(
+        id: quranWirdNotificationId,
+        title: 'ورد القرآن',
+        body: body ?? 'ورد النهاردة مستنيك',
+        scheduledDate: adjustForFocus(scheduledDate),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'open_quran_wird',
+      );
+      await NotificationLedger.record(
+        id: quranWirdNotificationId,
+        title: 'ورد القرآن',
+        at: scheduledDate,
+      );
+    } catch (e) {
+      debugPrint('Error scheduling quran wird notification: $e');
+      await NotificationLedger.forget(quranWirdNotificationId);
+      await NotificationLedger.recordError(where: 'جدولة ورد القرآن', error: e);
+    }
+  }
+
   // Gap suggestion: one evening alert that names tomorrow's free stretch.
   // The body and the slot it offers are computed by GapSuggestionService from
   // work hours, appointments, quiet hours and prayer times, then handed here;

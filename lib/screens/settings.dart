@@ -6,10 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:home_widget/home_widget.dart';
 import '../core/content/stage_vocabulary.dart';
 import '../features/daily_brief/services/daily_brief_service.dart';
+import '../features/muslim/models/quran_wird_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
+import '../features/muslim/views/quran_wird_screen.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/account/account_deletion.dart';
@@ -123,6 +125,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(fekraProvider);
+    final quranWird = state.quranWird;
     final notifier = ref.read(fekraProvider.notifier);
     final profile = state.profile;
     final s = state.settings;
@@ -169,6 +172,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               // وضع المسلم (Muslim Mode)
               const MuslimSettingsCard(),
+              const SizedBox(height: 8),
+
+              // ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب محلي بالكامل.
+              _SettingsGroup(
+                children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.book_fill,
+                    iconBg: const Color(0xFF30B0C7),
+                    title: 'ورد القرآن',
+                    subtitle: quranWird.enabled
+                        ? '${quranWird.pagesRead} من 604 صفحة • ${quranWird.dailyAmount} ${quranWird.unit == QuranWird.unitJuz ? 'جزء' : 'صفحة'} في اليوم'
+                        : 'ابدأ ختمة بمقدار يومي وتذكير',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const QuranWirdScreen()),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
 
               // 1. الملف الشخصي والروتين الوظيفي
