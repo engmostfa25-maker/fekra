@@ -27,6 +27,7 @@ import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
+import '../features/medications/models/medication_models.dart';
 import '../features/muslim/models/quran_wird_model.dart';
 import '../features/templates/template_models.dart';
 import '../features/goal_plan/goal_plan_models.dart';
@@ -67,6 +68,10 @@ class FekraState {
   /// ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب كله محلي، والبيانات
   /// بتتخزن مع الحالة المتزامنة عشان ترجع بعد إعادة التثبيت.
   final QuranWird quranWird;
+
+  /// دفتر الأدوية: كل دواء بجرعاته اليومية وسجل ما اتاخد. محلي ومتزامن، ومفيش
+  /// أي نداء سيرفر ولا استدعاء موديل.
+  final MedicationBook medications;
 
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
@@ -116,6 +121,7 @@ class FekraState {
     this.authProviderName = 'Google',
     this.muslim = const {},
     this.quranWird = const QuranWird(),
+    this.medications = const MedicationBook(),
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -272,6 +278,7 @@ class FekraState {
     String? authProviderName,
     Map<String, dynamic>? muslim,
     QuranWird? quranWird,
+    MedicationBook? medications,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -294,6 +301,7 @@ class FekraState {
       authProviderName: authProviderName ?? this.authProviderName,
       muslim: muslim ?? this.muslim,
       quranWird: quranWird ?? this.quranWird,
+      medications: medications ?? this.medications,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -685,6 +693,24 @@ class FekraNotifier extends StateNotifier<FekraState> {
     ).catchError((Object e) => debugPrint('quran wird reminder failed: $e'));
   }
 
+  /// بيحفظ دفتر الأدوية ويعيد جدولة منبهات الجرعات على نفس المواعيد.
+  void setMedications(MedicationBook book) {
+    _setStateAndPersist(state.copyWith(medications: book));
+    final alarms = <MedAlarmSpec>[
+      for (final plan in book.active)
+        for (final time in plan.times)
+          MedAlarmSpec(planId: plan.id, name: plan.name, amount: plan.amount, time: time),
+    ];
+    SmartReminderService.syncMedicationAlarms(alarms)
+        .catchError((Object e) => debugPrint('medication alarms failed: $e'));
+  }
+
+  /// تأجيل جرعة: تنبيه واحد كمان بعد [minutes] دقيقة، من غير ما يتغيّر جدول اليوم.
+  void snoozeMedicationDose(MedAlarmSpec alarm, {int minutes = 10}) {
+    SmartReminderService.scheduleMedicationSnooze(alarm, minutes: minutes)
+        .catchError((Object e) => debugPrint('medication snooze failed: $e'));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -874,6 +900,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'authProviderName': s.authProviderName,
         'muslim': s.muslim,
         'quranWird': s.quranWird.toJson(),
+        'medications': s.medications.toJson(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1054,6 +1081,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           ? Map<String, dynamic>.from(map['muslim'] as Map)
           : const {},
       quranWird: QuranWird.fromJson(map['quranWird']),
+      medications: MedicationBook.fromJson(map['medications']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),

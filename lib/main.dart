@@ -59,6 +59,7 @@ import 'screens/people_ledger.dart';
 import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
+import 'features/medications/screens/dose_alarm_screen.dart';
 import 'features/muslim/views/quran_wird_screen.dart';
 import 'screens/support_faq_screen.dart';
 import 'screens/profile.dart';
@@ -771,6 +772,19 @@ class _FekraAppState extends ConsumerState<FekraApp>
       final navContext = rootNavigatorKey.currentContext;
       if (navContext != null) {
         DailyBriefSheet.show(navContext, ref);
+      }
+    } else if (payload != null && payload.startsWith('med_alarm:')) {
+      final parts = payload.split(':');
+      final planId = parts.length > 1 ? parts[1] : '';
+      final time = parts.length > 2 ? parts[2] : '';
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null && planId.isNotEmpty) {
+        Navigator.of(navContext).push(
+          MaterialPageRoute(
+            builder: (_) => DoseAlarmScreen(planId: planId, time: time),
+            fullscreenDialog: true,
+          ),
+        );
       }
     } else if (payload == 'open_quran_wird') {
       final navContext = rootNavigatorKey.currentContext;

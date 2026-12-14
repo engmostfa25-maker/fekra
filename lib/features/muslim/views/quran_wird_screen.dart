@@ -567,6 +567,13 @@ class _QuranWirdScreenState extends ConsumerState<QuranWirdScreen> {
                         Icon(Icons.check_circle, color: theme.colorScheme.primary)
                       else
                         FilledButton.tonal(
+                          // نفس الأزرق الأساسي: زر الإجراء الأساسي مايتلونش
+                          // بلون تاني في نفس الشاشة.
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                theme.colorScheme.primary.withValues(alpha: 0.12),
+                            foregroundColor: theme.colorScheme.primary,
+                          ),
                           onPressed: kid.finished ? null : () => _markKidDone(kid),
                           child: const Text('خلّص'),
                         ),

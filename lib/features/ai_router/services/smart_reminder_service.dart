@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../medications/models/medication_models.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -134,9 +135,10 @@ class SmartReminderService {
     required NotificationDetails notificationDetails,
     required String payload,
     bool repeatWeekly = false,
+    bool keepExactTime = false,
   }) async {
     // Work-shift alarms keep their exact time; quiet hours would shift them.
-    if (!repeatWeekly) scheduledDate = _applyQuietHours(scheduledDate);
+    if (!repeatWeekly && !keepExactTime) scheduledDate = _applyQuietHours(scheduledDate);
     // أندرويد 12+ مش بيدّي إذن المنبهات الدقيقة تلقائي، وأندرويد 14+ بيديه
     // مقفول افتراضياً. بنسأل قبل ما نجدول ونختار الطريقة المناسبة، بدل ما
     // نرمي استثناء على كل محاولة ونصلّحه. غير دقيق معناها بيوصل، بس ممكن
@@ -783,6 +785,95 @@ class SmartReminderService {
       debugPrint('Error scheduling quran wird notification: $e');
       await NotificationLedger.forget(quranWirdNotificationId);
       await NotificationLedger.recordError(where: 'جدولة ورد القرآن', error: e);
+    }
+  }
+
+  /// منبه الدوا: تنبيه لكل جرعة، بملء الشاشة، في وقتها بالظبط ومن غير ما
+  /// تزحزحه ساعات الهدوء. النطاق 720000+ لوحده عشان مايتعارضش مع أي تنبيه تاني.
+  static const int medicationAlarmBaseId = 720000;
+
+  static Future<void> syncMedicationAlarms(List<MedAlarmSpec> alarms) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    for (var i = 0; i < 200; i++) {
+      final id = medicationAlarmBaseId + i;
+      try {
+        await _notifications.cancel(id: id);
+        await NotificationLedger.forget(id);
+      } catch (_) {}
+    }
+    var index = 0;
+    for (final alarm in alarms) {
+      if (index >= 200) break;
+      final id = medicationAlarmBaseId + index;
+      final parts = alarm.time.split(':');
+      final hour = (int.tryParse(parts.first) ?? 8).clamp(0, 23);
+      final minute = (parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0).clamp(0, 59);
+      final now = tz.TZDateTime.now(tz.local);
+      var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+      if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
+      await _zonedScheduleWithExactFallback(
+        id: id,
+        title: 'وقت الدوا: ${alarm.name}',
+        body: '${alarm.amount} — الساعة ${alarm.time}. اضغط عشان تسجل إنك خدته.',
+        scheduledDate: when,
+        keepExactTime: true,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.max,
+            priority: Priority.max,
+            fullScreenIntent: true,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            icon: 'ic_stat_mark',
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        payload: 'med_alarm:${alarm.planId}:${alarm.time}',
+      );
+      index++;
+    }
+  }
+
+  /// تأجيل جرعة واحدة: تنبيه كمان بعد دقايق محددة، بنفس شكل تنبيه الجرعة.
+  static const int medicationSnoozeId = 720900;
+
+  static Future<void> scheduleMedicationSnooze(MedAlarmSpec alarm,
+      {int minutes = 10}) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.cancel(id: medicationSnoozeId);
+      await NotificationLedger.forget(medicationSnoozeId);
+      final now = tz.TZDateTime.now(tz.local);
+      final when = now.add(Duration(minutes: minutes));
+      await _zonedScheduleWithExactFallback(
+        id: medicationSnoozeId,
+        title: 'تأجيل دوا: ${alarm.name}',
+        body: '${alarm.amount} — كان معاده ${alarm.time}. خده دلوقتي.',
+        scheduledDate: when,
+        keepExactTime: true,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.max,
+            priority: Priority.max,
+            fullScreenIntent: true,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            icon: 'ic_stat_mark',
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        payload: 'med_alarm:${alarm.planId}:${alarm.time}',
+      );
+    } catch (e) {
+      debugPrint('medication snooze failed: $e');
     }
   }
 

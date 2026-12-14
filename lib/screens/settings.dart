@@ -11,6 +11,7 @@ import '../features/muslim/providers/muslim_provider.dart';
 import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
+import '../features/medications/screens/medications_screen.dart';
 import '../features/muslim/views/quran_wird_screen.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
@@ -177,6 +178,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب محلي بالكامل.
               _SettingsGroup(
                 children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.bandage,
+                    iconBg: const Color(0xFFFF3B30),
+                    title: 'الدوا',
+                    subtitle: state.medications.active.isEmpty
+                        ? 'ضيف دوا وحدد مواعيده'
+                        : '${state.medications.active.length} دواء • ${state.medications.dosesOn(DateTime.now()).length} جرعة في اليوم',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const MedicationsScreen()),
+                    ),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.book_fill,
                     iconBg: const Color(0xFF30B0C7),
