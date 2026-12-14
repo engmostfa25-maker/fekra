@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../providers/fekra_provider.dart';
 import '../azkar/azkar_screen.dart';
@@ -148,7 +149,37 @@ class ToolsScreen extends ConsumerWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('الأدوات')),
+      appBar: AppBar(
+        title: const Text('الأدوات'),
+        leadingWidth: 104,
+        // زرار رجوع زي شاشة الإعدادات بالظبط.
+        leading: CupertinoButton(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/dashboard');
+            }
+          },
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.back, color: Color(0xFF007AFF), size: 22),
+              Flexible(
+                child: Text(
+                  'رجوع',
+                  style: TextStyle(
+                      color: Color(0xFF007AFF),
+                      fontSize: 14,
+                      fontFamily: 'Cairo'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),

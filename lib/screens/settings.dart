@@ -2111,7 +2111,10 @@ class _SettingsTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 11.5,
-                          color: theme.colorScheme.onSurfaceVariant),
+                          color: theme.colorScheme.onSurfaceVariant,
+                          // السطر ده فيه قيم المستخدم (اسم، مهارة، عملة) ولو
+                          // كتبها بحروف لاتينية لازم تترسم بخط فيه اللاتيني.
+                          fontFamilyFallback: const ['Roboto']),
                     ),
                 ],
               ),
@@ -2177,7 +2180,10 @@ class _SwitchTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 11.5,
-                          color: theme.colorScheme.onSurfaceVariant),
+                          color: theme.colorScheme.onSurfaceVariant,
+                          // السطر ده فيه قيم المستخدم (اسم، مهارة، عملة) ولو
+                          // كتبها بحروف لاتينية لازم تترسم بخط فيه اللاتيني.
+                          fontFamilyFallback: const ['Roboto']),
                     ),
                 ],
               ),
