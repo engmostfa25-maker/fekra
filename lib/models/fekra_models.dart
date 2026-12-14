@@ -536,6 +536,9 @@ class AppSettings {
   /// شغل) مش من أسئلة للمستخدم. مقفولة لحد ما يفتحها.
   final bool mealsEnabled;
 
+  /// متابعة الدورة الشهرية: مقفولة افتراضيًا، والشاشة مش بتظهر لحد ما تتفعّل.
+  final bool cycleTrackingEnabled;
+
   /// آخر يوم اتولدت فيه مواعيد الأكل، عشان ما تتكررش كل فتحة ولا ترجع
   /// تاني في نفس اليوم بعد ما يمسح وجبة.
   final String? mealsMaterializedFor;
@@ -601,6 +604,7 @@ class AppSettings {
     this.dailyBriefEnabled = true,
     this.dailyBriefMinuteOfDay = 420,
     this.mealsEnabled = false,
+    this.cycleTrackingEnabled = false,
     this.mealsMaterializedFor,
     this.mealCustomMinutes = const {},
     this.mealDayOverrides = const {},
@@ -649,6 +653,7 @@ class AppSettings {
     bool? dailyBriefEnabled,
     int? dailyBriefMinuteOfDay,
     bool? mealsEnabled,
+    bool? cycleTrackingEnabled,
     String? mealsMaterializedFor,
     Map<String, int>? mealCustomMinutes,
     Map<String, int>? mealDayOverrides,
@@ -700,6 +705,7 @@ class AppSettings {
       dailyBriefMinuteOfDay:
           dailyBriefMinuteOfDay ?? this.dailyBriefMinuteOfDay,
       mealsEnabled: mealsEnabled ?? this.mealsEnabled,
+      cycleTrackingEnabled: cycleTrackingEnabled ?? this.cycleTrackingEnabled,
       mealsMaterializedFor: clearMealsMaterializedFor
           ? null
           : (mealsMaterializedFor ?? this.mealsMaterializedFor),

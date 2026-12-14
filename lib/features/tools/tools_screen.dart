@@ -66,13 +66,17 @@ class ToolsScreen extends ConsumerWidget {
         color: const Color(0xFF5856D6),
         onTap: () => open(const StudyTodayScreen()),
       ),
-      _Tool(
-        title: 'الدورة الشهرية',
-        status: state.cycle == null ? 'متابعة على الجهاز' : 'يوم ${state.cycle!.dayOfCycle(now)}',
-        icon: CupertinoIcons.calendar,
-        color: const Color(0xFFE91E63),
-        onTap: () => open(const CycleScreen()),
-      ),
+      // الدورة الشهرية مخفية لحد ما المستخدم يفعّلها من الإعدادات.
+      if (state.settings.cycleTrackingEnabled)
+        _Tool(
+          title: 'الدورة الشهرية',
+          status: state.cycle == null
+              ? 'متابعة على الجهاز'
+              : 'يوم ${state.cycle!.dayOfCycle(now)}',
+          icon: CupertinoIcons.calendar,
+          color: const Color(0xFFE91E63),
+          onTap: () => open(const CycleScreen()),
+        ),
       _Tool(
         title: 'الأذكار',
         status: 'الصباح والمساء',

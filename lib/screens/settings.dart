@@ -184,6 +184,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const _SectionTitle('1. بياناتك وروتين شغلك'),
               _SettingsGroup(
                 children: [
+                  // متابعة الدورة: مقفولة افتراضيًا. التفعيل بيفتح الشاشة في
+                  // الأدوات، والقفل بيخفيها من غير ما يمسح أي داتا.
+                  _SwitchTile(
+                    icon: CupertinoIcons.calendar,
+                    iconBg: const Color(0xFFE91E63),
+                    title: 'متابعة الدورة',
+                    subtitle: state.settings.cycleTrackingEnabled
+                        ? 'ظاهرة في الأدوات'
+                        : 'مقفولة، والشاشة مش بتظهر',
+                    value: state.settings.cycleTrackingEnabled,
+                    onChanged: (v) =>
+                        notifier.updateSettings(s.copyWith(cycleTrackingEnabled: v)),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.person_fill,
                     iconBg: const Color(0xFF007AFF),

@@ -48,19 +48,25 @@ void main() {
         '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf');
   });
 
-  FekraState seeded() => FekraState(
+  FekraState seeded({bool cycleTracking = false}) => FekraState(
         profile: previewProfile,
-        settings: AppSettings(lastSyncTime: DateTime(2026, 12, 14)),
+        settings: AppSettings(
+          lastSyncTime: DateTime(2026, 12, 14),
+          cycleTrackingEnabled: cycleTracking,
+        ),
         vault: const EmergencyVaultConfig(),
         events: previewSampleEvents(DateTime(2026, 12, 14)),
       );
 
-  Future<void> pumpApp(WidgetTester tester, Widget home, {Size size = const Size(780, 1688)}) async {
+  Future<void> pumpApp(WidgetTester tester, Widget home,
+      {Size size = const Size(780, 1688), bool cycleTracking = false}) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
-      overrides: [fekraProvider.overrideWith((ref) => PreviewNotifier(seeded()))],
+      overrides: [
+        fekraProvider.overrideWith((ref) => PreviewNotifier(seeded(cycleTracking: cycleTracking)))
+      ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
@@ -73,15 +79,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('الأدوات فيها الـ١٤', (tester) async {
-    // شاشة طويلة عشان الـ١٤ كلهم يترسموا في صورة واحدة.
+  testWidgets('الأدوات من غير الدورة: ١٣ أداة والدورة مخفية', (tester) async {
     await pumpApp(tester, const ToolsScreen(), size: const Size(780, 2500));
     for (final title in const [
       'ورد القرآن',
       'الدوا',
       'فلوس النهاردة',
       'مذاكرة النهاردة',
-      'الدورة الشهرية',
       'الأذكار',
       'وقت الشاشة',
       'المية والوزن',
@@ -94,7 +98,15 @@ void main() {
     ]) {
       expect(find.text(title), findsOneWidget, reason: title);
     }
-    await expectLater(find.byType(ToolsScreen), matchesGoldenFile('goldens/tools.png'));
+    expect(find.text('الدورة الشهرية'), findsNothing);
+    await expectLater(find.byType(ToolsScreen), matchesGoldenFile('goldens/tools_hidden_cycle.png'));
+  });
+
+  testWidgets('الأدوات بعد تفعيل الدورة: الكارت ظاهر', (tester) async {
+    await pumpApp(tester, const ToolsScreen(),
+        size: const Size(780, 2500), cycleTracking: true);
+    expect(find.text('الدورة الشهرية'), findsOneWidget);
+    await expectLater(find.byType(ToolsScreen), matchesGoldenFile('goldens/tools_enabled_cycle.png'));
   });
 
   testWidgets('الرئيسية فيها زرار الأدوات', (tester) async {

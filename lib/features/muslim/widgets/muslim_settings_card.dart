@@ -79,7 +79,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                           children: [
                             Flexible(
                               child: Text(
-                                'المسلم (Muslim Mode)',
+                                'المسلم',
                                 style: TextStyle(
                                   fontFamily: 'Cairo',
                                   fontWeight: FontWeight.w800,
@@ -128,7 +128,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                       if (val && mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('تم تفعيل وضع المسلم ومواقيت الصلاة الفلكية بنجاح 🕌'),
+                            content: Text('تم تفعيل وضع المسلم ومواقيت الصلاة الفلكية بنجاح'),
                             duration: Duration(seconds: 2),
                           ),
                         );

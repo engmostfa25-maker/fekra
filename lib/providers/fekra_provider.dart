@@ -1150,6 +1150,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           'isPro': s.settings.isPro,
           'profileIntroSeen': s.settings.profileIntroSeen,
           'dailyBriefEnabled': s.settings.dailyBriefEnabled,
+          'cycleTrackingEnabled': s.settings.cycleTrackingEnabled,
           'dailyBriefMinuteOfDay': s.settings.dailyBriefMinuteOfDay,
           'mealsEnabled': s.settings.mealsEnabled,
           'mealsMaterializedFor': s.settings.mealsMaterializedFor,
@@ -1358,6 +1359,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         isPro: setMap['isPro'] as bool? ?? false,
         profileIntroSeen: setMap['profileIntroSeen'] as bool? ?? false,
         dailyBriefEnabled: setMap['dailyBriefEnabled'] as bool? ?? true,
+        cycleTrackingEnabled: setMap['cycleTrackingEnabled'] as bool? ?? false,
         dailyBriefMinuteOfDay:
             (setMap['dailyBriefMinuteOfDay'] as num?)?.toInt() ?? 420,
         mealsEnabled: setMap['mealsEnabled'] as bool? ?? false,

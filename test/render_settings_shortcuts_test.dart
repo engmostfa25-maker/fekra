@@ -46,7 +46,7 @@ void main() {
         '/home/sandbox/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
   });
 
-  testWidgets('صورة اختصارات الإعدادات', (tester) async {
+  testWidgets('صورة الإعدادات بعد ما الأدوات خرجت منها', (tester) async {
     final now = DateTime(2026, 12, 14, 9, 0);
     final seeded = FekraState(
       profile: previewProfile,
@@ -72,27 +72,12 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // الـ١٤ لازم يكونوا موجودين في الشجرة.
-    for (final title in const [
-      'ورد القرآن',
-      'الدوا',
-      'فلوس النهاردة',
-      'مذاكرة النهاردة',
-      'الدورة الشهرية',
-      'أذكار الصباح والمساء',
-      'وقت الشاشة',
-      'المية والوزن',
-      'الفواتير والاشتراكات',
-      'صلاحية الأوراق',
-      'المناسبات والواجب',
-      'الصيام',
-      'قايمة المشتريات',
-      'الذهب والدولار',
-    ]) {
-      expect(find.text(title), findsWidgets, reason: title);
-    }
+    // الـ١٤ خرجوا للأدوات، ومكانهم بقى سطر تفعيل الدورة.
+    expect(find.text('متابعة الدورة'), findsOneWidget);
+    expect(find.text('ورد القرآن'), findsNothing);
+    expect(find.text('الذهب والدولار'), findsNothing);
 
     await expectLater(
-        find.byType(SettingsScreen), matchesGoldenFile('goldens/settings_shortcuts.png'));
+        find.byType(SettingsScreen), matchesGoldenFile('goldens/settings.png'));
   });
 }
