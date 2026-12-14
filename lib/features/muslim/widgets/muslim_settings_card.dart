@@ -271,6 +271,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                                       color: theme.colorScheme.onSurface,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
+                                      fontFamily: 'Cairo',
                                       fontFamilyFallback: const ['Roboto']),
                                 ),
                               ),
@@ -354,6 +355,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                             style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
+                                fontFamily: 'Cairo',
                                 fontFamilyFallback: const ['Roboto']),
                           ),
                         ),
