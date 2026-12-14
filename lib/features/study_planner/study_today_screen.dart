@@ -204,19 +204,28 @@ class StudyTodayScreen extends ConsumerWidget {
                           session.title.replaceFirst(RegExp(r'^[^\u0621-\u064Aa-zA-Z0-9]+'), ''),
                           style: const TextStyle(fontWeight: FontWeight.w600)),
                     ),
-                    if (session.isCompleted)
-                      Icon(Icons.check_circle, color: theme.colorScheme.primary)
-                    else
-                      FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
-                          foregroundColor: theme.colorScheme.primary,
+                    // علامة اختيار + كلمة بتقول الفعل، عشان مايتلخبطش مع علامة
+                    // «خلصت» اللي على الجلسة اللي خلصت فعلًا.
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          session.isCompleted ? 'خلصت' : 'علّمها خلصت',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: session.isCompleted
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                        onPressed: () => ref
-                            .read(fekraProvider.notifier)
-                            .toggleEventCompleted(session.id),
-                        child: const Text('خلصت'),
-                      ),
+                        Checkbox(
+                          value: session.isCompleted,
+                          onChanged: (_) => ref
+                              .read(fekraProvider.notifier)
+                              .toggleEventCompleted(session.id),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),

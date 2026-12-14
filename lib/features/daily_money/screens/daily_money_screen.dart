@@ -109,15 +109,8 @@ class DailyMoneyScreen extends ConsumerWidget {
                   style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Text('اتصرفت من رقم النهاردة',
-                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
-                    const Spacer(),
-                    Text('${money(plan.spentToday, currency)} من ${money(plan.perDay, currency)}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                  ],
-                ),
+                Text('نسبة اللي اتصرف من رقم النهاردة',
+                    style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
@@ -132,7 +125,7 @@ class DailyMoneyScreen extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Text('صرفت النهاردة ${money(plan.spentToday, currency)}',
+                    Text('${money(plan.spentToday, currency)} من ${money(plan.perDay, currency)}',
                         style: TextStyle(
                             fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
                     const Spacer(),
