@@ -13,6 +13,6 @@ String? goalDepositError({
   if (amount <= free) return null;
   final freeTxt = free.toStringAsFixed(0);
   final amountTxt = amount.toStringAsFixed(0);
-  return 'اللي معاك $freeTxt $currency، ومش هينفع تحجز $amountTxt $currency في الهدف. '
+  return 'المتاح معاك $freeTxt $currency، ومش هينفع تحجز $amountTxt $currency في الهدف. '
       'قلّل المبلغ أو سجّل دخل الأول.';
 }
