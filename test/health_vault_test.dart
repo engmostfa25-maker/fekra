@@ -65,4 +65,44 @@ void main() {
             ]))),
         isTrue);
   });
+
+  test('موبايل جديد عليه مية بس: الدوا والدورة بيرجعوا من السيرفر', () {
+    final server = _base().copyWith(
+      medications: const MedicationBook(plans: []),
+      cycle: CycleLog(lastStart: DateTime(2026, 12, 1)),
+      water: const WaterLog(byDay: {'2026-12-10': 2000}),
+    );
+    final payload = healthPayloadOf(server);
+    // الدوا فاضي في النسخة دي، فنجيب نسخة فيها دوا
+    final withMeds = Map<String, dynamic>.from(payload)
+      ..['medications'] = {
+        'plans': [
+          {'id': 'm1', 'name': 'ميتفورمين', 'amount': 'قرص', 'times': ['08:00'], 'active': true}
+        ]
+      };
+
+    // الجهاز الجديد: عليه مية النهارده بس، ومفيش دوا ولا دورة
+    final fresh = _base().copyWith(water: const WaterLog(byDay: {'2026-12-14': 250}));
+
+    final missing = missingHealthFrom(fresh, withMeds);
+    // المية المحلية مابتتلمسش
+    expect(missing.containsKey('water'), isFalse);
+    // الدوا والدورة بيتكمّلوا
+    expect(missing.containsKey('medications'), isTrue);
+    expect(missing.containsKey('cycle'), isTrue);
+
+    final restored = applyHealthPayload(fresh, missing);
+    expect(restored.medications.plans.length, 1);
+    expect(restored.medications.plans.first.name, 'ميتفورمين');
+    expect(restored.cycle, isNotNull);
+    expect(restored.water.byDay['2026-12-14'], 250);
+
+    // واللي الجهاز عنده فعلاً مابيتستبدلش
+    final hasMeds = restored.copyWith(
+        medications: const MedicationBook(plans: [
+      MedicationPlan(id: 'local', name: 'دوا محلي', amount: 'قرص', times: ['09:00'])
+    ]));
+    final second = missingHealthFrom(hasMeds, withMeds);
+    expect(second.containsKey('medications'), isFalse);
+  });
 }

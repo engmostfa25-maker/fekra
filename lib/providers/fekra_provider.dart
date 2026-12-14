@@ -951,6 +951,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// بيبعت الجزء الصحي من الحالة للسيرفر مشفّر. لو مفيش نت أو مفيش حساب
   /// بيسكت، والجهاز بيفضل هو المصدر.
   Future<void> _pushHealth(FekraState s) async {
+    // جهاز مفيهوش أي داتا صحية مابيرفعش نسخة فاضية فوق نسخة السيرفر. من غير
+    // الحاجز ده، موبايل جديد فشل في تحميل الخزنة (نت مقطوع في أول ثانية) كان
+    // بيمسح دوا وسجل الدورة من على الحساب.
+    if (!hasLocalHealth(s)) return;
     try {
       await HealthVaultService().save(healthPayloadOf(s));
     } catch (e) {
@@ -970,10 +974,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
   /// لو فيه داتا محلية، الجهاز بيكسب ومش بنلمس حاجة.
   Future<bool> restoreHealthFromVault() async {
     try {
-      if (hasLocalHealth(state)) return false;
       final payload = await HealthVaultService().load();
       if (payload == null) return false;
-      _setStateAndPersist(applyHealthPayload(state, payload));
+      // مفتاح مفتاح: اللي الجهاز عنده بيفضل، واللي فاضي بيتكمّل من السيرفر.
+      final missing = missingHealthFrom(state, payload);
+      if (missing.isEmpty) return false;
+      _setStateAndPersist(applyHealthPayload(state, missing));
       return true;
     } catch (e) {
       debugPrint('Health vault load failed: $e');

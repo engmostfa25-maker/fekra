@@ -52,12 +52,41 @@ Map<String, dynamic> healthPayloadOf(FekraState s) => {
 bool healthChanged(FekraState a, FekraState b) =>
     jsonEncode(healthPayloadOf(a)) != jsonEncode(healthPayloadOf(b));
 
-/// فيه داتا صحية على الجهاز؟ (لو فيه، الجهاز بيكسب ومش بنستورد)
+/// كل جزء صحي وفاضي على الجهاز، لوحده.
+///
+/// قبل كده كان فيه حكم واحد لكل الداتا الصحية: لو الجهاز فيه أي حاجة،
+/// مبنستوردش أي حاجة. فموبايل جديد عليه كوباية مية واحدة كان بيقفل استرجاع
+/// الدوا وسجل الدورة من السيرفر. الفصل بقى لكل مفتاح لوحده.
+bool _emptyMeds(FekraState s) => s.medications.plans.isEmpty;
+bool _emptyCycle(FekraState s) => s.cycle == null;
+bool _emptyWater(FekraState s) => s.water.byDay.isEmpty;
+bool _emptyWeight(FekraState s) => s.weight.entries.isEmpty;
+
+/// فيه أي داتا صحية على الجهاز؟
 bool hasLocalHealth(FekraState s) =>
-    s.medications.plans.isNotEmpty ||
-    s.cycle != null ||
-    s.water.byDay.isNotEmpty ||
-    s.weight.entries.isNotEmpty;
+    !_emptyMeds(s) || !_emptyCycle(s) || !_emptyWater(s) || !_emptyWeight(s);
+
+/// اللي ناقص على الجهاز من نسخة السيرفر، مفتاح مفتاح.
+///
+/// الجهاز بيكسب في المفتاح اللي عنده، والسيرفر بيكمّل اللي فاضي. يعني الدوا
+/// بيرجع على موبايل جديد حتى لو المية أو الوزن اتسجلوا عليه قبل الاسترجاع.
+Map<String, dynamic> missingHealthFrom(
+    FekraState s, Map<String, dynamic> payload) {
+  final out = <String, dynamic>{};
+  if (_emptyMeds(s) && payload['medications'] != null) {
+    out['medications'] = payload['medications'];
+  }
+  if (_emptyCycle(s) && payload['cycle'] != null) {
+    out['cycle'] = payload['cycle'];
+  }
+  if (_emptyWater(s) && payload['water'] != null) {
+    out['water'] = payload['water'];
+  }
+  if (_emptyWeight(s) && payload['weight'] != null) {
+    out['weight'] = payload['weight'];
+  }
+  return out;
+}
 
 /// بيدمج اللي جاي من السيرفر في الحالة.
 FekraState applyHealthPayload(FekraState s, Map<String, dynamic> payload) {
