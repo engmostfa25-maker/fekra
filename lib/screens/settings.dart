@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:go_router/go_router.dart';
@@ -2211,6 +2212,26 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
   bool _on = false;
   bool _busy = false;
 
+  /// نفس القناة اللي شاشة الصوت بتستخدمها لطلب إذن الميكروفون.
+  static const MethodChannel _micChannel =
+      MethodChannel('com.fekra.app/mic_permission');
+
+  /// إذن المايك بيتاخد من هنا قبل تشغيل الفقاعة.
+  ///
+  /// نافذة الأوفيرلاي مابتعرضش طلب إذن، فلو الإذن مش مأخوذ الفقاعة بتشتغل
+  /// ومابتسمعش، والمستخدم مابيفهمش ليه. بنطلبه من الإعدادات الأول، ولو
+  /// مرفوض مابنشغّلش الفقاعة.
+  Future<bool> _ensureMicPermission() async {
+    try {
+      final r = await _micChannel.invokeMethod<String>('requestMicPermission');
+      return r == 'granted';
+    } catch (e) {
+      debugPrint('Mic permission request failed: $e');
+      // قناة مش موجودة على المنصة دي: مانمنعش التفعيل بسببها.
+      return true;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -2243,6 +2264,15 @@ class _FloatingAvatarSwitchState extends State<_FloatingAvatarSwitch> {
           ),
         );
         if (ok != true) return;
+        final micOk = await _ensureMicPermission();
+        if (!mounted) return;
+        if (!micOk) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'الفقاعة محتاجة إذن الميكروفون عشان تسمعك. اسمح بالميك من إعدادات الموبايل وجرّب تاني.'),
+          ));
+          return;
+        }
         final r = await FloatingAvatarService.enable();
         if (!mounted) return;
         if (r == FloatingEnableResult.enabled) {

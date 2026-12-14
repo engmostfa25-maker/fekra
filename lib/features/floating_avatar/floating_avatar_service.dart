@@ -15,7 +15,20 @@ class FloatingAvatarKeys {
   static const pendingAction = 'fekra_overlay_pending_action_v1';
 }
 
-const kBubbleDp = 76;
+/// الكبسولة الثابتة أعلى الشاشة (بدل الفقاعة اللي كانت بتتسحب).
+///
+/// العرض وقت السكات، والعرض وقت الكلام، والارتفاع. النافذة نفسها بتتعمل بأكبر
+/// عرض عشان الكبسولة تقدر تتوسّع وهي في النص من غير ما تتحرك.
+const kCapsuleWidth = 92.0;
+const kCapsuleActiveWidth = 122.0;
+const kCapsuleHeight = 30.0;
+
+/// مسافة الكبسولة من أول الشاشة.
+///
+/// ٠ = أول الشاشة بالظبط. أوفيرلاي أندرويد العادي بيترسم تحت شريط الحالة، فلو
+/// الساعة طلعت فوق الكبسولة على جهاز معيّن، غيّر الرقم ده لـ24 وخلاص: النسخة
+/// الملزوقة تحت شريط الحالة.
+const kCapsuleTopOffset = 0.0;
 
 enum FloatingEnableResult { enabled, permissionDenied, unsupported, failed }
 
@@ -79,15 +92,19 @@ class FloatingAvatarService {
       screenW = (await FlutterOverlayWindow.getScreenSize()).x;
     } catch (_) {}
     await FlutterOverlayWindow.showOverlay(
-      height: kBubbleDp,
-      width: kBubbleDp,
-      alignment: OverlayAlignment.topLeft,
-      enableDrag: true,
+      height: kCapsuleHeight.round(),
+      width: kCapsuleActiveWidth.round(),
+      alignment: OverlayAlignment.topCenter,
+      // ثابتة: مفيش سحب ومفيش حركة.
+      enableDrag: false,
       positionGravity: PositionGravity.none,
-      startPosition: OverlayPosition(screenW - kBubbleDp - 8, 220),
+      startPosition: OverlayPosition(
+        (screenW - kCapsuleActiveWidth) / 2,
+        kCapsuleTopOffset,
+      ),
       flag: OverlayFlag.defaultFlag,
-      overlayTitle: 'الأفاتار العائم شغال',
-      overlayContent: 'دوس على الفقاعة تتكلم معايا، وتقدر توقفه من الإعدادات.',
+      overlayTitle: 'ميرا شغالة',
+      overlayContent: 'دوس على الكبسولة تتكلم مع ميرا، وتقدر توقفها من الإعدادات.',
     );
   }
 

@@ -13,10 +13,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../widgets/aurora_avatar.dart';
+import '../ai_companion/widgets/brand_avatar.dart';
+import 'widgets/mira_capsule.dart';
 import '../ai_companion/models/companion_message.dart';
 import '../ai_companion/services/companion_chat_service.dart';
 import 'floating_avatar_service.dart';
+/// حالة ميرا في الكبسولة: ساكتة، بتسمع، بتفكر، ردّت، أو حصل خطأ.
+/// الشكل القديم (البلوب) اتشال، والحالة لسه بتفرق عشان الكبسولة تعرف تتوسّع.
+enum AvatarState { idle, listening, thinking, happy, error }
 
 /// Entry point of the overlay Flutter engine (a second engine that draws on top
 /// of other apps). It talks to the same companion-chat function with the same
@@ -55,7 +59,6 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
   AvatarState _avatar = AvatarState.idle;
   List<CompanionMessage> _messages = [];
   String _memory = '';
-  double _bx = 0, _by = 0;
   Timer? _calmTimer;
 
   @override
@@ -69,13 +72,44 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
       await Supabase.initialize(
         url: 'https://sewwvdpvpmhigswidyla.supabase.co',
         anonKey: 'sb_publishable_-vu2I635fIfrGSPzQqzsxw_kJ4EDXDv',
-        // The main app owns token refresh; a second refresher can race it.
+        // التطبيق الأساسي هو اللي بيجدد التوكن. الإنجن ده بياخد أحدث نسخة
+        // محفوظة قبل أي طلب بدل ما يعمل refresher تاني يتخانق معاه.
         authOptions: const FlutterAuthClientOptions(autoRefreshToken: false),
       );
     } catch (e) {
       debugPrint('Overlay Supabase init: $e');
     }
+    await _syncSessionWithApp();
     if (mounted) setState(() => _ready = true);
+  }
+
+  /// مفتاح الجلسة اللي مكتبة supabase_flutter بتحفظ بيه في SharedPreferences
+  /// (sb-<project-ref>-auth-token). الإنجنين بيقروا نفس الملف.
+  static const _sessionKey = 'sb-sewwvdpvpmhigswidyla-auth-token';
+
+  /// الجلسة مشتركة مع التطبيق الأساسي.
+  ///
+  /// قبل كده الإنجن ده كان بيقرا الجلسة مرة واحدة وقت الفتح، وبعد ما التوكن
+  /// تنتهي صلاحيتها كل نداء من الفقاعة كان بيرجع 401: الشات جوه الفقاعة بيقف
+  /// أو بيرد فاضي، وسجل المحادثة بيروح على scope اسمه local. دلوقتي بنقرا
+  /// أحدث نسخة التطبيق حفظها قبل كل تيرن، وبنعمل refresh بس لو النسخة المحفوظة
+  /// نفسها منتهية (يعني مفيش حد جدّدها).
+  Future<void> _syncSessionWithApp() async {
+    try {
+      final client = Supabase.instance.client;
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      final raw = p.getString(_sessionKey);
+      if (raw != null && raw.isNotEmpty) {
+        await client.auth.recoverSession(raw);
+      }
+      final session = client.auth.currentSession;
+      if (session != null && session.isExpired) {
+        await client.auth.refreshSession();
+      }
+    } catch (e) {
+      debugPrint('Overlay session sync: $e');
+    }
   }
 
   @override
@@ -133,9 +167,6 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
 
   Future<void> _expand() async {
     try {
-      final pos = await FlutterOverlayWindow.getOverlayPosition();
-      _bx = pos.x;
-      _by = pos.y;
       final screen = await FlutterOverlayWindow.getScreenSize();
       final w = math.min(screen.x - 16, 360.0);
       final h = math.min(screen.y * 0.6, 480.0);
@@ -165,12 +196,17 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
     setState(() => _expanded = false);
     try {
       await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
+      // الكبسولة مابيتسحبش، فبنرجعها لمكانها الثابت في النص فوق الشاشة.
+      double screenW = 360;
+      try {
+        screenW = (await FlutterOverlayWindow.getScreenSize()).x;
+      } catch (_) {}
       await FlutterOverlayWindow.updateOverlay(
-        x: _bx.round(),
-        y: _by.round(),
-        width: kBubbleDp,
-        height: kBubbleDp,
-        enableDrag: true,
+        x: ((screenW - kCapsuleActiveWidth) / 2).round(),
+        y: kCapsuleTopOffset.round(),
+        width: kCapsuleActiveWidth.round(),
+        height: kCapsuleHeight.round(),
+        enableDrag: false,
       );
     } catch (e) {
       debugPrint('Overlay collapse: $e');
@@ -226,6 +262,9 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
     if (text.isEmpty || _busy) return;
     _controller.clear();
     if (_listening) await _stopListening();
+    // أحدث نسخة من الجلسة المشتركة قبل أي طلب شبكة.
+    await _syncSessionWithApp();
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _notice = null;
@@ -379,18 +418,13 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
     );
   }
 
+  /// الكبسولة الثابتة: نفس الويدجت اللي في معاينة الرِندَر بالظبط.
   Widget _bubble() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _ready ? _expand : null,
-      child: Center(
-        child: Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))],
-          ),
-          child: AuroraAvatar(size: 64, state: _avatar),
-        ),
+    final active = _listening || _busy || _avatar != AvatarState.idle;
+    return Center(
+      child: MiraCapsule(
+        active: active,
+        onTap: _ready ? _expand : null,
       ),
     );
   }
@@ -411,10 +445,10 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
             padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
             child: Row(
               children: [
-                AuroraAvatar(size: 40, state: _avatar),
+                const BrandAvatar(size: 24),
                 const SizedBox(width: 8),
                 const Expanded(
-                  child: Text('المساعد', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                  child: Text('ميرا', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
                 ),
                 _iconBtn(Icons.open_in_new_rounded, 'افتح التطبيق', () => _openApp()),
                 _iconBtn(Icons.remove_rounded, 'تصغير', _collapse),
