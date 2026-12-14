@@ -1,3 +1,4 @@
+import '../../core/utils/transcript_append.dart';
 import '../sync/chat_sync.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -345,8 +346,11 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
       listenMode: stt.ListenMode.dictation,
       onResult: (r) {
         if (!mounted) return;
-        _controller.text = r.recognizedWords;
-        _controller.selection = TextSelection.collapsed(offset: _controller.text.length);
+        // الإضافة مش الاستبدال: المتعرّف بيرجع جزء جديد من نفس الجملة،
+        // والاستبدال كان بيمسح أول الكلام.
+        _controller.text = appendTranscript(_controller.text, r.recognizedWords);
+        _controller.selection =
+            TextSelection.collapsed(offset: _controller.text.length);
         if (r.finalResult && r.recognizedWords.trim().isNotEmpty) {
           setState(() => _listening = false);
           unawaited(_send());

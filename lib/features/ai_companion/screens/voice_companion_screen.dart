@@ -1,3 +1,4 @@
+import '../../../core/utils/transcript_append.dart';
 import '../../../core/utils/time_format.dart';
 import '../../sync/chat_sync.dart';
 import 'dart:async';
@@ -68,6 +69,10 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   bool _failedOffline = false;
   String _memorySummary = '';
   String _liveTranscript = '';
+  /// الجزء اللي المتعرّف قفله خلاص في نفس الجملة. المتعرّف بيقفل الجزء
+  /// الأول ويبدأ جزء جديد من نفس الكلام، فالنتيجة الجديدة بتحتوي آخر
+  /// الكلام بس. من غير الحفظ ده كل جزء جديد بيمسح اللي قبله.
+  String _committedTranscript = '';
   String _status = 'دوس على المايك واحكيلي عن يومك.';
   bool _isLoaded = false;
   bool _isListening = false;
@@ -327,6 +332,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     if (!mounted) return;
     setState(() {
       _liveTranscript = '';
+      _committedTranscript = '';
       _isListening = true;
       _recordStartedAt = DateTime.now();
       _status = '';
@@ -342,9 +348,13 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
             _micLevel.value = ((l + 2) / 12).clamp(0.0, 1.0),
         onResult: (result) {
           if (!mounted) return;
-          setState(() => _liveTranscript = result.recognizedWords);
-          if (result.finalResult && result.recognizedWords.trim().isNotEmpty) {
-            unawaited(_submitRecognizedSpeech(result.recognizedWords));
+          final seg = result.recognizedWords.trim();
+          final full = appendTranscript(_committedTranscript, seg);
+          setState(() => _liveTranscript = full);
+          if (result.finalResult && seg.isNotEmpty) {
+            // الجزء ده خلص، بنحفظه ونستنى باقي الجملة. مابنبعتهوش لوحده عشان
+            // الجملة الطويلة ماتتقسمش تيرنين ويضيع أولها.
+            _committedTranscript = full;
           }
         },
       );
@@ -397,6 +407,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       setState(() {
         _isListening = false;
         _liveTranscript = '';
+        _committedTranscript = '';
         _status = '';
       });
     }

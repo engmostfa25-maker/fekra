@@ -1,3 +1,4 @@
+import '../../../core/utils/transcript_append.dart';
 import '../save_summary.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/cupertino.dart';
@@ -380,7 +381,11 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
             if (_isListening || _isStoppingForResult) {
               if (result.recognizedWords.isNotEmpty) {
                 setState(() {
-                  _textCtrl.text = result.recognizedWords;
+                  // إضافة مش استبدال: الجزء الجديد من نفس الجملة مايمسحش اللي قبله.
+                  _textCtrl.text =
+                      appendTranscript(_textCtrl.text, result.recognizedWords);
+                  _textCtrl.selection =
+                      TextSelection.collapsed(offset: _textCtrl.text.length);
                   _statusMessage =
                       'سمعت: ${result.recognizedWords} (اضغط للإنهاء)';
                 });
