@@ -257,6 +257,19 @@ class FekraState {
   double get totalLockedInGoals =>
       goals.fold(0.0, (sum, g) => sum + g.savedAmount);
 
+  /// المتاح زي ما بيتعرض في الواجهة: ممنوع رقم سالب على الشاشة.
+  ///
+  /// لو الحجز أكبر من الفلوس، المتاح بيتعرض صفر، والمشكلة بتتشرح بالأرقام في
+  /// [goalOverReserve] (حجز أكبر من فلوسك) — مش كرصيد سالب.
+  double get availableForDisplay => availableBalance < 0 ? 0.0 : availableBalance;
+
+  /// قد إيه الحجز زايد عن الفلوس اللي معاه. صفر لو مفيش زيادة.
+  double get goalOverReserve =>
+      availableBalance < 0 ? -availableBalance : 0.0;
+
+  /// إجمالي الفلوس زي ما بيتعرض: صفر بدل سالب.
+  double get moneyForDisplay => totalMoney < 0 ? 0.0 : totalMoney;
+
   /// Total money before goals take their share.
   double get totalMoney => profile.monthlySalary + totalIncome - totalExpenses;
 

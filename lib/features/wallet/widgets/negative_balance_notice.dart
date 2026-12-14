@@ -1,31 +1,28 @@
 import 'package:flutter/material.dart';
 
-/// حالة الرصيد بالسالب.
+/// تنبيه «حجز أكبر من فلوسك».
 ///
-/// الفلوس ممكن تبقى بالسالب فعلًا (حركة بنك اتخصمت، أو محجوز في الحصالة أكبر
-/// من اللي معاه). القاعدة: الرقم يظهر زي ما هو، ومعاه تفسيره وسطر واحد إيه
-/// اللي يعمله — ممنوع سالب من غير تفسير، وممنوع يتحوّل صفر كأنه مفيش مشكلة.
+/// المشكلة بتتقال كحجز زيادة، مش كرصيد سالب: المتاح على الشاشة بيبقى صفر،
+/// والتنبيه بيشرح بالأرقام إيه اللي حصل (محجوز كام، واللي معاه كام، والفرق
+/// كام) وبيدي حل واحد واضح. ممنوع رقم سالب يظهر كرصيد في أي مكان.
 class NegativeBalanceNotice extends StatelessWidget {
   const NegativeBalanceNotice({
     super.key,
-    required this.available,
-    required this.amountText,
+    required this.over,
     required this.lockedText,
-    required this.currency,
+    required this.moneyText,
+    required this.overText,
   });
 
-  /// المتاح الفعلي. لو مش سالب، الويدجت مابترسمش حاجة.
-  final double available;
-  final String amountText;
+  /// قد إيه الحجز زايد. لو صفر، الويدجت مابترسمش حاجة.
+  final double over;
   final String lockedText;
-
-  /// مش مستخدمة في النص (الأرقام بتيجي منسقة بالعملة خلاص)، ومحتاجة عشان
-  /// الشاشات تبعتها من غير ما تتغير.
-  final String currency;
+  final String moneyText;
+  final String overText;
 
   @override
   Widget build(BuildContext context) {
-    if (available >= 0) return const SizedBox.shrink();
+    if (over <= 0) return const SizedBox.shrink();
     const red = Color(0xFFDC2626);
     return Container(
       width: double.infinity,
@@ -42,7 +39,7 @@ class NegativeBalanceNotice extends StatelessWidget {
             children: [
               Icon(Icons.error_outline_rounded, size: 18, color: red),
               SizedBox(width: 6),
-              Text('رصيدك بالسالب',
+              Text('حجز أكبر من فلوسك',
                   style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -51,12 +48,12 @@ class NegativeBalanceNotice extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'المتاح معاك $amountText، وفي $lockedText محجوزة في الحصالة أكتر من اللي معاك.',
+            'محجوز في الحصالة $lockedText، واللي معاك $moneyText، فيه $overText محجوزين أكتر من اللي معاك.',
             style: const TextStyle(fontSize: 12.5, height: 1.5),
           ),
           const SizedBox(height: 4),
           const Text(
-            'سجّل دخل، أو قلّل المحجوز في الهدف، أو عدّل الحركة اللي اتسجلت غلط.',
+            'قلّل حجز الهدف، أو سجّل دخل.',
             style: TextStyle(fontSize: 12.5, height: 1.5),
           ),
         ],

@@ -67,7 +67,7 @@ class WalletScreen extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            fmt(state.totalMoney),
+                            fmt(state.moneyForDisplay),
                             style: TextStyle(
                               fontSize: 30,
                               fontWeight: FontWeight.w800,
@@ -95,19 +95,19 @@ class WalletScreen extends ConsumerWidget {
                       const SizedBox(height: 8),
                       Text(
                         state.availableBalance < 0
-                            ? 'المتاح للصرف بالسالب: المحجوز في الحصالة أكبر من فلوسك.'
+                            ? 'المتاح للصرف 0 — الحجز أكبر من فلوسك.'
                             : (state.totalLockedInGoals > 0
-                                ? 'منها ${fmt(state.totalLockedInGoals)} محجوزة في الحصالة • المتاح للصرف ${fmt(state.availableBalance)}'
+                                ? 'منها ${fmt(state.totalLockedInGoals)} محجوزة في الحصالة • المتاح للصرف ${fmt(state.availableForDisplay)}'
                                 : 'كله متاح للصرف'),
                         style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                       ),
                       if (state.availableBalance < 0) ...[
                         const SizedBox(height: 10),
                         NegativeBalanceNotice(
-                          available: state.availableBalance,
-                          amountText: fmt(state.availableBalance),
+                          over: state.goalOverReserve,
                           lockedText: fmt(state.totalLockedInGoals),
-                          currency: state.profile.currency,
+                          moneyText: fmt(state.totalMoney),
+                          overText: fmt(state.goalOverReserve),
                         ),
                         // سؤال ميرا الواحد عن آخر حركة خصم: إزاي ده حصل.
                         if (state.transactions

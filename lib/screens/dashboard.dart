@@ -182,24 +182,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 // Stitched Leather Pocket Card (Left Reference Screen)
                 StitchedLeatherWalletCard(
                   title: 'الرصيد المتاح للصرف',
-                  amountText: fmt(state.availableBalance),
+                  amountText: fmt(state.availableForDisplay),
                   subLabel: !state.dataReady
                       ? 'لحظة واحدة، بنجيب رصيدك من حسابك…'
                       : (state.hideBalances
                           ? '•••••'
                           : 'متاح لك تصرف النهاردة: ${state.safeDailySpend.toStringAsFixed(0)} $cur (باقي ${state.daysUntilNextSalary} يوم للراتب)'),
                   cardLabel: 'محفظة فكرة',
-                  cardNumber: '3745 6987 4096 3960',
+                  // رقم ديكور ثابت في التصميم، مقنّع عشان مايتلبسش على بطاقة
+                  // حقيقية لو حد شاف الشاشة.
+                  cardNumber: '**** **** **** 3960',
                   hideBalance: state.hideBalances,
                   onToggleHide: notifier.toggleHideBalances,
                 ),
                 if (state.availableBalance < 0) ...[
                   const SizedBox(height: 10),
                   NegativeBalanceNotice(
-                    available: state.availableBalance,
-                    amountText: fmt(state.availableBalance),
+                    over: state.goalOverReserve,
                     lockedText: fmt(state.totalLockedInGoals),
-                    currency: cur,
+                    moneyText: fmt(state.totalMoney),
+                    overText: fmt(state.goalOverReserve),
                   ),
                 ],
                 const SizedBox(height: 14),

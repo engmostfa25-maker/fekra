@@ -83,29 +83,32 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(
         body: NegativeBalanceNotice(
-          available: -4000,
-          amountText: '4,000-',
-          lockedText: '22000',
-          currency: 'ج.م',
+          over: 4000,
+          lockedText: '32,643',
+          moneyText: '12,000',
+          overText: '20,643',
         ),
       ),
     ));
-    expect(find.text('رصيدك بالسالب'), findsOneWidget);
-    expect(find.textContaining('محجوزة في الحصالة'), findsOneWidget);
-    expect(find.textContaining('سجّل دخل'), findsOneWidget);
+    expect(find.text('حجز أكبر من فلوسك'), findsOneWidget);
+    expect(find.textContaining('محجوز في الحصالة'), findsOneWidget);
+    expect(find.textContaining('20,643'), findsOneWidget);
+    expect(find.textContaining('قلّل حجز الهدف'), findsOneWidget);
+    // ممنوع رقم سالب في التنبيه
+    expect(find.textContaining('-'), findsNothing);
   });
 
   testWidgets('مفيش حالة سالب لما الرصيد موجب', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: Scaffold(
         body: NegativeBalanceNotice(
-          available: 500,
-          amountText: '500',
+          over: 0,
           lockedText: '0',
-          currency: 'ج.م',
+          moneyText: '500',
+          overText: '0',
         ),
       ),
     ));
-    expect(find.text('رصيدك بالسالب'), findsNothing);
+    expect(find.text('حجز أكبر من فلوسك'), findsNothing);
   });
 }

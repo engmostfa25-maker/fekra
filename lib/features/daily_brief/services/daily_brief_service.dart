@@ -104,7 +104,8 @@ class DailyBrief {
     // 2. الفلوس: المتاح، نسبة الحد، وهل هيخلص قبل آخر الشهر.
     final budget = state.settings.monthlyBudgetLimit;
     final spent = state.totalExpenses;
-    final available = state.availableBalance;
+    // المتاح زي ما بيتعرض: ممنوع رقم سالب في نص بيقرأه المستخدم.
+    final available = state.availableForDisplay;
     final daysLeft = state.daysUntilNextSalary;
     final moneyLines = <String>[
       'فاضلك للصرف ${available.toStringAsFixed(0)} ${state.profile.currency}',

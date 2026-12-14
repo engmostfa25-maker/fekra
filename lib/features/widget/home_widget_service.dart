@@ -55,7 +55,7 @@ class HomeWidgetService {
       final budget = s.settings.monthlyBudgetLimit;
       final money = s.hideBalances
           ? 'فاضلك: •••'
-          : 'فاضلك ${s.availableBalance.toStringAsFixed(0)} ${s.profile.currency}';
+          : 'فاضلك ${s.availableForDisplay.toStringAsFixed(0)} ${s.profile.currency}';
       final moneySub = s.hideBalances || budget <= 0
           ? ''
           : 'صرفت ${s.totalExpenses.toStringAsFixed(0)} من ${budget.toStringAsFixed(0)}';
@@ -89,7 +89,7 @@ class HomeWidgetService {
         'widget_balance',
         s.hideBalances
             ? 'الرصيد: •••'
-            : 'الرصيد: ${s.availableBalance.toStringAsFixed(0)} ${s.profile.currency}',
+            : 'الرصيد: ${s.availableForDisplay.toStringAsFixed(0)} ${s.profile.currency}',
       );
       await HomeWidget.saveWidgetData<String>(
         'widget_today',
