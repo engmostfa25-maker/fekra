@@ -12,6 +12,7 @@ import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
 import '../features/daily_money/screens/daily_money_screen.dart';
+import '../features/study_planner/study_today_screen.dart';
 import '../features/medications/screens/medications_screen.dart';
 import '../features/muslim/views/quran_wird_screen.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
@@ -179,6 +180,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب محلي بالكامل.
               _SettingsGroup(
                 children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.book,
+                    iconBg: const Color(0xFF5856D6),
+                    title: 'مذاكرة النهاردة',
+                    subtitle: state.exams.isEmpty
+                        ? 'جلسات النهاردة والعد التنازلي للامتحان'
+                        : 'باقي ${state.exams.map((e) => e.daysLeft(DateTime.now())).where((d) => d >= 0).fold<int?>(null, (min, d) => min == null || d < min ? d : min) ?? 0} يوم لأقرب امتحان',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const StudyTodayScreen()),
+                    ),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.money_dollar_circle,
                     iconBg: const Color(0xFF34C759),

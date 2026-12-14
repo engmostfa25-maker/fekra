@@ -28,6 +28,7 @@ import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
 import '../features/daily_money/services/daily_money_service.dart';
+import '../features/study_planner/exam_models.dart';
 import '../features/medications/models/medication_models.dart';
 import '../features/muslim/models/quran_wird_model.dart';
 import '../features/templates/template_models.dart';
@@ -76,6 +77,9 @@ class FekraState {
 
   /// إعدادات تنبيه «فلوس النهاردة»: مفعّل ولا لأ، والساعة.
   final Map<String, dynamic> dailyMoney;
+
+  /// الامتحانات المسجلة: المادة ويوم الامتحان، عشان العد التنازلي.
+  final List<ExamEntry> exams;
 
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
@@ -127,6 +131,7 @@ class FekraState {
     this.quranWird = const QuranWird(),
     this.medications = const MedicationBook(),
     this.dailyMoney = const {'enabled': true, 'hour': 8, 'minute': 0},
+    this.exams = const [],
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -295,6 +300,7 @@ class FekraState {
     QuranWird? quranWird,
     MedicationBook? medications,
     Map<String, dynamic>? dailyMoney,
+    List<ExamEntry>? exams,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -319,6 +325,7 @@ class FekraState {
       quranWird: quranWird ?? this.quranWird,
       medications: medications ?? this.medications,
       dailyMoney: dailyMoney ?? this.dailyMoney,
+      exams: exams ?? this.exams,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -746,6 +753,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
     ).catchError((Object e) => debugPrint('daily money alert failed: $e'));
   }
 
+  /// بيحفظ الامتحانات المسجلة في الحالة المتزامنة.
+  void setExams(List<ExamEntry> exams) {
+    _setStateAndPersist(state.copyWith(exams: exams));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -937,6 +949,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'quranWird': s.quranWird.toJson(),
         'medications': s.medications.toJson(),
         'dailyMoney': s.dailyMoney,
+        'exams': s.exams.map((e) => e.toJson()).toList(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1121,6 +1134,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       dailyMoney: map['dailyMoney'] is Map
           ? Map<String, dynamic>.from(map['dailyMoney'] as Map)
           : const {'enabled': true, 'hour': 8, 'minute': 0},
+      exams: ExamEntry.listFromJson(map['exams']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),
