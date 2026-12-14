@@ -110,6 +110,14 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_screen(active: active, top: top));
+    // المارك صورة، فلازم تتحمّل قبل التصوير وإلا أول رِندَر بيطلع من غيره.
+    await tester.runAsync(() async {
+      await precacheImage(
+        const AssetImage('assets/brand/logo_head_white.png'),
+        tester.element(find.byType(Material).first),
+      );
+    });
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
     await expectLater(
       find.byType(Material).first,

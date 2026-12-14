@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../ai_companion/widgets/brand_mark_avatar.dart';
 import '../../ai_companion/widgets/brand_avatar.dart';
 import '../floating_avatar_service.dart';
 
@@ -34,7 +35,8 @@ class MiraCapsule extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const BrandAvatar(size: 20),
+            // المارك لوحده على شفاف: مفيش مربع أزرق جوه الكبسولة.
+            const BrandMarkAvatar(size: 20, animate: false),
             const SizedBox(width: 8),
             // عين الكاميرا زي ما هي في النوتش، عشان الكبسولة تبان مدمجة مع
             // الكاميرا مش معلقة في الفراغ.

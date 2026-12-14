@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fekra/features/ai_companion/widgets/live_avatar_stage.dart';
 import 'package:fekra/features/voice_call/services/gemini_tts_service.dart';
-import 'package:fekra/widgets/aurora_avatar.dart';
+import 'package:fekra/features/ai_companion/widgets/brand_mark_avatar.dart';
+import 'package:fekra/widgets/aurora_avatar.dart' show AvatarState;
 
 Uint8List _wav(List<int> samples, {int rate = 24000}) {
   final data = ByteData(samples.length * 2);
@@ -78,7 +79,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text('أهلا $st'), findsOneWidget);
     }
-    await tester.tap(find.byType(AuroraAvatar));
+    await tester.tap(find.byType(BrandMarkAvatar));
     expect(taps, 1);
   });
 }

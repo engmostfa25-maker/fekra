@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../../widgets/aurora_avatar.dart';
+import 'brand_mark_avatar.dart';
+import '../../../widgets/aurora_avatar.dart' show AvatarState;
 
 /// Full-area "live" face of the companion: a big avatar that listens, thinks
 /// and speaks in sync with the conversation, with a caption under it.
@@ -38,7 +39,7 @@ class LiveAvatarStage extends StatelessWidget {
                   scale: state == AvatarState.thinking ? 0.92 : 1.0,
                   duration: const Duration(milliseconds: 450),
                   curve: Curves.easeOutBack,
-                  child: AuroraAvatar(state: state, size: size, level: level),
+                  child: BrandMarkAvatar(state: state, size: size, level: level),
                 ),
               ),
               const SizedBox(height: 8),

@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import '../../../widgets/aurora_avatar.dart';
+import '../../ai_companion/widgets/brand_mark_avatar.dart';
+import '../../../widgets/aurora_avatar.dart' show AvatarState;
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import '../services/voice_call_reminder_service.dart';
 
@@ -256,7 +257,7 @@ class _InCallScreenState extends State<InCallScreen> with SingleTickerProviderSt
                         ),
                       ),
                       // Aurora avatar
-                      AuroraAvatar(
+                      BrandMarkAvatar(
                         state: _isSpeaking ? AvatarState.speaking : AvatarState.happy,
                         size: 170,
                       ),
