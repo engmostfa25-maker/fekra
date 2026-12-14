@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../core/arabic_text.dart';
+
 /// أذكار الصباح والمساء: النص وعدده، وتقدّم المستخدم النهاردة.
 ///
 /// النص متخزّن مع التطبيق من حصن المسلم (hisnmuslim.com) زي ما هو، من غير أي
@@ -141,7 +143,7 @@ class AzkarLibrary {
     final items = (map['items'] as List)
         .map((e) => AzkarItem(
               id: ((e as Map)['id'] as num).toInt(),
-              text: e['text'].toString(),
+              text: cleanAzkarText(e['text'].toString()),
               repeat: (e['repeat'] as num?)?.toInt() ?? 1,
             ))
         .toList();

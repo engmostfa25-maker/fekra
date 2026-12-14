@@ -1,8 +1,8 @@
 /// الصيام: الأيام اللي صامها، والقضاء اللي عليه.
 ///
 /// الاثنين والخميس بيتحسبوا من التاريخ الميلادي (يوم الأسبوع)، وده مضبوط.
-/// الأيام البيض ورمضان محتاجين تقويم هجري، وده مش موجود في التطبيق، فمش
-/// بيتحسبوا هنا بدل ما نطلع رقم ممكن يكون غلط.
+/// الأيام البيض ورمضان بيتحسبوا من [HijriDate] (تحويل حسابي تقريبي،
+/// والمستخدم بيظبط فرق اليوم بنفسه).
 class FastingLog {
   /// أيام صامها، بصيغة yyyy-mm-dd.
   final List<String> fastedDays;
@@ -10,7 +10,11 @@ class FastingLog {
   /// أيام قضاء لسه عليه.
   final int qadaLeft;
 
-  const FastingLog({this.fastedDays = const [], this.qadaLeft = 0});
+  /// فرق الأيام اللي المستخدم بيظبطه على التقويم الهجري الحسابي (‎-2..+2).
+  final int hijriOffset;
+
+  const FastingLog(
+      {this.fastedDays = const [], this.qadaLeft = 0, this.hijriOffset = 0});
 
   static String dayKey(DateTime at) {
     final m = at.month.toString().padLeft(2, '0');
@@ -61,12 +65,15 @@ class FastingLog {
     return count;
   }
 
-  FastingLog copyWith({List<String>? fastedDays, int? qadaLeft}) => FastingLog(
+  FastingLog copyWith({List<String>? fastedDays, int? qadaLeft, int? hijriOffset}) =>
+      FastingLog(
         fastedDays: fastedDays ?? this.fastedDays,
         qadaLeft: qadaLeft ?? this.qadaLeft,
+        hijriOffset: (hijriOffset ?? this.hijriOffset).clamp(-2, 2),
       );
 
-  Map<String, dynamic> toJson() => {'fastedDays': fastedDays, 'qadaLeft': qadaLeft};
+  Map<String, dynamic> toJson() =>
+      {'fastedDays': fastedDays, 'qadaLeft': qadaLeft, 'hijriOffset': hijriOffset};
 
   static FastingLog fromJson(dynamic raw) {
     if (raw is! Map) return const FastingLog();
@@ -74,6 +81,7 @@ class FastingLog {
       fastedDays:
           (raw['fastedDays'] as List?)?.map((e) => e.toString()).toList() ?? const [],
       qadaLeft: (raw['qadaLeft'] as num?)?.toInt() ?? 0,
+      hijriOffset: ((raw['hijriOffset'] as num?)?.toInt() ?? 0).clamp(-2, 2),
     );
   }
 }

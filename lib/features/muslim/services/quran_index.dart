@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 
+import '../../../core/arabic_text.dart';
 import '../models/quran_wird_model.dart';
 
 /// آية واحدة من نص المصحف المخزّن مع التطبيق.
@@ -77,7 +78,7 @@ class QuranIndex {
         ayah: (row[1] as num).toInt(),
         page: (row[2] as num).toInt(),
         juz: (row[3] as num).toInt(),
-        text: row[4].toString(),
+        text: cleanQuranText(row[4].toString()),
       );
     }).toList();
     final index = QuranIndex._(ayahs, surahs);

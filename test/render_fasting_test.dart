@@ -104,6 +104,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('القضاء'), findsOneWidget);
+    expect(find.text('التاريخ الهجري'), findsOneWidget);
+    expect(find.text('4 رجب 1448'), findsOneWidget);
+    expect(find.text('الأيام البيض'), findsOneWidget);
+    expect(find.text('رمضان'), findsOneWidget);
     await expectLater(find.byType(FastingScreen), matchesGoldenFile('goldens/fasting.png'));
   });
 }

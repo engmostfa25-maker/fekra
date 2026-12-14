@@ -97,7 +97,7 @@ class _AzkarScreenState extends ConsumerState<AzkarScreen> {
                               ? 0
                               : progress.doneCount(now, items) / items.length,
                           minHeight: 8,
-                          backgroundColor: theme.colorScheme.surfaceContainerHighest,
+                          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.16),
                         ),
                       ),
                       const SizedBox(height: 14),
