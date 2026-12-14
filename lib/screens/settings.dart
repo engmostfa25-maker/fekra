@@ -135,6 +135,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  /// حالة ربط الهاتف. لو Supabase مش متهيّأ (معاينة أو اختبار) بنقول غير مربوط
+  /// بدل ما الشاشة تقع.
+  bool _phoneLinked() {
+    try {
+      return (Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(fekraProvider);
@@ -317,7 +327,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'الدوا',
                     subtitle: state.medications.active.isEmpty
                         ? 'ضيف دوا وحدد مواعيده'
-                        : '${state.medications.active.length} دواء • ${state.medications.dosesOn(DateTime.now()).length} جرعة في اليوم',
+                        : '${state.medications.active.length} دواء، ${state.medications.dosesOn(DateTime.now()).length} جرعة في اليوم',
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const MedicationsScreen()),
                     ),
@@ -327,7 +337,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF30B0C7),
                     title: 'ورد القرآن',
                     subtitle: quranWird.enabled
-                        ? '${quranWird.pagesRead} من 604 صفحة • ${quranWird.dailyAmount} ${quranWird.unit == QuranWird.unitJuz ? 'جزء' : 'صفحة'} في اليوم'
+                        ? '${quranWird.pagesRead} من 604 صفحة، ${quranWird.dailyAmount} ${quranWird.unit == QuranWird.unitJuz ? 'جزء' : 'صفحة'} في اليوم'
                         : 'ابدأ ختمة بمقدار يومي وتذكير',
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const QuranWirdScreen()),
@@ -346,7 +356,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF007AFF),
                     title: 'تعديل البيانات الأساسية',
                     subtitle:
-                        '${profile.fullName} • ${profile.profession} (${profile.currency})',
+                        '${profile.fullName}، ${profile.profession}، ${profile.currency}',
                     onTap: () => _editProfileDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -355,7 +365,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     title: 'الدخل والراتب الشهري',
                     subtitle: profile.isFreelance
                         ? 'عمل حر / دخل غير ثابت'
-                        : '${profile.monthlySalary.toStringAsFixed(0)} ${profile.currency} • يوم ${profile.salaryDay}',
+                        : '${profile.monthlySalary.toStringAsFixed(0)} ${profile.currency}، يوم ${profile.salaryDay}',
                     onTap: () => _configureIncomeDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -363,7 +373,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF5856D6),
                     title: 'جدول العمل الرسمي',
                     subtitle:
-                        '${profile.workDays.length} أيام • من ${fmtHour12(profile.workStartHour)} لـ ${fmtHour12(profile.workEndHour)}',
+                        '${profile.workDays.length} أيام، من ${fmtHour12(profile.workStartHour)} لـ ${fmtHour12(profile.workEndHour)}',
                     onTap: () => _configureWorkScheduleDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -371,7 +381,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFFFF9500),
                     title: 'تطوير الذات في الإجازات',
                     subtitle:
-                        '${profile.targetSkill} • ${profile.vacationStudyMinutes} د/يوم (حد أقصى 25%)',
+                        '${profile.targetSkill}، ${profile.vacationStudyMinutes} دقيقة في اليوم، حد أقصى 25 بالمئة',
                     onTap: () => _configureSkillDialog(context, ref),
                   ),
                 ],
@@ -401,7 +411,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF34C759),
                     title: 'قارئ إشعارات البنك والمحافظ',
                     subtitle:
-                        'تحليل محلي فقط لإشعارات (${s.allowedBanks.join("، ")})',
+                        'تحليل محلي فقط لإشعارات ${s.allowedBanks.join("، ")}',
                     value: s.smsAutoSync,
                     onChanged: (v) => _toggleBankReader(context, ref, v),
                     onTap: () => _selectBanksDialog(context, ref),
@@ -472,7 +482,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     icon: CupertinoIcons.square_grid_2x2_fill,
                     iconBg: const Color(0xFF34C759),
                     title: 'تخصيص ويدجت الشاشة الرئيسية',
-                    subtitle: 'أهم حاجة النهاردة • الميعاد القادم • فاضلك كام',
+                    subtitle: 'أهم حاجة النهاردة، الميعاد القادم، فاضلك كام',
                     onTap: () => _configureWidgetDialog(context, ref),
                   ),
                 ],
@@ -538,7 +548,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFFFF3B30),
                     title: 'تنبيهات المواعيد والأقساط',
                     subtitle:
-                        'قبل الميعاد بـ ${s.eventReminderMinutes} د • قبل القسط بـ ${s.dueReminderDays} يوم',
+                        'قبل الميعاد بـ ${s.eventReminderMinutes} د، قبل القسط بـ ${s.dueReminderDays} يوم',
                     onTap: () => _configureRemindersDialog(context, ref),
                   ),
                   StatefulBuilder(
@@ -611,7 +621,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF007AFF),
                     title: 'الخزنة السرية والورثة الرقميين',
                     subtitle: vault.enabled
-                        ? '${vault.trustedName} • بعد ${vault.inactivityDays} يوم'
+                        ? '${vault.trustedName}، بعد ${vault.inactivityDays} يوم'
                         : 'غير مفعلة',
                     value: vault.enabled,
                     onChanged: (v) =>
@@ -657,7 +667,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     iconBg: const Color(0xFF5856D6),
                     title: 'ربط الحسابات (Google / Facebook / الهاتف)',
                     subtitle:
-                        'Google: غير مربوط • الهاتف: ${(Supabase.instance.client.auth.currentUser?.phone ?? '').isNotEmpty ? "مربوط" : "غير مربوط"}',
+                        'Google: غير مربوط، الهاتف: ${_phoneLinked() ? "مربوط" : "غير مربوط"}',
                     onTap: () => _manageLinkedAccountsDialog(context, ref),
                   ),
                   _SettingsTile(
@@ -1934,7 +1944,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       barrierDismissible: true,
       context: context,
       builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('فكرة • Fekra OS'),
+        title: const Text('فكرة، Fekra OS'),
         content: Material(
           color: Colors.transparent,
           child: Column(
