@@ -60,7 +60,7 @@ class FekraTopHeader extends ConsumerWidget {
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Theme.of(context).colorScheme.onSurface),
                 ),
                 Text(
-                  '${profile.profession} • الملف الشخصي',
+                  '${profile.profession}، الملف الشخصي',
                   style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
@@ -92,6 +92,12 @@ class FekraTopHeader extends ConsumerWidget {
                 ),
               ),
           ],
+        ),
+        const SizedBox(width: 8),
+        // زرار الأدوات: الـ١٤ شاشة كلها من هنا بدوسة واحدة.
+        _CircleHeaderBtn(
+          icon: CupertinoIcons.square_grid_2x2,
+          onTap: () => context.push('/tools'),
         ),
         const SizedBox(width: 8),
         // Settings circle button (SWAPPED: now comes SECOND)

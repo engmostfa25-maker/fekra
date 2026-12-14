@@ -6,25 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:home_widget/home_widget.dart';
 import '../core/content/stage_vocabulary.dart';
 import '../features/daily_brief/services/daily_brief_service.dart';
-import '../features/muslim/models/quran_wird_model.dart';
 import '../features/muslim/providers/muslim_provider.dart';
 import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
-import '../features/azkar/azkar_screen.dart';
-import '../features/health/health_models.dart';
-import '../features/health/water_weight_screen.dart';
-import '../features/screen_time/screen_time_screen.dart';
-import '../features/cycle/cycle_screen.dart';
-import '../features/dated/dated_models.dart';
-import '../features/dated/dated_screen.dart';
-import '../features/fasting/fasting_screen.dart';
-import '../features/prices/prices_screen.dart';
-import '../features/shared_list/shared_list_screen.dart';
-import '../features/daily_money/screens/daily_money_screen.dart';
-import '../features/study_planner/study_today_screen.dart';
-import '../features/medications/screens/medications_screen.dart';
-import '../features/muslim/views/quran_wird_screen.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/account/account_deletion.dart';
@@ -148,7 +133,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(fekraProvider);
-    final quranWird = state.quranWird;
     final notifier = ref.read(fekraProvider.notifier);
     final profile = state.profile;
     final s = state.settings;
@@ -197,157 +181,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               const MuslimSettingsCard(),
               const SizedBox(height: 8),
 
-              // ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب محلي بالكامل.
-              _SettingsGroup(
-                children: [
-                  _SettingsTile(
-                    icon: CupertinoIcons.sun_max,
-                    iconBg: const Color(0xFFFF9500),
-                    title: 'أذكار الصباح والمساء',
-                    subtitle: 'عداد لكل ذكر، وتذكيرين في اليوم',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const AzkarScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.device_phone_portrait,
-                    iconBg: const Color(0xFF8E8E93),
-                    title: 'وقت الشاشة',
-                    subtitle: 'وقت الموبايل النهاردة مقابل خطة النهاردة',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const ScreenTimeScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.drop,
-                    iconBg: const Color(0xFF32ADE6),
-                    title: 'المية والوزن',
-                    subtitle: '${state.water.today(DateTime.now())} مل من ${WaterLog.goalFor(state.weight.latest)} النهاردة',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const WaterWeightScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.doc_text,
-                    iconBg: const Color(0xFFFF9500),
-                    title: 'الفواتير والاشتراكات',
-                    subtitle:
-                        '${state.dated.dueSoon(DatedKind.bill, DateTime.now()).length} مستحق خلال أسبوع',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const DatedScreen(kind: DatedKind.bill)),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.creditcard,
-                    iconBg: const Color(0xFF5856D6),
-                    title: 'صلاحية الأوراق',
-                    subtitle:
-                        '${state.dated.dueSoon(DatedKind.document, DateTime.now(), days: 60).length} ورق هيخلص خلال شهرين',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const DatedScreen(kind: DatedKind.document)),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.gift,
-                    iconBg: const Color(0xFFE91E63),
-                    title: 'المناسبات والواجب',
-                    subtitle:
-                        '${state.dated.dueSoon(DatedKind.occasion, DateTime.now(), days: 30).length} مناسبة خلال شهر',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const DatedScreen(kind: DatedKind.occasion)),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.moon_stars,
-                    iconBg: const Color(0xFF5856D6),
-                    title: 'الصيام',
-                    subtitle: state.fasting.qadaLeft > 0
-                        ? 'عليك ${state.fasting.qadaLeft} يوم قضاء'
-                        : 'الاثنين والخميس والقضاء',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const FastingScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.money_dollar_circle,
-                    iconBg: const Color(0xFFFF9500),
-                    title: 'الذهب والدولار',
-                    subtitle: 'الأسعار بتتحدث مرة كل يوم',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const PricesScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.cart,
-                    iconBg: const Color(0xFF34C759),
-                    title: 'قايمة المشتريات',
-                    subtitle: 'مشتركة مع اللي معاك بكود',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const SharedListScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.calendar,
-                    iconBg: const Color(0xFFE91E63),
-                    title: 'الدورة الشهرية',
-                    subtitle: state.cycle == null
-                        ? 'متابعة محلية، بياناتك على جهازك بس'
-                        : 'يوم ${state.cycle!.dayOfCycle(DateTime.now())} من الدورة',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const CycleScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.book,
-                    iconBg: const Color(0xFF5856D6),
-                    title: 'مذاكرة النهاردة',
-                    subtitle: state.exams.isEmpty
-                        ? 'جلسات النهاردة والعد التنازلي للامتحان'
-                        : 'باقي ${state.exams.map((e) => e.daysLeft(DateTime.now())).where((d) => d >= 0).fold<int?>(null, (min, d) => min == null || d < min ? d : min) ?? 0} يوم لأقرب امتحان',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const StudyTodayScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.money_dollar_circle,
-                    iconBg: const Color(0xFF34C759),
-                    title: 'فلوس النهاردة',
-                    subtitle:
-                        'تقدر تصرف ${DailyMoneyScreen.money(state.dailyMoneyPlan.perDay, profile.currency)} النهاردة',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const DailyMoneyScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.bandage,
-                    iconBg: const Color(0xFFFF3B30),
-                    title: 'الدوا',
-                    subtitle: state.medications.active.isEmpty
-                        ? 'ضيف دوا وحدد مواعيده'
-                        : '${state.medications.active.length} دواء، ${state.medications.dosesOn(DateTime.now()).length} جرعة في اليوم',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const MedicationsScreen()),
-                    ),
-                  ),
-                  _SettingsTile(
-                    icon: CupertinoIcons.book_fill,
-                    iconBg: const Color(0xFF30B0C7),
-                    title: 'ورد القرآن',
-                    subtitle: quranWird.enabled
-                        ? '${quranWird.pagesRead} من 604 صفحة، ${quranWird.dailyAmount} ${quranWird.unit == QuranWird.unitJuz ? 'جزء' : 'صفحة'} في اليوم'
-                        : 'ابدأ ختمة بمقدار يومي وتذكير',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const QuranWirdScreen()),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-
-              // 1. الملف الشخصي والروتين الوظيفي
               const _SectionTitle('1. بياناتك وروتين شغلك'),
               _SettingsGroup(
                 children: [

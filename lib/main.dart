@@ -59,6 +59,7 @@ import 'screens/people_ledger.dart';
 import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
+import 'features/tools/tools_screen.dart';
 import 'features/azkar/azkar_screen.dart';
 import 'features/dated/dated_models.dart';
 import 'features/dated/dated_screen.dart';
@@ -347,6 +348,11 @@ final _router = GoRouter(
     GoRoute(
       path: '/kids',
       pageBuilder: (context, state) => const CupertinoPage(child: KidsScreen()),
+    ),
+    GoRoute(
+      path: '/tools',
+      pageBuilder: (context, state) =>
+          const CupertinoPage(child: ToolsScreen()),
     ),
     GoRoute(
       path: '/settings',
