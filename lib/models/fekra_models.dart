@@ -593,7 +593,8 @@ class AppSettings {
     this.appLockEnabled = false,
     this.appLockMethod = 'بصمة الوجه',
     required this.lastSyncTime,
-    this.wifiOnlySync = true,
+    // المزامنة على الداتا مسموحة افتراضيًا؛ الواي فاي فقط اختيار المستخدم.
+    this.wifiOnlySync = false,
     this.linkedGoogle = false,
     this.linkedFacebook = false,
     this.linkedPhone = false,
