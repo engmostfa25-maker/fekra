@@ -168,6 +168,9 @@ class _BankTxConfirmSheetState extends ConsumerState<BankTxConfirmSheet> {
                     description: parsed.counterparty.isNotEmpty
                         ? '${widget.sourceApp}: ${parsed.counterparty}'
                         : 'من إشعار ${widget.sourceApp}',
+                    // فلوس اتصرفت فعلًا في البنك: تتسجل مهما كان، ولو خلّت
+                    // الرصيد بالسالب المحفظة بتقول كده مع السبب.
+                    external: true,
                   );
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(

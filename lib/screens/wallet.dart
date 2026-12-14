@@ -1,4 +1,6 @@
 import 'package:flutter/cupertino.dart';
+import '../features/wallet/widgets/negative_balance_ask_card.dart';
+import '../features/wallet/widgets/negative_balance_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/fekra_models.dart';
@@ -92,11 +94,55 @@ class WalletScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        state.totalLockedInGoals > 0
-                            ? 'منها ${fmt(state.totalLockedInGoals)} محجوزة في الحصالة • المتاح للصرف ${fmt(state.availableBalance)}'
-                            : 'كله متاح للصرف',
+                        state.availableBalance < 0
+                            ? 'المتاح للصرف بالسالب: المحجوز في الحصالة أكبر من فلوسك.'
+                            : (state.totalLockedInGoals > 0
+                                ? 'منها ${fmt(state.totalLockedInGoals)} محجوزة في الحصالة • المتاح للصرف ${fmt(state.availableBalance)}'
+                                : 'كله متاح للصرف'),
                         style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                       ),
+                      if (state.availableBalance < 0) ...[
+                        const SizedBox(height: 10),
+                        NegativeBalanceNotice(
+                          available: state.availableBalance,
+                          amountText: fmt(state.availableBalance),
+                          lockedText: fmt(state.totalLockedInGoals),
+                          currency: state.profile.currency,
+                        ),
+                        // سؤال ميرا الواحد عن آخر حركة خصم: إزاي ده حصل.
+                        if (state.transactions
+                            .where((t) => t.type == TransactionType.expense)
+                            .isNotEmpty)
+                          NegativeBalanceAskCard(
+                            tx: state.transactions
+                                .firstWhere((t) => t.type == TransactionType.expense),
+                            currency: state.profile.currency,
+                            onEdit: () {
+                              final tx = state.transactions.firstWhere(
+                                  (t) => t.type == TransactionType.expense);
+                              _showTxActions(context, notifier, tx,
+                                  state.profile.currency);
+                            },
+                            onSaveReason: (reason) {
+                              final tx = state.transactions.firstWhere(
+                                  (t) => t.type == TransactionType.expense);
+                              final desc = tx.description.trim();
+                              notifier.updateTransaction(tx.id,
+                                  description:
+                                      desc.isEmpty ? reason : '$desc — $reason');
+                            },
+                            onRecordIncome: (amount, reason) {
+                              notifier.addTransaction(
+                                type: TransactionType.income,
+                                amount: amount,
+                                category: 'دخل',
+                                description: reason.isEmpty
+                                    ? 'دخل لتغطية السالب'
+                                    : 'دخل: $reason',
+                              );
+                            },
+                          ),
+                      ],
                       const SizedBox(height: 16),
                       Row(
                         children: [

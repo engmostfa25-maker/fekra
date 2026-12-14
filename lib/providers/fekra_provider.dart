@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../core/money/money_out_rule.dart';
 import '../features/goals/goal_deposit_rule.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -2124,7 +2125,10 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(events: updated));
   }
 
-  void addTransaction({
+  /// [external] للحركة اللي حصلت برّه التطبيق فعلًا (إشعار بنك، حركة مؤكدة من
+  /// الحساب): دي بتتسجل مهما كان، لأن رفضها معناه إن التطبيق بيكذب على الواقع.
+  /// كل اللي المستخدم أو ميرا بيبتدوه بيترفض لو أكبر من المتاح.
+  String? addTransaction({
     TransactionType? type,
     double? amount,
     String? category,
@@ -2135,6 +2139,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     String? personId,
     String? debtDirection,
     FekraTransaction? tx,
+    bool external = false,
   }) {
     final newTx = tx ??
         FekraTransaction(
@@ -2149,6 +2154,15 @@ class FekraNotifier extends StateNotifier<FekraState> {
           personId: personId,
           debtDirection: debtDirection,
         );
+    if (!external && newTx.type == TransactionType.expense) {
+      final err = moneyOutError(
+        amount: newTx.amount,
+        available: state.availableBalance,
+        currency: state.profile.currency,
+        what: 'تسجل خصم',
+      );
+      if (err != null) return err;
+    }
     final signature =
         '${newTx.type.name}|${newTx.amount.toStringAsFixed(2)}|${newTx.category}|${newTx.description.trim()}';
     final now = DateTime.now();
@@ -2162,7 +2176,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         _lastAddSignature == signature &&
         _lastAddAt != null &&
         now.difference(_lastAddAt!) <= _duplicateWindow;
-    if (duplicate) return; // نفس العملية اتنفذت تاني في نفس اللحظة
+    if (duplicate) return null; // نفس العملية اتنفذت تاني في نفس اللحظة
     _lastAddSignature = signature;
     _lastAddAt = now;
 
@@ -2171,10 +2185,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
     if (newTx.personId != null || newTx.personName != null)
       refreshPeopleBalances();
     if (newTx.isRecurringSub) _syncReminders(state);
+    return null;
   }
 
   /// تعديل عملية موجودة. الأرقام في الهيدر بتتحسب من الحالة، فبتتحدث فوراً.
-  void updateTransaction(
+  String? updateTransaction(
     String id, {
     TransactionType? type,
     double? amount,
@@ -2182,6 +2197,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     String? description,
     DateTime? date,
   }) {
+    // تعديل بيرفع مبلغ مصروف موجود: نفس القاعدة. المتاح بيترجع للمبلغ القديم
+    // قبل ما نحسب، عشان ما نحسبش الخصم مرتين.
+    final before = state.transactions.where((t) => t.id == id).firstOrNull;
+    if (before != null && before.type == TransactionType.expense) {
+      final nextAmount = amount ?? before.amount;
+      final err = moneyOutError(
+        amount: nextAmount,
+        available: state.availableBalance + before.amount,
+        currency: state.profile.currency,
+        what: 'تعدّل الخصم لـ',
+      );
+      if (err != null) return err;
+    }
     FekraTransaction? old;
     final updated = state.transactions.map((t) {
       if (t.id != id) return t;
@@ -2677,12 +2705,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
 
   /// "دفعت دروس الشهر" لولد واحد: سطر واحد في المحفظة بمجموع حصصه الشهرية،
   /// زي ما الموك بيورّي.
-  void payKidMonthlyLessons(String kidId) {
+  String? payKidMonthlyLessons(String kidId) {
     final kid = state.kids.where((k) => k.id == kidId).toList();
-    if (kid.isEmpty) return;
+    if (kid.isEmpty) return null;
     final total = kidMonthlyLessons(state.kidLessons, kidId);
-    if (total <= 0) return;
-    addTransaction(
+    if (total <= 0) return null;
+    return addTransaction(
       type: TransactionType.expense,
       amount: total,
       category: 'دروس',
@@ -2692,13 +2720,13 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   /// "دفعت" على حصة بتتحسب كل جلسة.
-  void payKidLesson(String lessonId) {
+  String? payKidLesson(String lessonId) {
     final lesson = state.kidLessons.where((l) => l.id == lessonId).toList();
-    if (lesson.isEmpty) return;
+    if (lesson.isEmpty) return null;
     final l = lesson.first;
     final kid = state.kids.where((k) => k.id == l.kidId).toList();
     final kidName = kid.isEmpty ? '' : kid.first.name;
-    addTransaction(
+    return addTransaction(
       type: TransactionType.expense,
       amount: l.amount,
       category: 'دروس',

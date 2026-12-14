@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import '../features/wallet/widgets/negative_balance_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -192,6 +193,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   hideBalance: state.hideBalances,
                   onToggleHide: notifier.toggleHideBalances,
                 ),
+                if (state.availableBalance < 0) ...[
+                  const SizedBox(height: 10),
+                  NegativeBalanceNotice(
+                    available: state.availableBalance,
+                    amountText: fmt(state.availableBalance),
+                    lockedText: fmt(state.totalLockedInGoals),
+                    currency: cur,
+                  ),
+                ],
                 const SizedBox(height: 14),
 
                 // قسم الأولاد ودروسهم
@@ -738,7 +748,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       onPressed: () {
                         final amount = double.tryParse(amountCtrl.text) ?? 0;
                         if (amount <= 0) return;
-                        ref.read(fekraProvider.notifier).addTransaction(
+                        final err = ref.read(fekraProvider.notifier).addTransaction(
                               type: type,
                               amount: amount,
                               category: category,
@@ -746,6 +756,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                   ? (type == TransactionType.income ? 'إيراد' : 'مصروف')
                                   : descCtrl.text.trim(),
                             );
+                        if (err != null) {
+                          // مفيش «تم» قبل ما العملية تتحفظ فعلًا.
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(err)),
+                          );
+                          return;
+                        }
                         Navigator.pop(ctx);
                       },
                       child: const Text('حفظ الآن', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w600, color: Colors.white, fontSize: 16)),

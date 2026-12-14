@@ -132,7 +132,12 @@ class KidScreen extends ConsumerWidget {
                     color: kKidsBlue,
                     borderRadius: BorderRadius.circular(14),
                     onPressed: () {
-                      notifier.payKidMonthlyLessons(k.id);
+                      final err = notifier.payKidMonthlyLessons(k.id);
+                      if (err != null) {
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(err)));
+                        return;
+                      }
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
@@ -296,7 +301,12 @@ class _KidLessonCard extends ConsumerWidget {
                   padding: EdgeInsets.zero,
                   minSize: 0,
                   onPressed: () {
-                    notifier.payKidLesson(lesson.id);
+                    final err = notifier.payKidLesson(lesson.id);
+                    if (err != null) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(err)));
+                      return;
+                    }
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(

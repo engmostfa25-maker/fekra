@@ -755,10 +755,12 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
     // المحلية، عشان المزامنة تدمج السطر بدل ما تضيفه تاني.
     final txIds = receipt?.insertedTransactionIds ?? const <String>[];
     var txIndex = 0;
+    // أول خصم اترفض بيوقف الباقي وبيتعرض سببه، بدل ما يتسجل نص الكلام.
+    String? moneyError;
     for (final tx in response.transactions) {
       final savedId = txIndex < txIds.length ? txIds[txIndex] : null;
       txIndex++;
-      notifier.addTransaction(
+      final err = notifier.addTransaction(
         type: tx.type == 'income'
             ? TransactionType.income
             : TransactionType.expense,
@@ -778,6 +780,14 @@ class _VoiceTextCaptureSheetState extends ConsumerState<VoiceTextCaptureSheet>
                 date: DateTime.now(),
               ),
       );
+      if (err != null) {
+        moneyError = err;
+        break;
+      }
+    }
+    if (moneyError != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(moneyError)));
     }
 
     for (final pr in response.projects) {
