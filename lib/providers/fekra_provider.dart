@@ -31,6 +31,7 @@ import '../features/daily_money/services/daily_money_service.dart';
 import '../features/azkar/azkar_models.dart';
 import '../features/cycle/cycle_models.dart';
 import '../features/dated/dated_models.dart';
+import '../features/fasting/fasting_models.dart';
 import '../features/health/health_models.dart';
 import '../features/study_planner/exam_models.dart';
 import '../features/medications/models/medication_models.dart';
@@ -102,6 +103,9 @@ class FekraState {
   /// الفواتير والأوراق والمناسبات: كلها عناصر بتاريخ.
   final DatedBook dated;
 
+  /// الصيام: الأيام والقضاء.
+  final FastingLog fasting;
+
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
 
@@ -159,6 +163,7 @@ class FekraState {
     this.weight = const WeightLog(),
     this.screenTime = const {'enabled': false, 'hour': 20},
     this.dated = const DatedBook(),
+    this.fasting = const FastingLog(),
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -334,6 +339,7 @@ class FekraState {
     WeightLog? weight,
     Map<String, dynamic>? screenTime,
     DatedBook? dated,
+    FastingLog? fasting,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -365,6 +371,7 @@ class FekraState {
       weight: weight ?? this.weight,
       screenTime: screenTime ?? this.screenTime,
       dated: dated ?? this.dated,
+      fasting: fasting ?? this.fasting,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -842,6 +849,11 @@ class FekraNotifier extends StateNotifier<FekraState> {
         .catchError((Object e) => debugPrint('dated reminders failed: $e'));
   }
 
+  /// بيحفظ سجل الصيام.
+  void setFasting(FastingLog next) {
+    _setStateAndPersist(state.copyWith(fasting: next));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -1040,6 +1052,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'weight': s.weight.toJson(),
         'screenTime': s.screenTime,
         'dated': s.dated.toJson(),
+        'fasting': s.fasting.toJson(),
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1233,6 +1246,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
           ? Map<String, dynamic>.from(map['screenTime'] as Map)
           : const {'enabled': false, 'hour': 20},
       dated: DatedBook.fromJson(map['dated']),
+      fasting: FastingLog.fromJson(map['fasting']),
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),
