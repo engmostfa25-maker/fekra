@@ -183,9 +183,15 @@ class GoalPlannerScreen extends ConsumerWidget {
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         borderRadius: BorderRadius.circular(12),
                         onPressed: () {
-                          ref.read(fekraProvider.notifier).depositToGoal(g.id, 1000);
+                          // الرسالة بتيجي من نتيجة الإيداع نفسه: مفيش «تم»
+                          // قبل ما العملية تتحفظ فعلًا.
+                          final err = ref
+                              .read(fekraProvider.notifier)
+                              .depositToGoal(g.id, 1000);
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('تم إيداع 1000 $cur في حصالة ${g.title}')),
+                            SnackBar(
+                                content: Text(err ??
+                                    'تم إيداع 1000 $cur في حصالة ${g.title}')),
                           );
                         },
                         child: Row(

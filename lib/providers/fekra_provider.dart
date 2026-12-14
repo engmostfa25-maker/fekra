@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../features/goals/goal_deposit_rule.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../features/sync/chat_sync.dart';
@@ -2355,7 +2356,19 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(goals: [...state.goals, newG]));
   }
 
-  void depositToGoal(String id, double amount) {
+  /// إيداع في حصالة هدف. بيرجّع رسالة لو اترفض، أو null لو تم.
+  ///
+  /// مفيش حركة على المحفظة هنا: الإيداع بيزوّد المحصلة، والمتاح بيقل لوحده
+  /// لأن availableBalance بيخصم المحجوز في الأهداف. قبل كده كان بيسجّل حركة
+  /// goalDeposit مع كل إيداع، فسجل الحركات كان بيتلوّن بعمليات مالهاش لازمة.
+  /// وممنوع إيداع أكبر من المتاح: الرصيد ما ينفعش يبقى بالسالب.
+  String? depositToGoal(String id, double amount) {
+    final err = goalDepositError(
+      amount: amount,
+      available: state.availableBalance,
+      currency: state.profile.currency,
+    );
+    if (err != null) return err;
     final updated = state.goals.map((g) {
       if (g.id == id) {
         return g.copyWith(savedAmount: g.savedAmount + amount);
@@ -2363,16 +2376,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
       return g;
     }).toList();
     _setStateAndPersist(state.copyWith(goals: updated));
-    addTransaction(
-      tx: FekraTransaction(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        type: TransactionType.goalDeposit,
-        amount: amount,
-        category: 'أهداف وادخار',
-        description: 'إيداع في الحصالة',
-        date: DateTime.now(),
-      ),
-    );
+    return null;
   }
 
   void updateGoal(
