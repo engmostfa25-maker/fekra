@@ -95,6 +95,9 @@ class FekraState {
   final WaterLog water;
   final WeightLog weight;
 
+  /// إعدادات تذكير وقت الشاشة: مفعّل ولا لأ، والساعة.
+  final Map<String, dynamic> screenTime;
+
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
 
@@ -150,6 +153,7 @@ class FekraState {
     this.azkar = const AzkarProgress(),
     this.water = const WaterLog(),
     this.weight = const WeightLog(),
+    this.screenTime = const {'enabled': false, 'hour': 20},
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -323,6 +327,7 @@ class FekraState {
     AzkarProgress? azkar,
     WaterLog? water,
     WeightLog? weight,
+    Map<String, dynamic>? screenTime,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -352,6 +357,7 @@ class FekraState {
       azkar: azkar ?? this.azkar,
       water: water ?? this.water,
       weight: weight ?? this.weight,
+      screenTime: screenTime ?? this.screenTime,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -812,6 +818,16 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(weight: next));
   }
 
+  /// بيحفظ إعداد تذكير وقت الشاشة ويعيد جدولته.
+  void setScreenTimeReminder({required bool enabled, required int hour}) {
+    final next = Map<String, dynamic>.from(state.screenTime)
+      ..['enabled'] = enabled
+      ..['hour'] = hour;
+    _setStateAndPersist(state.copyWith(screenTime: next));
+    SmartReminderService.syncScreenTimeReminder(enabled: enabled, hour: hour)
+        .catchError((Object e) => debugPrint('screen time reminder failed: $e'));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -1008,6 +1024,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'azkar': s.azkar.toJson(),
         'water': s.water.toJson(),
         'weight': s.weight.toJson(),
+        'screenTime': s.screenTime,
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1197,6 +1214,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
       azkar: AzkarProgress.fromJson(map['azkar']),
       water: WaterLog.fromJson(map['water']),
       weight: WeightLog.fromJson(map['weight']),
+      screenTime: map['screenTime'] is Map
+          ? Map<String, dynamic>.from(map['screenTime'] as Map)
+          : const {'enabled': false, 'hour': 20},
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),

@@ -1003,6 +1003,52 @@ class SmartReminderService {
     }
   }
 
+  /// وقت الشاشة: تنبيه واحد بالليل بيفتح شاشة المقارنة. الـid 750001.
+  static const int screenTimeAlertId = 750001;
+
+  static Future<void> syncScreenTimeReminder({
+    required bool enabled,
+    required int hour,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.cancel(id: screenTimeAlertId);
+      await NotificationLedger.forget(screenTimeAlertId);
+      if (!enabled) return;
+      final now = tz.TZDateTime.now(tz.local);
+      var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour.clamp(0, 23), 0);
+      if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
+      await _notifications.zonedSchedule(
+        id: screenTimeAlertId,
+        title: 'وقت الشاشة',
+        body: 'شوف قعدت كام على الموبايل النهاردة، وفاضل إيه من خطتك.',
+        scheduledDate: when,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.defaultImportance,
+            priority: Priority.defaultPriority,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            icon: 'ic_stat_mark',
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'open_screen_time',
+      );
+      await NotificationLedger.record(id: screenTimeAlertId, title: 'وقت الشاشة', at: when);
+    } catch (e) {
+      debugPrint('screen time reminder failed: $e');
+      await NotificationLedger.forget(screenTimeAlertId);
+      await NotificationLedger.recordError(where: 'جدولة وقت الشاشة', error: e);
+    }
+  }
+
   // Gap suggestion: one evening alert that names tomorrow's free stretch.
   // The body and the slot it offers are computed by GapSuggestionService from
   // work hours, appointments, quiet hours and prayer times, then handed here;
