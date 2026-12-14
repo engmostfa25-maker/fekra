@@ -19,6 +19,7 @@ import '../features/cycle/cycle_screen.dart';
 import '../features/dated/dated_models.dart';
 import '../features/dated/dated_screen.dart';
 import '../features/fasting/fasting_screen.dart';
+import '../features/shared_list/shared_list_screen.dart';
 import '../features/daily_money/screens/daily_money_screen.dart';
 import '../features/study_planner/study_today_screen.dart';
 import '../features/medications/screens/medications_screen.dart';
@@ -257,6 +258,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         : 'الاثنين والخميس والقضاء',
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const FastingScreen()),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.cart,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'قايمة المشتريات',
+                    subtitle: 'مشتركة مع اللي معاك بكود',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const SharedListScreen()),
                     ),
                   ),
                   _SettingsTile(
