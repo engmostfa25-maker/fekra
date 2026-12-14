@@ -59,6 +59,7 @@ import 'screens/people_ledger.dart';
 import 'screens/person_ledger_screen.dart';
 import 'screens/goal_planner.dart';
 import 'screens/settings.dart';
+import 'features/daily_money/screens/daily_money_screen.dart';
 import 'features/medications/screens/dose_alarm_screen.dart';
 import 'features/muslim/views/quran_wird_screen.dart';
 import 'screens/support_faq_screen.dart';
@@ -784,6 +785,13 @@ class _FekraAppState extends ConsumerState<FekraApp>
             builder: (_) => DoseAlarmScreen(planId: planId, time: time),
             fullscreenDialog: true,
           ),
+        );
+      }
+    } else if (payload == 'open_daily_money') {
+      final navContext = rootNavigatorKey.currentContext;
+      if (navContext != null) {
+        Navigator.of(navContext).push(
+          MaterialPageRoute(builder: (_) => const DailyMoneyScreen()),
         );
       }
     } else if (payload == 'open_quran_wird') {

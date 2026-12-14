@@ -877,6 +877,54 @@ class SmartReminderService {
     }
   }
 
+  /// فلوس النهاردة: تنبيه واحد الصبح بالرقم. الـid 730001 لوحده.
+  static const int dailyMoneyAlertId = 730001;
+
+  static Future<void> syncDailyMoneyAlert({
+    required bool enabled,
+    required int hour,
+    required int minute,
+    required String body,
+  }) async {
+    if (kIsWeb) return;
+    if (!_isInitialized) await initialize();
+    try {
+      await _notifications.cancel(id: dailyMoneyAlertId);
+      await NotificationLedger.forget(dailyMoneyAlertId);
+      if (!enabled) return;
+      final now = tz.TZDateTime.now(tz.local);
+      var when = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour.clamp(0, 23), minute.clamp(0, 59));
+      if (!when.isAfter(now)) when = when.add(const Duration(days: 1));
+      await _notifications.zonedSchedule(
+        id: dailyMoneyAlertId,
+        title: 'فلوس النهاردة',
+        body: body,
+        scheduledDate: adjustForFocus(when, urgent: true),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            AlertSoundService.notificationChannelId,
+            AlertSoundService.notificationChannelName,
+            channelDescription: channelDescription,
+            importance: Importance.high,
+            priority: Priority.high,
+            playSound: true,
+            sound: RawResourceAndroidNotificationSound(AlertSoundService.soundRaw),
+            icon: 'ic_stat_mark',
+          ),
+          iOS: const DarwinNotificationDetails(sound: 'default'),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'open_daily_money',
+      );
+      await NotificationLedger.record(id: dailyMoneyAlertId, title: 'فلوس النهاردة', at: when);
+    } catch (e) {
+      debugPrint('daily money alert failed: $e');
+      await NotificationLedger.forget(dailyMoneyAlertId);
+      await NotificationLedger.recordError(where: 'جدولة فلوس النهاردة', error: e);
+    }
+  }
+
   // Gap suggestion: one evening alert that names tomorrow's free stretch.
   // The body and the slot it offers are computed by GapSuggestionService from
   // work hours, appointments, quiet hours and prayer times, then handed here;

@@ -27,6 +27,7 @@ import '../services/auth_service.dart';
 import '../features/ai_router/models/parsed_command_models.dart';
 import '../features/ai_router/services/smart_reminder_service.dart';
 import '../features/muslim/models/muslim_settings_model.dart';
+import '../features/daily_money/services/daily_money_service.dart';
 import '../features/medications/models/medication_models.dart';
 import '../features/muslim/models/quran_wird_model.dart';
 import '../features/templates/template_models.dart';
@@ -72,6 +73,9 @@ class FekraState {
   /// دفتر الأدوية: كل دواء بجرعاته اليومية وسجل ما اتاخد. محلي ومتزامن، ومفيش
   /// أي نداء سيرفر ولا استدعاء موديل.
   final MedicationBook medications;
+
+  /// إعدادات تنبيه «فلوس النهاردة»: مفعّل ولا لأ، والساعة.
+  final Map<String, dynamic> dailyMoney;
 
   /// قوالب العناصر (مصروف/دخل وميعاد). بتتخزن مع الحالة عشان تتزامن وتشتغل أوفلاين.
   final List<ItemTemplate> templates;
@@ -122,6 +126,7 @@ class FekraState {
     this.muslim = const {},
     this.quranWird = const QuranWird(),
     this.medications = const MedicationBook(),
+    this.dailyMoney = const {'enabled': true, 'hour': 8, 'minute': 0},
     this.templates = const [],
     this.goalPlans = const [],
     this.kids = const [],
@@ -233,6 +238,16 @@ class FekraState {
     return surplus > 0 ? surplus : 0.0;
   }
 
+  /// رقم «فلوس النهاردة» من نفس داتا المستخدم، عشان الشاشة والتنبيه يقولوا
+  /// نفس الرقم بالظبط.
+  DailyMoneyPlan get dailyMoneyPlan => DailyMoneyService.planFor(
+        available: availableBalance,
+        commitments: commitments,
+        transactions: transactions,
+        salaryDay: profile.salaryDay,
+        now: now,
+      );
+
   int get daysUntilNextSalary {
     final now = this.now;
     final salDay = profile.salaryDay.clamp(1, 28);
@@ -279,6 +294,7 @@ class FekraState {
     Map<String, dynamic>? muslim,
     QuranWird? quranWird,
     MedicationBook? medications,
+    Map<String, dynamic>? dailyMoney,
     List<ItemTemplate>? templates,
     List<GoalPlan>? goalPlans,
     List<Kid>? kids,
@@ -302,6 +318,7 @@ class FekraState {
       muslim: muslim ?? this.muslim,
       quranWird: quranWird ?? this.quranWird,
       medications: medications ?? this.medications,
+      dailyMoney: dailyMoney ?? this.dailyMoney,
       templates: templates ?? this.templates,
       goalPlans: goalPlans ?? this.goalPlans,
       kids: kids ?? this.kids,
@@ -711,6 +728,24 @@ class FekraNotifier extends StateNotifier<FekraState> {
         .catchError((Object e) => debugPrint('medication snooze failed: $e'));
   }
 
+  /// بيحفظ إعدادات تنبيه «فلوس النهاردة» ويعيد جدولته بالرقم الحالي.
+  void setDailyMoneyAlert({required bool enabled, required int hour, required int minute}) {
+    final next = Map<String, dynamic>.from(state.dailyMoney)
+      ..['enabled'] = enabled
+      ..['hour'] = hour
+      ..['minute'] = minute;
+    _setStateAndPersist(state.copyWith(dailyMoney: next));
+    final plan = state.dailyMoneyPlan;
+    final body =
+        'تقدر تصرف النهاردة ${plan.perDay.round()} ${state.profile.currency}، باقي ${plan.daysLeft} يوم للقبض.';
+    SmartReminderService.syncDailyMoneyAlert(
+      enabled: enabled,
+      hour: hour,
+      minute: minute,
+      body: body,
+    ).catchError((Object e) => debugPrint('daily money alert failed: $e'));
+  }
+
   /// خطّاف للاختبارات: بيخلي إعادة ضبط التنبيهات تفشل عمدًا، عشان نتأكد إن
   /// الحفظ اللي جه معاها بيحصل برضه.
   @visibleForTesting
@@ -901,6 +936,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'muslim': s.muslim,
         'quranWird': s.quranWird.toJson(),
         'medications': s.medications.toJson(),
+        'dailyMoney': s.dailyMoney,
         'templates': s.templates.map((t) => t.toJson()).toList(),
         'goalPlans': s.goalPlans.map((p) => p.toJson()).toList(),
         'kids': s.kids.map((k) => k.toJson()).toList(),
@@ -1082,6 +1118,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
           : const {},
       quranWird: QuranWird.fromJson(map['quranWird']),
       medications: MedicationBook.fromJson(map['medications']),
+      dailyMoney: map['dailyMoney'] is Map
+          ? Map<String, dynamic>.from(map['dailyMoney'] as Map)
+          : const {'enabled': true, 'hour': 8, 'minute': 0},
       templates: ItemTemplate.listFromJson(map['templates']),
       kids: Kid.listFromJson(map['kids']),
       kidLessons: KidLesson.listFromJson(map['kidLessons']),

@@ -11,6 +11,7 @@ import '../features/muslim/providers/muslim_provider.dart';
 import '../features/meals/meal_times_sheet.dart';
 import '../providers/fekra_provider.dart';
 import '../features/muslim/widgets/muslim_settings_card.dart';
+import '../features/daily_money/screens/daily_money_screen.dart';
 import '../features/medications/screens/medications_screen.dart';
 import '../features/muslim/views/quran_wird_screen.dart';
 import '../features/voice_call/services/voice_call_reminder_service.dart';
@@ -178,6 +179,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               // ورد القرآن: مقدار يومي وختمة وورد الأولاد. الحساب محلي بالكامل.
               _SettingsGroup(
                 children: [
+                  _SettingsTile(
+                    icon: CupertinoIcons.money_dollar_circle,
+                    iconBg: const Color(0xFF34C759),
+                    title: 'فلوس النهاردة',
+                    subtitle:
+                        'تقدر تصرف ${DailyMoneyScreen.money(state.dailyMoneyPlan.perDay, profile.currency)} النهاردة',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const DailyMoneyScreen()),
+                    ),
+                  ),
                   _SettingsTile(
                     icon: CupertinoIcons.bandage,
                     iconBg: const Color(0xFFFF3B30),
