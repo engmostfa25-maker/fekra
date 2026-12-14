@@ -52,4 +52,23 @@ void main() {
     expect(ask2.actionText, isEmpty);
     expect(ask2.reply, contains('إمتى'));
   });
+
+  test('أمر تسجيل مش بيتحول لرد عن شخص', () {
+    final withFocus = Map<String, dynamic>.from(ctx)
+      ..['person_focus'] = {
+        'name': 'محمود منصور',
+        'net_balance': 20000,
+        'movements': [],
+      };
+    final income = offlineLayer0('سجل 100 جنيه شغل كاميرات ايراد', withFocus)!;
+    expect(income.reply, isNot(contains('محمود')));
+    expect(income.actionText, contains('100'));
+    final smoke = offlineLayer0('النهارده ايه جاري دخان 100 جنيه', withFocus)!;
+    expect(smoke.reply, isNot(contains('محمود')));
+    expect(smoke.reply, isNot(contains('مش لاقي')));
+    expect(smoke.actionText, contains('100'));
+    // السؤال عن الشخص لسه بيجاوب عنه.
+    expect(offlineLayer0('محمود منصور حسابي معاه كام', withFocus)!.reply,
+        contains('محمود'));
+  });
 }

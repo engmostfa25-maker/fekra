@@ -43,4 +43,20 @@ void main() {
       expect(classifyChatIntent(t), ChatIntent.smallTalk, reason: t);
     }
   });
+
+  test('أمر تسجيل فيه رقم مابيتقراش سؤال حتى لو فيه كلمة سؤال', () {
+    for (final c in [
+      'سجل 100 جنيه شغل كاميرات ايراد',
+      'النهارده ايه جاري دخان 100 جنيه',
+      'جاري دخان 100 جنيه',
+      'احسب 100 جنيه ايراد كاميرات',
+      'خدت 200 جنيه من المحل',
+    ]) {
+      expect(classifyChatIntent(c), ChatIntent.command, reason: c);
+    }
+    // «كام» جوه «كاميرات» مش كلمة سؤال.
+    expect(classifyChatIntent('الكاميرات بكام'), ChatIntent.question);
+    // سؤال مبلغ من غير فعل تسجيل لسه سؤال.
+    expect(classifyChatIntent('كاميرات المحل جابت كام'), ChatIntent.question);
+  });
 }

@@ -75,6 +75,11 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
   final amount = m == null ? wordAmount() : double.tryParse(m.group(1)!);
   final hasQ = RegExp(r'[؟?]').hasMatch(text);
   bool has(String p) => RegExp(p).hasMatch(text);
+  // حدود الكلمة العربية: «كام» جوه «كاميرات» مش سؤال عن مبلغ. المطابقة من غير
+  // حدود كانت بتخلي «سجل 100 جنيه شغل كاميرات ايراد» يتقرا سؤال عن شخص.
+  bool hasWord(String p) =>
+      RegExp('(?<![\\u0621-\\u064A])(?:$p)(?![\\u0621-\\u064A])')
+          .hasMatch(text);
   String amt(double a) => a == a.roundToDouble() ? '${a.round()}' : '$a';
   // اليوم اللي قاله، عشان ما يضيعش في إعادة الصياغة: "يوم 15"، "امبارح".
   String dayPhrase() {
@@ -116,6 +121,10 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
               has(r'(قبضت|دخل|رجعت|خدت|أخدت|أديت|اديت|سلفت|استلفت|دفعت)'))) ||
       has(r'(فكرني|فكّرني|ذكرني|ذكّرني)') ||
       has(r'(موعد|ميعاد|دكتور|حجز|حقنة|حقنه|اجتماع|امتحان|مشوار|درس|حصة|حصه|تحليل|دواء)');
+
+  // أمر كتابة صريح (فعل تسجيل + رقم): الجملة دي بتتسجل، ومابتدخلش على أي فرع
+  // من فروع الأسئلة تحت، مهما كان فيها كلمة بتشبه كلمة سؤال.
+  final writeCommand = classifyChatIntent(text) == ChatIntent.command;
 
   // ---- "أنا مزنوق": الأرقام هي اللي تحكم، مش الكلام ----
   // ما نهوّلش وما نلطّفش: لو الأرقام فيها نقص بنقوله بأجزائه، ولو سليمة
@@ -186,8 +195,9 @@ OfflineReply? offlineLayer0(String raw, Map<String, dynamic> ctx) {
       }
       return OfflineReply(lines.take(8).join('\n'), '');
     }
-  } else if (ctx['person_focus'] is Map &&
-      has(r'(كام|قد ايه|قد إيه|حساب|حسابه|حسابها|فلوس|مديون|عليه|عليها|ليا|ليك|بيننا|عند|عنده|عندها|بتاعه|بتاع|رصيد|فاضل|باقي)')) {
+  } else if (!writeCommand &&
+      ctx['person_focus'] is Map &&
+      hasWord(r'(كام|قد ايه|قد إيه|حساب|حسابه|حسابها|فلوس|مديون|عليه|عليها|ليا|ليك|بيننا|عند|عنده|عندها|بتاعه|بتاع|رصيد|فاضل|باقي)')) {
     // سؤال عن شخص واحد بالاسم: رد عنه هو بس، من غير أي حد تاني.
     final focus = ctx['person_focus'] as Map;
     if (focus['status'] == 'ambiguous') {
