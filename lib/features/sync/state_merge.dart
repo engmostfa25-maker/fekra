@@ -457,6 +457,8 @@ List<dynamic> _mergeList(
   required bool remoteIsNewer,
   required bool localFirst,
   required Map<String, String> tombstones,
+  required bool localHasData,
+  required bool remoteHasData,
 }) {
   final byId = <String, dynamic>{};
   final order = <String>[];
@@ -510,8 +512,9 @@ List<dynamic> _mergeList(
       // لو قايمة الحساب فاضية خالص، ده مش مسح مقصود بند واحد — دي نسخة ناقصة
       // وصلتنا (سحب فاضي بعد مسح أو كتابة ناقصة). بنسيب البيانات المحلية بدل
       // ما نحط tombstone على كل عنصر ونمسح الحساب.
-      final remoteListEmpty = remoteById.isEmpty;
-      if (base != null && bi != null && !remoteListEmpty) {
+      // الحكم على الجهاز كله مش على القايمة: جهاز فاضي خالص مش مسح، وجهاز
+      // فيه داتا وقايمة فاضية يبقى المستخدم مسح آخر عناصرها.
+      if (base != null && bi != null && localHasData) {
         // نفس السجل رجع بمفتاح جديد؟ يبقى المفتاح القديم اتغيّر، مش اتمسح.
         if (_twinOf(li, remoteById.values) != null) {
           continue;
@@ -535,8 +538,7 @@ List<dynamic> _mergeList(
       }
       // Gone from this device: a local deletion when the baseline had it.
       // ونفس الحكاية في الاتجاه التاني: جهاز فاضي مش معناه إنه مسح كل حاجة.
-      final localListEmpty = localById.isEmpty;
-      if (base != null && bi != null && !localListEmpty) {
+      if (base != null && bi != null && remoteHasData) {
         tombstones[id] = DateTime.now().toUtc().toIso8601String();
         continue;
       }
@@ -687,6 +689,8 @@ Map<String, dynamic> mergeSnapshots({
       remoteIsNewer: remoteIsNewer,
       localFirst: localFirst,
       tombstones: bucket,
+      localHasData: localHasData,
+      remoteHasData: remoteHasData,
     );
     out[name] = merged;
   }
