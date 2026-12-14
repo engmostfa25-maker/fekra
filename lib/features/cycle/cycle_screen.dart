@@ -172,7 +172,7 @@ class CycleScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text('نسبة اليوم من طول الدورة (${log.cycleLength} يوم)',
+                Text('نسبة اليوم من طول الدورة، ${log.cycleLength} يوم',
                     style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
               ],
             ),
@@ -192,7 +192,7 @@ class CycleScreen extends ConsumerWidget {
                   style: const TextStyle(fontSize: 15, height: 1.5),
                 ),
                 const SizedBox(height: 8),
-                Text('التوقع مبني على طول دورتك (${log.cycleLength} يوم) ومتوسط آخر دوراتك، مش حقيقة مؤكدة.',
+                Text('التوقع مبني على طول دورتك، ${log.cycleLength} يوم، ومتوسط آخر دوراتك، مش حقيقة مؤكدة.',
                     style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant, height: 1.5)),
               ],
             ),
@@ -206,16 +206,22 @@ class CycleScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             const Text('السجل', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            for (final entry in log.history.take(6))
+            for (var i = 0; i < log.history.length && i < 6; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: card(
                   child: Row(
                     children: [
-                      Expanded(child: Text(_date(entry))),
-                      Text('يوم ${entry.difference(log.history.last).inDays + 1}',
-                          style: TextStyle(
-                              fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                      Expanded(child: Text(_date(log.history[i]))),
+                      // طول الدورة = الفرق بين البداية دي والبداية اللي قبلها،
+                      // مش فرق عن أقدم تاريخ في السجل.
+                      Text(
+                        i + 1 < log.history.length
+                            ? 'بعد ${log.history[i].difference(log.history[i + 1]).inDays} يوم'
+                            : 'أقدم بداية مسجلة',
+                        style: TextStyle(
+                            fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
+                      ),
                     ],
                   ),
                 ),
