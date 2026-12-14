@@ -17,6 +17,9 @@ class MuslimSettingsCard extends ConsumerStatefulWidget {
 class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
   bool _isLocating = false;
 
+  /// القسم مطوي افتراضيًا في كل مرة تفتح فيها الإعدادات (مش بنحفظ الحالة).
+  bool _expanded = false;
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(muslimSettingsProvider);
@@ -47,7 +50,11 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
-        child: Column(
+        // خط احتياطي لاتيني لكل نصوص الكارت: أسماء المدن فيها أقواس، وفيه
+        // أزرار بحروف إنجليزية، والخط العربي مش لازم يكون فيه الحروف دي.
+        child: DefaultTextStyle.merge(
+          style: const TextStyle(fontFamilyFallback: ['Roboto']),
+          child: Column(
           children: [
             // Master Header Switch
             Container(
@@ -57,6 +64,15 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                   : theme.colorScheme.surface,
               child: Row(
                 children: [
+                  // الدوسة على الهيدر (غير السويتش) بتفتح وتقفل.
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: settings.isEnabled
+                          ? () => setState(() => _expanded = !_expanded)
+                          : null,
+                      child: Row(
+                        children: [
                   Container(
                     width: 44,
                     height: 44,
@@ -89,24 +105,26 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (settings.isEnabled) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Text(
-                                  'مفعل',
-                                  style: TextStyle(
-                                    color: Color(0xFF047857),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: settings.isEnabled
+                                    ? const Color(0xFF10B981).withValues(alpha: 0.15)
+                                    : theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                settings.isEnabled ? 'مفعل' : 'مقفول',
+                                style: TextStyle(
+                                  color: settings.isEnabled
+                                      ? const Color(0xFF047857)
+                                      : theme.colorScheme.onSurfaceVariant,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
                                 ),
                               ),
-                            ],
+                            ),
                           ],
                         ),
                         const SizedBox(height: 2),
@@ -117,6 +135,28 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                       ],
                     ),
                   ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (settings.isEnabled)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _expanded = !_expanded),
+                        child: AnimatedRotation(
+                          turns: _expanded ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Icon(
+                            CupertinoIcons.chevron_down,
+                            size: 16,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 6),
                   CupertinoSwitch(
                     value: settings.isEnabled,
                     activeTrackColor: const Color(0xFF10B981),
@@ -139,8 +179,8 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
               ),
             ),
 
-            // Expandable settings when enabled
-            if (settings.isEnabled) ...[
+            // التفاصيل مخفية لحد ما المستخدم يفتح القسم.
+            if (settings.isEnabled && _expanded) ...[
               Divider(height: 1, color: theme.colorScheme.outlineVariant),
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -227,7 +267,11 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                                 onPressed: () => _showCityPicker(context, notifier),
                                 child: Text(
                                   'تغيير',
-                                  style: TextStyle(color: theme.colorScheme.onSurface, fontSize: 11, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                      color: theme.colorScheme.onSurface,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      fontFamilyFallback: const ['Roboto']),
                                 ),
                               ),
                             ],
@@ -307,7 +351,10 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                           onPressed: () => AdhanAudioService.preview(prayerName: 'الأذان'),
                           child: const Text(
                             'اسمع الأذان دلوقتي',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                fontFamilyFallback: const ['Roboto']),
                           ),
                         ),
                       ),
@@ -432,6 +479,7 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
               ),
             ],
           ],
+          ),
         ),
       ),
     );

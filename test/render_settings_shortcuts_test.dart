@@ -31,8 +31,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
     await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
-    await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
-    await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
+    // Roboto = خط النظام اللاتيني (زي الموبايل) عشان قيم المستخدم الإنجليزية.
+    await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf');
+    await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf');
     const cupertinoFont =
         '/home/sandbox/.pub-cache/hosted/pub.dev/cupertino_icons-1.0.9/assets/CupertinoIcons.ttf';
     for (final family in const [
