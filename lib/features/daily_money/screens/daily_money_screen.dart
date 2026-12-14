@@ -80,12 +80,26 @@ class DailyMoneyScreen extends ConsumerWidget {
                 Text('تقدر تصرف النهاردة',
                     style: TextStyle(fontSize: 14, color: theme.colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 6),
-                Text(
-                  money(plan.perDay, currency),
-                  style: TextStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.primary),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      money(plan.perDay, ''),
+                      style: TextStyle(
+                          fontSize: 40,
+                          fontWeight: FontWeight.bold,
+                          color: theme.colorScheme.primary),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      currency,
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: theme.colorScheme.primary),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -95,6 +109,16 @@ class DailyMoneyScreen extends ConsumerWidget {
                   style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Text('اتصرفت من رقم النهاردة',
+                        style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant)),
+                    const Spacer(),
+                    Text('${money(plan.spentToday, currency)} من ${money(plan.perDay, currency)}',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+                const SizedBox(height: 6),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
