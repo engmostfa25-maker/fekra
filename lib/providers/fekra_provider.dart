@@ -33,6 +33,7 @@ import '../features/cycle/cycle_models.dart';
 import '../features/dated/dated_models.dart';
 import '../features/fasting/fasting_models.dart';
 import '../features/health/health_models.dart';
+import '../features/health/health_vault_service.dart';
 import '../features/study_planner/exam_models.dart';
 import '../features/medications/models/medication_models.dart';
 import '../features/muslim/models/quran_wird_model.dart';
@@ -915,6 +916,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
   }
 
   void _setStateAndPersist(FekraState nextState) {
+    final before = state;
     final p = state.profile;
     final n = nextState.profile;
     final workChanged = p.workStartHour != n.workStartHour ||
@@ -927,6 +929,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
     // قبل الحفظ، وأي استثناء هناك كان بيخلّي التعديل في الذاكرة بس: يقفل
     // الموبايل ويفتحه يلاقي القيمة رجعت زي ما كانت.
     _persistState(nextState);
+    if (healthChanged(before, nextState)) {
+      unawaited(_pushHealth(nextState));
+    }
     try {
       if (workChanged) {
         _syncReminders(nextState);
@@ -939,6 +944,31 @@ class FekraNotifier extends StateNotifier<FekraState> {
       debugPrint('Reminder re-arm after a save failed: $e');
     }
     unawaited(HomeWidgetService.update(nextState));
+  }
+
+  /// بيبعت الجزء الصحي من الحالة للسيرفر مشفّر. لو مفيش نت أو مفيش حساب
+  /// بيسكت، والجهاز بيفضل هو المصدر.
+  Future<void> _pushHealth(FekraState s) async {
+    try {
+      await HealthVaultService().save(healthPayloadOf(s));
+    } catch (e) {
+      debugPrint('Health vault save failed: $e');
+    }
+  }
+
+  /// استرجاع على موبايل جديد: لو الجهاز مفيهوش داتا صحية، بياخد نسخة السيرفر.
+  /// لو فيه داتا محلية، الجهاز بيكسب ومش بنلمس حاجة.
+  Future<bool> restoreHealthFromVault() async {
+    try {
+      if (hasLocalHealth(state)) return false;
+      final payload = await HealthVaultService().load();
+      if (payload == null) return false;
+      _setStateAndPersist(applyHealthPayload(state, payload));
+      return true;
+    } catch (e) {
+      debugPrint('Health vault load failed: $e');
+      return false;
+    }
   }
 
   SharedPreferences? _prefs;
@@ -1027,6 +1057,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
       jsonEncode(_encodeState(state)),
       DateTime.now().toUtc().toIso8601String(),
     );
+    // الداتا الصحية مش في النسخة العادية (بتتشال قبل الرفع)، فبنجيبها من
+    // الخزنة المشفّرة لو الجهاز لسه مفيهوش حاجة (موبايل جديد).
+    unawaited(restoreHealthFromVault());
   }
 
   /// خطّاف اختبار: بيشفّر الحالة زي ما التخزين والسحابة بيعملوا بالظبط،
