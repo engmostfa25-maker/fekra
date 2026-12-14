@@ -18,15 +18,20 @@ class HealthVaultService {
 
   final SupabaseClient supabase;
 
+  /// مهلة قصيرة: لو السيرفر اتأخر، الحياة بتكمل من غير المزامنة.
+  static const Duration timeout = Duration(seconds: 5);
+
   Future<int?> save(Map<String, dynamic> payload) async {
-    final data = await supabase.rpc('health_save', params: {'p_payload': payload});
+    final data = await supabase
+        .rpc('health_save', params: {'p_payload': payload})
+        .timeout(timeout);
     if (data is int) return data;
     return int.tryParse('$data');
   }
 
   /// بيرجّع الـpayload مفكوك، أو null لو مفيش نسخة.
   Future<Map<String, dynamic>?> load() async {
-    final data = await supabase.rpc('health_load');
+    final data = await supabase.rpc('health_load').timeout(timeout);
     if (data == null) return null;
     final map = Map<String, dynamic>.from(data as Map);
     final payload = map['payload'];

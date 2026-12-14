@@ -929,7 +929,9 @@ class FekraNotifier extends StateNotifier<FekraState> {
     // قبل الحفظ، وأي استثناء هناك كان بيخلّي التعديل في الذاكرة بس: يقفل
     // الموبايل ويفتحه يلاقي القيمة رجعت زي ما كانت.
     _persistState(nextState);
-    if (healthChanged(before, nextState)) {
+    // المزامنة الصحية بتشتغل في الخلفية بعد ما الشاشة تفتح، ومش بتوقف أي
+    // حاجة. لو الحساب لسه بيحمّل، بنستنى (cloudSynced).
+    if (before != nextState && healthChanged(before, nextState) && state.cloudSynced) {
       unawaited(_pushHealth(nextState));
     }
     try {
@@ -954,6 +956,14 @@ class FekraNotifier extends StateNotifier<FekraState> {
     } catch (e) {
       debugPrint('Health vault save failed: $e');
     }
+  }
+
+  /// مزامنة الخزنة الصحية في الخلفية: بتتنادى بعد ما البروفايل يبقى جاهز،
+  /// وعمرها ما بتوقف الشاشة. مهلتها ٥ ثواني ولو فشلت بنكمل من غيرها.
+  Future<void> syncHealthVaultInBackground() async {
+    if (!state.cloudSynced) return;
+    await restoreHealthFromVault();
+    if (state.cloudSynced) await _pushHealth(state);
   }
 
   /// استرجاع على موبايل جديد: لو الجهاز مفيهوش داتا صحية، بياخد نسخة السيرفر.
@@ -1057,9 +1067,6 @@ class FekraNotifier extends StateNotifier<FekraState> {
       jsonEncode(_encodeState(state)),
       DateTime.now().toUtc().toIso8601String(),
     );
-    // الداتا الصحية مش في النسخة العادية (بتتشال قبل الرفع)، فبنجيبها من
-    // الخزنة المشفّرة لو الجهاز لسه مفيهوش حاجة (موبايل جديد).
-    unawaited(restoreHealthFromVault());
   }
 
   /// خطّاف اختبار: بيشفّر الحالة زي ما التخزين والسحابة بيعملوا بالظبط،
@@ -3002,13 +3009,24 @@ class FekraNotifier extends StateNotifier<FekraState> {
     // device sends carries them, and so the pull can fill them back.
     final db = _db;
     if (db != null) await _loadSkillsFromDb(db);
-    final ok = await CloudSync.syncNow(
-      readLocal: () => _encodeState(state),
-      apply: _applyCloudState,
-    );
+    var ok = false;
+    try {
+      ok = await CloudSync.syncNow(
+        readLocal: () => _encodeState(state),
+        apply: _applyCloudState,
+      );
+    } catch (e) {
+      debugPrint('syncFromCloud failed: $e');
+      ok = false;
+    }
+    // الشاشة عمرها ما تقعد مستنية المزامنة: حتى لو فشلت (نت مقطوع، واي فاي
+    // بس والموبايل على الداتا، VPN)، بنقفل مرحلة التحميل ونعرض اللي على
+    // الجهاز. غير كده الرئيسية تفضل «بيحمل بروفايلك» للأبد.
+    if (!state.cloudSynced) state = state.copyWith(cloudSynced: true);
+    if (!_firstSync.isCompleted) _firstSync.complete();
     if (ok) {
-      if (!state.cloudSynced) state = state.copyWith(cloudSynced: true);
-      if (!_firstSync.isCompleted) _firstSync.complete();
+      // بعد ما البروفايل بقى جاهز، وبعيد عن مسار الشاشة.
+      unawaited(syncHealthVaultInBackground());
       // الكاش بقى موجود للحساب ده على الجهاز: من هنا ورايح التطبيق بيفتح من
       // الكاش فورًا والمزامنة بتشتغل ورا الشاشات.
       try {
