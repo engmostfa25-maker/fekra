@@ -242,19 +242,27 @@ class _MuslimSettingsCardState extends ConsumerState<MuslimSettingsCard> {
                                           setState(() => _isLocating = false);
                                           ScaffoldMessenger.of(context).showSnackBar(
                                             SnackBar(
-                                              content: Text(success ? 'تم تحديد موقعك بدقة بنجاح 📍' : 'تعذر الوصول للموقع، تم الإبقاء على المدينة المحددة.'),
+                                              content: Text(success ? 'تم تحديد موقعك بدقة بنجاح' : 'تعذر الوصول للموقع، تم الإبقاء على المدينة المحددة.'),
                                             ),
                                           );
                                         }
                                       },
+                                // أيقونة بس من غير كلمة GPS: الكلمة كانت بتطلع
+                                // مستطيل أخضر فاضي لأن خط الواجهة مش فيه حروفها.
                                 child: _isLocating
-                                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                                    : Row(
-                                        children: [
-                                          const Icon(CupertinoIcons.compass, size: 14, color: Color(0xFF10B981)),
-                                          const SizedBox(width: 4),
-                                          Text('GPS', style: TextStyle(color: isDark ? const Color(0xFF34D399) : const Color(0xFF047857), fontSize: 11, fontWeight: FontWeight.bold)),
-                                        ],
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2))
+                                    : Tooltip(
+                                        message: 'حدّد موقعي بالـGPS',
+                                        child: Icon(
+                                          CupertinoIcons.location_fill,
+                                          size: 16,
+                                          color: isDark
+                                              ? const Color(0xFF34D399)
+                                              : const Color(0xFF047857),
+                                        ),
                                       ),
                               ),
                               const SizedBox(width: 6),
