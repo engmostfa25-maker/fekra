@@ -19,6 +19,7 @@ import '../features/cycle/cycle_screen.dart';
 import '../features/dated/dated_models.dart';
 import '../features/dated/dated_screen.dart';
 import '../features/fasting/fasting_screen.dart';
+import '../features/prices/prices_screen.dart';
 import '../features/shared_list/shared_list_screen.dart';
 import '../features/daily_money/screens/daily_money_screen.dart';
 import '../features/study_planner/study_today_screen.dart';
@@ -258,6 +259,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         : 'الاثنين والخميس والقضاء',
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const FastingScreen()),
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: CupertinoIcons.money_dollar_circle,
+                    iconBg: const Color(0xFFFF9500),
+                    title: 'الذهب والدولار',
+                    subtitle: 'الأسعار بتتحدث مرة كل يوم',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const PricesScreen()),
                     ),
                   ),
                   _SettingsTile(

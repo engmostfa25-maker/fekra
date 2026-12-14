@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'shared_list_models.dart';
@@ -11,6 +13,9 @@ abstract class SharedListApi {
   Future<void> addItem(String listId, String title);
   Future<void> setDone(String itemId, bool done);
   Future<void> deleteItem(String itemId);
+
+  /// تغييرات القايمة لحظة بلحظة (Realtime). فاضي لو مش مدعوم.
+  Stream<void> itemChanges(String listId);
 }
 
 /// التنفيذ الحقيقي: الجداول والدوال على Supabase.
@@ -95,5 +100,32 @@ class SupabaseSharedListApi implements SharedListApi {
   @override
   Future<void> deleteItem(String itemId) async {
     await supabase.from('shared_list_items').delete().eq('id', itemId);
+  }
+
+  @override
+  Stream<void> itemChanges(String listId) {
+    final controller = StreamController<void>();
+    RealtimeChannel? channel;
+    controller.onListen = () {
+      channel = supabase.channel('shared_list_$listId');
+      channel!
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'shared_list_items',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'list_id',
+              value: listId,
+            ),
+            callback: (_) => controller.add(null),
+          )
+          .subscribe();
+    };
+    controller.onCancel = () async {
+      final ch = channel;
+      if (ch != null) await supabase.removeChannel(ch);
+    };
+    return controller.stream;
   }
 }

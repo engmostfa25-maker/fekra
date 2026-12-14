@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +25,7 @@ class _SharedListScreenState extends State<SharedListScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  StreamSubscription<void>? _changes;
   final TextEditingController _addCtrl = TextEditingController();
   final TextEditingController _codeCtrl = TextEditingController();
 
@@ -34,6 +37,7 @@ class _SharedListScreenState extends State<SharedListScreen> {
 
   @override
   void dispose() {
+    _changes?.cancel();
     _addCtrl.dispose();
     _codeCtrl.dispose();
     super.dispose();
@@ -59,13 +63,28 @@ class _SharedListScreenState extends State<SharedListScreen> {
         _loading = false;
         _current = lists.isEmpty ? null : (_current ?? lists.first);
       });
-      if (_current != null) await _loadItems();
+      if (_current != null) {
+        _watch(_current!);
+        await _loadItems();
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _error = _message(e);
       });
+    }
+  }
+
+  /// بيسمع لتغييرات القايمة من الأجهزة التانية ويحدّث لوحده.
+  void _watch(SharedList list) {
+    _changes?.cancel();
+    final api = _api;
+    if (api == null) return;
+    try {
+      _changes = api.itemChanges(list.id).listen((_) => _loadItems());
+    } catch (_) {
+      // لو الـRealtime مش متاح، التحديث اليدوي بيقوم بالواجب.
     }
   }
 
@@ -106,6 +125,7 @@ class _SharedListScreenState extends State<SharedListScreen> {
           _current = list;
           _items = const [];
         });
+        _watch(list);
       });
 
   Future<void> _join(String code) => _run(() async {
@@ -117,6 +137,7 @@ class _SharedListScreenState extends State<SharedListScreen> {
           _current = list;
           _items = const [];
         });
+        _watch(list);
         await _loadItems();
       });
 
@@ -137,6 +158,7 @@ class _SharedListScreenState extends State<SharedListScreen> {
       _current = list;
       _items = const [];
     });
+    _watch(list);
     _loadItems();
   }
 

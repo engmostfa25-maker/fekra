@@ -79,6 +79,9 @@ class _FakeApi implements SharedListApi {
   }
 
   @override
+  Stream<void> itemChanges(String listId) => const Stream<void>.empty();
+
+  @override
   Future<void> deleteItem(String itemId) async {
     calls.add('delete:$itemId');
     for (final entry in byList.entries) {
