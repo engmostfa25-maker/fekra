@@ -60,7 +60,18 @@ const Map<String, List<String>> kDeviceLocalKeys = {
   ],
 };
 
-const List<String> kDeviceLocalTop = ['isGuest', 'authProviderName'];
+/// مفاتيح بتفضل على الجهاز ومابتترفعش للسحابة خالص.
+///
+/// `medications` و`cycle` بيانات صحية (دوا، جرعات، دورة شهرية). القرار إنها
+/// تفضل على الجهاز لحد ما المستخدم يقرر غير كده، فمابتتدخلش في الـsnapshot
+/// المرفوع ولا في نسخة الأساس اللي بتتحفظ قبل الدمج. الدمج بيمسك القيمة
+/// المحلية من [_keepDeviceLocal] ومن دمج الأقسام.
+const List<String> kDeviceLocalTop = [
+  'isGuest',
+  'authProviderName',
+  'medications',
+  'cycle',
+];
 
 /// مفاتيح الصفر فيها قيمة حقيقية مش "فاضي": الساعة 12 ص بتتخزن 0، وسنة
 /// التخرج 0 معناها لسه، وسنوات الخبرة 0 معناها خريج جديد. isBlankValue بتعتبر
