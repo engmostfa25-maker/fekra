@@ -32,8 +32,9 @@ void main() {
     await initializeDateFormatting('ar', null);
     await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
     await _loadFont('Cairo', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
-    await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf');
-    await _loadFont('Roboto', '/usr/share/fonts/truetype/noto/NotoSansArabic-Bold.ttf');
+    // النص فيه أقواس لاتينية من المصدر، ولازم خط فيه الحروف دي عشان
+    // الصورة تمثل الموبايل بدل ما تطلع مربعات.
+    await _loadFont('Roboto', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
     await _loadFont('NaskhArabic', 'assets/fonts/NotoNaskhArabic-Regular.ttf');
     await _loadFont('NaskhArabic', 'assets/fonts/NotoNaskhArabic-Bold.ttf');
     await _loadFont('MaterialIcons',

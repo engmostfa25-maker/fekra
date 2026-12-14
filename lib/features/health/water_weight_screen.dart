@@ -113,7 +113,7 @@ class WaterWeightScreen extends ConsumerWidget {
                 Text(
                   weight.latest == null
                       ? 'الهدف ${WaterLog.defaultMl} مل لحد ما تسجل وزنك.'
-                      : 'الهدف محسوب على وزنك: ${weight.latest!.toStringAsFixed(1)} كجم في ${WaterLog.mlPerKg} مل.',
+                      : 'الهدف: ${WaterLog.mlPerKg} مل لكل كجم، ووزنك ${weight.latest!.toStringAsFixed(1)} كجم، يعني ${WaterLog.goalFor(weight.latest)} مل.',
                   style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 14),

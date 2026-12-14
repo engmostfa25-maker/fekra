@@ -139,7 +139,12 @@ class _AzkarScreenState extends ConsumerState<AzkarScreen> {
                           children: [
                             Text(item.text,
                                 style: const TextStyle(
-                                    fontFamily: 'NaskhArabic', fontSize: 17, height: 1.9)),
+                                    fontFamily: 'NaskhArabic',
+                                    // النص فيه أقواس وأقواس مربعة لاتينية من
+                                    // المصدر، وخط النسخ مفيهوش الحروف دي.
+                                    fontFamilyFallback: ['Roboto'],
+                                    fontSize: 17,
+                                    height: 1.9)),
                             const SizedBox(height: 12),
                             Row(
                               children: [
