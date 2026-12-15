@@ -196,16 +196,14 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
     setState(() => _expanded = false);
     try {
       await FlutterOverlayWindow.updateFlag(OverlayFlag.defaultFlag);
-      // الكبسولة مابيتسحبش، فبنرجعها لمكانها الثابت في النص فوق الشاشة.
-      double screenW = 360;
-      try {
-        screenW = (await FlutterOverlayWindow.getScreenSize()).x;
-      } catch (_) {}
+      // الكبسولة مابيتسحبش، فبنرجعها لمكانها الثابت المحسوب من النوتش.
+      // نفس حساب النوتش اللي اتعمل وقت العرض، عشان ترجع لنفس المكان بالظبط.
+      final g = await FloatingAvatarService.capsuleGeometry();
       await FlutterOverlayWindow.updateOverlay(
-        x: ((screenW - kCapsuleActiveWidth) / 2).round(),
-        y: kCapsuleTopOffset.round(),
-        width: kCapsuleActiveWidth.round(),
-        height: kCapsuleHeight.round(),
+        x: g.x,
+        y: g.y,
+        width: g.width,
+        height: g.height,
         enableDrag: false,
       );
     } catch (e) {

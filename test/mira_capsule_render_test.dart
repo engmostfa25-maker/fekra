@@ -88,11 +88,19 @@ Widget _screen({required bool active, required double top}) {
             ),
           ),
           // الكبسولة في نفس مكانها الحقيقي: فوق الشاشة في النص.
+          // مقاس النوتش الحقيقي على شاشته: النافذة بتتعمل بعرض النوتش +
+          // جناب، وارتفاع النوتش. هنا 66×26 منطقي (198×78 بكسل على dpr 3).
           Positioned(
             top: top,
             left: 0,
             right: 0,
-            child: Center(child: MiraCapsule(active: active)),
+            child: Center(
+              child: SizedBox(
+                width: 66,
+                height: 26,
+                child: MiraCapsule(active: active),
+              ),
+            ),
           ),
         ],
       ),

@@ -15,20 +15,30 @@ class FloatingAvatarKeys {
   static const pendingAction = 'fekra_overlay_pending_action_v1';
 }
 
-/// الكبسولة الثابتة أعلى الشاشة (بدل الفقاعة اللي كانت بتتسحب).
+/// مقاس الكبسولة وموضعها بالبكسل، محسوبة من النوتش الحقيقي على الجهاز.
 ///
-/// العرض وقت السكات، والعرض وقت الكلام، والارتفاع. النافذة نفسها بتتعمل بأكبر
-/// عرض عشان الكبسولة تقدر تتوسّع وهي في النص من غير ما تتحرك.
-const kCapsuleWidth = 92.0;
-const kCapsuleActiveWidth = 122.0;
-const kCapsuleHeight = 30.0;
+/// المكتبة بتاخد الأرقام دي كبكسل مباشرة (مفيش تحويل dp)، فكل حساب هنا
+/// بالبكسل وبضرب الـdensity. قبل كده كانت الأرقام بتتبعت كأنها بكسل، فالكبسولة
+/// كانت تطلع أصغر من النوتش بكتير.
+class CapsuleGeometry {
+  const CapsuleGeometry({
+    required this.width,
+    required this.height,
+    required this.x,
+    required this.y,
+    required this.density,
+    required this.fromCutout,
+  });
 
-/// مسافة الكبسولة من أول الشاشة.
-///
-/// ٠ = أول الشاشة بالظبط. أوفيرلاي أندرويد العادي بيترسم تحت شريط الحالة، فلو
-/// الساعة طلعت فوق الكبسولة على جهاز معيّن، غيّر الرقم ده لـ24 وخلاص: النسخة
-/// الملزوقة تحت شريط الحالة.
-const kCapsuleTopOffset = 0.0;
+  final int width;
+  final int height;
+  final int x;
+  final int y;
+  final double density;
+
+  /// اتحسبت من نوتش حقيقي، ولا من الحالة الافتراضية؟
+  final bool fromCutout;
+}
 
 enum FloatingEnableResult { enabled, permissionDenied, unsupported, failed }
 
@@ -86,22 +96,59 @@ class FloatingAvatarService {
     }
   }
 
-  static Future<void> _show() async {
-    double screenW = 360;
+  /// بتقرا النوتش الحقيقي من النظام وترجّع مقاس الكبسولة وموضعها بالبكسل.
+  ///
+  /// لو الجهاز فيه نوتش: العرض = عرض النوتش + جناب، والارتفاع = ارتفاع النوتش
+  /// (بحد أدنى)، والموضع الأفقي في نص النوتش بالظبط، والرأسي من أول الشاشة.
+  /// لو مفيش نوتش: كبسولة في منتصف أعلى الشاشة بمقاس معقول.
+  static Future<CapsuleGeometry> capsuleGeometry() async {
+    CutoutInfo? cutout;
     try {
-      screenW = (await FlutterOverlayWindow.getScreenSize()).x;
-    } catch (_) {}
+      cutout = await FlutterOverlayWindow.getCutout();
+    } catch (e) {
+      debugPrint('Cutout read failed: $e');
+    }
+    final density = ((cutout?.density ?? 3)).clamp(1.0, 6.0);
+    final minHeight = 26 * density;
+    if (cutout != null && cutout.hasCutout) {
+      final width = (cutout.cutoutWidth + 26 * density).round();
+      final height =
+          (cutout.cutoutHeight < minHeight ? minHeight : cutout.cutoutHeight)
+              .round();
+      final x = (cutout.cutoutCenterX - width / 2).round();
+      final y = cutout.top <= 0 ? 0 : cutout.top.round();
+      return CapsuleGeometry(
+        width: width,
+        height: height,
+        x: x,
+        y: y,
+        density: density,
+        fromCutout: true,
+      );
+    }
+    final screenW = cutout?.screenWidth ?? 1080;
+    final width = (112 * density).round();
+    final height = minHeight.round();
+    return CapsuleGeometry(
+      width: width,
+      height: height,
+      x: ((screenW - width) / 2).round(),
+      y: 0,
+      density: density,
+      fromCutout: false,
+    );
+  }
+
+  static Future<void> _show() async {
+    final g = await capsuleGeometry();
     await FlutterOverlayWindow.showOverlay(
-      height: kCapsuleHeight.round(),
-      width: kCapsuleActiveWidth.round(),
+      height: g.height,
+      width: g.width,
       alignment: OverlayAlignment.topCenter,
       // ثابتة: مفيش سحب ومفيش حركة.
       enableDrag: false,
       positionGravity: PositionGravity.none,
-      startPosition: OverlayPosition(
-        (screenW - kCapsuleActiveWidth) / 2,
-        kCapsuleTopOffset,
-      ),
+      startPosition: OverlayPosition(g.x.toDouble(), g.y.toDouble()),
       flag: OverlayFlag.defaultFlag,
       overlayTitle: 'ميرا شغالة',
       overlayContent: 'دوس على الكبسولة تتكلم مع ميرا، وتقدر توقفها من الإعدادات.',

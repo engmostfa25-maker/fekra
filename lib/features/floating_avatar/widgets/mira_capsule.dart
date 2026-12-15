@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../ai_companion/widgets/brand_mark_avatar.dart';
-import '../../ai_companion/widgets/brand_avatar.dart';
-import '../floating_avatar_service.dart';
 
 /// الكبسولة الثابتة اللي ميرا بتظهر فيها فوق التطبيقات.
 ///
-/// نفس اللون الأسود بتاع شريط الحالة، والمارك الجديد على جنب عين الكاميرا،
-/// وخط رفيع حوالينها عشان تبان على الخلفية الغامقة. وقت السكات بتصغر وبتبقى
-/// في النص بالظبط، ووقت الكلام بتتوسّع بنبضة صوت.
+/// النافذة نفسها بتتعمل بمقاس النوتش الحقيقي (من FloatingAvatarService)،
+/// والويدجت ده بيملا النافذة كلها: أسود زي شريط الحالة، والمارك وعين الكاميرا
+/// في النص، ونبضة صوت وقت الكلام. كل المقاسات نسبة من ارتفاع النافذة عشان
+/// تظبط على أي density وأي مقاس شاشة.
 class MiraCapsule extends StatelessWidget {
   const MiraCapsule({super.key, required this.active, this.onTap});
 
-  /// بتسمع أو بتفكر أو بتتكلم: بتتوسّع وتظهر النبضة.
+  /// بتسمع أو بتفكر أو بتتكلم: بتظهر النبضة.
   final bool active;
   final VoidCallback? onTap;
 
@@ -21,63 +20,68 @@ class MiraCapsule extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        height: kCapsuleHeight,
-        width: active ? kCapsuleActiveWidth : kCapsuleWidth,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: Colors.black,
-          borderRadius: BorderRadius.circular(kCapsuleHeight / 2),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // المارك لوحده على شفاف: مفيش مربع أزرق جوه الكبسولة.
-            const BrandMarkAvatar(size: 20, animate: false),
-            const SizedBox(width: 8),
-            // عين الكاميرا زي ما هي في النوتش، عشان الكبسولة تبان مدمجة مع
-            // الكاميرا مش معلقة في الفراغ.
-            Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(
-                color: const Color(0xFF0B0D10),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final h = constraints.maxHeight.isFinite && constraints.maxHeight > 0
+              ? constraints.maxHeight
+              : 26.0;
+          final markSize = h * 0.62;
+          final dot = h * 0.30;
+          return Container(
+            decoration: BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(h / 2),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
             ),
-            if (active) ...[
-              const SizedBox(width: 8),
-              const MiraPulse(),
-            ],
-          ],
-        ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                BrandMarkAvatar(size: markSize, animate: false),
+                SizedBox(width: h * 0.30),
+                // عين الكاميرا في النص، بنفس حجمها في النوتش.
+                Container(
+                  width: dot,
+                  height: dot,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0B0D10),
+                    shape: BoxShape.circle,
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                  ),
+                ),
+                if (active) ...[
+                  SizedBox(width: h * 0.26),
+                  MiraPulse(height: h),
+                ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-/// نبضة صوت صغيرة: تلات شرطات بارتفاع مختلف.
+/// نبضة صوت صغيرة: تلات شرطات بارتفاع مختلف، بنسبة من ارتفاع الكبسولة.
 class MiraPulse extends StatelessWidget {
-  const MiraPulse({super.key});
+  const MiraPulse({super.key, this.height = 26});
 
-  static const _heights = [6.0, 12.0, 8.0];
+  final double height;
 
   @override
   Widget build(BuildContext context) {
+    final base = height;
+    final bars = [base * 0.24, base * 0.48, base * 0.32];
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final h in _heights)
+        for (final b in bars)
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 1.5),
-            width: 2.5,
-            height: h,
+            margin: EdgeInsets.symmetric(horizontal: base * 0.05),
+            width: base * 0.09,
+            height: b,
             decoration: BoxDecoration(
-              color: BrandAvatar.brandBlue,
+              color: const Color(0xFF007AFF),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
