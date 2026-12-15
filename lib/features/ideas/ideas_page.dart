@@ -5,46 +5,16 @@ import '../../providers/fekra_provider.dart';
 import 'ideas_logic.dart';
 import 'ideas_screen.dart';
 
-/// الصفحة الحقيقية: بتقرا الحالة المحلية والمواعيد، وبتخزن العادات على
-/// الجهاز بس. مفيش أي نداء سيرفر ولا موديل.
-class IdeasPage extends ConsumerStatefulWidget {
+/// الصفحة الحقيقية: بتقرا الحالة المتزامنة (العادات + المعاملات + المواعيد).
+/// العادات سجلات في الحساب زي أي داتا تانية، فبترجع على أي موبايل.
+class IdeasPage extends ConsumerWidget {
   const IdeasPage({super.key});
 
   @override
-  ConsumerState<IdeasPage> createState() => _IdeasPageState();
-}
-
-class _IdeasPageState extends ConsumerState<IdeasPage> {
-  List<Habit> _habits = const [];
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final habits = await HabitStore.load();
-    if (!mounted) return;
-    setState(() {
-      _habits = habits;
-      _loading = false;
-    });
-  }
-
-  Future<void> _toggle(Habit habit) async {
-    final next = _habits
-        .map((h) => h.id == habit.id ? h.toggled(DateTime.now()) : h)
-        .toList();
-    setState(() => _habits = next);
-    await HabitStore.save(next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(fekraProvider);
     final now = DateTime.now();
+    final habits = habitsFrom(state.habits, state.habitDays);
     final forecast = forecastMonth(
       availableNow: state.availableForDisplay,
       transactions: state.transactions,
@@ -63,15 +33,13 @@ class _IdeasPageState extends ConsumerState<IdeasPage> {
       from: now.isAfter(dayStart) ? now : dayStart,
       to: dayEnd,
     );
-    if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
     return IdeasScreen(
-      habits: _habits,
+      habits: habits,
       forecast: forecast,
       review: review,
       slots: slots,
-      onToggleHabit: _toggle,
+      onToggleHabit: (habit) =>
+          ref.read(fekraProvider.notifier).toggleHabitDay(habit.id, now),
       now: now,
     );
   }

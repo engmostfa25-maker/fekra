@@ -1,10 +1,7 @@
 // الأربع أفكار المحلية: العادات، توقع آخر الشهر، مراجعة أسبوعية، استغلال
 // الوقت الفاضي. كل الحساب هنا محلي بالكامل: مفيش أي نداء سيرفر ولا موديل.
-import 'dart:convert';
-
-import 'package:shared_preferences/shared_preferences.dart';
-
 import '../../models/fekra_models.dart';
+import 'habit_models.dart';
 
 /// يوم من غير ساعة، عشان المقارنة تبقى على اليوم نفسه.
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -74,29 +71,20 @@ class Habit {
       );
 }
 
-/// عادات محفوظة على الجهاز بس (SharedPreferences)، مش في الحالة المتزامنة.
-class HabitStore {
-  static const key = 'fekra_habits_v1';
-
-  static Future<List<Habit>> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(key);
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      final list = jsonDecode(raw) as List;
-      return list
-          .map((e) => Habit.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList();
-    } catch (_) {
-      return const [];
-    }
+/// بيبني عادات الشاشة من تعريفات + أيام (الاتنين جايين من الحالة المتزامنة).
+List<Habit> habitsFrom(List<HabitDef> defs, List<HabitDay> days) {
+  final byHabit = <String, Set<DateTime>>{};
+  for (final d in days) {
+    byHabit.putIfAbsent(d.habitId, () => <DateTime>{}).add(dayOnly(d.day));
   }
-
-  static Future<void> save(List<Habit> habits) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        key, jsonEncode(habits.map((h) => h.toJson()).toList()));
-  }
+  return [
+    for (final def in defs)
+      Habit(
+        id: def.id,
+        title: def.title,
+        done: byHabit[def.id] ?? <DateTime>{},
+      ),
+  ];
 }
 
 // ---------------------------------------------------- توقع آخر الشهر

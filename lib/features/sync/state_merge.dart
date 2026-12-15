@@ -38,6 +38,8 @@ const List<String> kSyncedLists = [
   'templates',
   'goalPlans',
   'kids',
+  'habits',
+  'habitDays',
   'kidLessons',
 ];
 
