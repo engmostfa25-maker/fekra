@@ -176,6 +176,22 @@ void main() {
     expect(File('$_outDir/ideas_5_habits_after_sync.png').existsSync(), isTrue);
   });
 
+  testWidgets('رِندَر أول تجربة: مفيش عادات وزرار الإضافة', (tester) async {
+    await _render(tester, '$_outDir/ideas_6_empty_state.png',
+        _frame(HabitsCard(
+          habits: const [],
+          today: _today,
+          onAdd: (_) {},
+        )));
+    await _render(tester, '$_outDir/ideas_7_with_add.png',
+        _frame(HabitsCard(
+          habits: _habits(),
+          today: _today,
+          onAdd: (_) {},
+        )));
+    expect(File('$_outDir/ideas_6_empty_state.png').existsSync(), isTrue);
+  });
+
   testWidgets('رِندَر كروت أفكار', (tester) async {
     await _render(tester, '$_outDir/ideas_1_habits.png',
         _frame(HabitsCard(habits: _habits(), today: _today)));

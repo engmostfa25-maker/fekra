@@ -14,6 +14,8 @@ class IdeasScreen extends StatelessWidget {
     required this.review,
     required this.slots,
     this.onToggleHabit,
+    this.onAddHabit,
+    this.onRemoveHabit,
     this.now,
   });
 
@@ -22,6 +24,8 @@ class IdeasScreen extends StatelessWidget {
   final WeeklyReview review;
   final List<IdleSlot> slots;
   final void Function(Habit habit)? onToggleHabit;
+  final void Function(String title)? onAddHabit;
+  final void Function(Habit habit)? onRemoveHabit;
   final DateTime? now;
 
   @override
@@ -32,7 +36,13 @@ class IdeasScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          HabitsCard(habits: habits, today: today, onToggle: onToggleHabit),
+          HabitsCard(
+            habits: habits,
+            today: today,
+            onToggle: onToggleHabit,
+            onAdd: onAddHabit,
+            onRemove: onRemoveHabit,
+          ),
           const SizedBox(height: 16),
           ForecastCard(forecast: forecast, today: today),
           const SizedBox(height: 16),
@@ -96,11 +106,45 @@ class HabitsCard extends StatelessWidget {
     required this.habits,
     required this.today,
     this.onToggle,
+    this.onAdd,
+    this.onRemove,
   });
 
   final List<Habit> habits;
   final DateTime today;
   final void Function(Habit habit)? onToggle;
+  final void Function(String title)? onAdd;
+  final void Function(Habit habit)? onRemove;
+
+  Future<void> _addDialog(BuildContext context) async {
+    final title = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NewHabitDialog(),
+    );
+    final t = title?.trim() ?? '';
+    if (t.isNotEmpty) onAdd?.call(t);
+  }
+
+  Future<void> _confirmRemove(BuildContext context, Habit habit) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('تشيل «${habit.title}»؟'),
+        content: const Text('الأيام اللي عملتها هتتشال معاها.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('لأ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('شيلها'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) onRemove?.call(habit);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +159,7 @@ class HabitsCard extends StatelessWidget {
           for (final h in habits)
             InkWell(
               onTap: onToggle == null ? null : () => onToggle!(h),
+              onLongPress: onRemove == null ? null : () => _confirmRemove(context, h),
               borderRadius: BorderRadius.circular(14),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -141,6 +186,15 @@ class HabitsCard extends StatelessWidget {
                               fontWeight: FontWeight.w600)),
                   ],
                 ),
+              ),
+            ),
+          if (onAdd != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: TextButton.icon(
+                onPressed: () => _addDialog(context),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: Text(habits.isEmpty ? 'أضف أول عادة' : 'عادة جديدة'),
               ),
             ),
         ],
@@ -343,6 +397,49 @@ class IdleCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+
+/// نافذة إضافة عادة. StatefulWidget عشان الـcontroller بيتقفل بعد ما النافذة
+/// تختفي بالكامل، مش وهي لسه بتتقفل.
+class _NewHabitDialog extends StatefulWidget {
+  const _NewHabitDialog();
+
+  @override
+  State<_NewHabitDialog> createState() => _NewHabitDialogState();
+}
+
+class _NewHabitDialogState extends State<_NewHabitDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('عادة جديدة'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'مثال: مشي نص ساعة'),
+        onSubmitted: (v) => Navigator.of(context).pop(v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('أضف'),
+        ),
+      ],
     );
   }
 }

@@ -40,6 +40,10 @@ class IdeasPage extends ConsumerWidget {
       slots: slots,
       onToggleHabit: (habit) =>
           ref.read(fekraProvider.notifier).toggleHabitDay(habit.id, now),
+      onAddHabit: (title) =>
+          ref.read(fekraProvider.notifier).addHabit(title),
+      onRemoveHabit: (habit) =>
+          ref.read(fekraProvider.notifier).removeHabit(habit.id),
       now: now,
     );
   }
