@@ -56,7 +56,7 @@ FekraState _state() => FekraState(
       events: previewSampleEvents(DateTime(2026, 12, 15)),
     );
 
-Widget _app(IdeasEntry entry) => ProviderScope(
+Widget _app(IdeasEntry? entry) => ProviderScope(
       overrides: [fekraProvider.overrideWith((ref) => PreviewNotifier(_state()))],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -64,11 +64,13 @@ Widget _app(IdeasEntry entry) => ProviderScope(
         locale: const Locale('ar'),
         builder: (context, child) =>
             Directionality(textDirection: TextDirection.rtl, child: child!),
-        home: DashboardScreen(ideasEntry: entry),
+        home: entry == null
+            ? const DashboardScreen()
+            : DashboardScreen(ideasEntry: entry),
       ),
     );
 
-Future<void> _render(WidgetTester tester, String path, IdeasEntry entry) async {
+Future<void> _render(WidgetTester tester, String path, IdeasEntry? entry) async {
   final key = GlobalKey();
   await tester.pumpWidget(RepaintBoundary(key: key, child: _app(entry)));
   await tester.pump(const Duration(milliseconds: 500));
@@ -103,10 +105,13 @@ void main() {
       tester.view.devicePixelRatio = 2.0;
       await _render(tester, '$_outDir/entry_card_${size.toInt()}.png',
           IdeasEntry.card);
-      await _render(tester, '$_outDir/entry_toolbar_${size.toInt()}.png',
-          IdeasEntry.toolbar);
+
     }
-    for (final n in ['entry_card_390', 'entry_card_430', 'entry_toolbar_390', 'entry_toolbar_430']) {
+    // الافتراضي بعد ما معاذ اختار: كارت من غير أي بارامتر.
+    tester.view.physicalSize = const Size(780, 1688);
+    tester.view.devicePixelRatio = 2.0;
+    await _render(tester, '$_outDir/entry_default_390.png', null);
+    for (final n in ['entry_card_390', 'entry_card_430', 'entry_default_390']) {
       expect(File('$_outDir/$n.png').existsSync(), isTrue, reason: n);
     }
   });
