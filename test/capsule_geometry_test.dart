@@ -46,9 +46,10 @@ void main() {
     ));
     expect(g.fromCutout, isTrue);
     expect(g.y, 0, reason: 'ملزوقة في حد الشاشة العلوي');
-    expect(g.height, 72, reason: 'أقل حاجة 24dp = 72 بكسل (النوتش 34)');
-    expect(g.width, (118 + 180), reason: 'عرض النوتش + جناب 30dp لكل ناحية');
-    expect(g.cameraWidth, 118, reason: 'عرض الكاميرا في النص = عرض النوتش');
+    expect(g.height, 132, reason: '44dp ارتفاع ثابت = 132 بكسل');
+    expect(g.width, ((118 / 3 + 64) * 3).round(), reason: 'عرض النوتش بالـdp + 64dp');
+    expect(g.heightDp, 44);
+    expect(g.cameraDp, closeTo(118 / 3, 1e-9), reason: 'الكاميرا بالـdp للويدجت');
     // x = إزاحة المركز عن مركز الشاشة، والنوتش هنا في النص فالإزاحة صفر
     expect(g.x, 0);
     expect(540 + g.x, closeTo(540, 0.6), reason: 'مركز الكبسولة = مركز الشاشة + x');
@@ -69,9 +70,9 @@ void main() {
     ));
     expect(g.fromCutout, isTrue);
     expect(g.y, 0);
-    expect(g.height, 84, reason: 'أقل حاجة 24dp = 84 بكسل');
-    expect(g.width, (150 + (60 * 3.5)).round());
-    expect(g.cameraWidth, 150);
+    expect(g.height, 154, reason: '44dp على dpr 3.5 = 154 بكسل');
+    expect(g.width, ((150 / 3.5 + 64) * 3.5).round());
+    expect(g.cameraDp, closeTo(150 / 3.5, 1e-9));
     expect(g.x, 0, reason: 'نوتش في النص = إزاحة صفر عن مركز الشاشة');
   });
 
@@ -84,7 +85,7 @@ void main() {
     ));
     expect(g.fromCutout, isFalse);
     expect(g.y, 0);
-    expect(g.height, 72, reason: 'safeInsetTop 72 = 24dp على dpr 3');
+    expect(g.height, 132, reason: '44dp ثابت على dpr 3');
     expect(g.x, 0, reason: 'منتصف الشاشة');
   });
 

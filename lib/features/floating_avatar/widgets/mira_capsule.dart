@@ -51,7 +51,7 @@ class MiraCapsule extends StatelessWidget {
           // أقل من ٤٨ بنستخدم مارك الراس لوحده (من غير اسم ميرا جنبه)،
           // وده اللي بيبان في كبسولة بارتفاع ٢٤dp.
           final markSize = hasCamera
-              ? math.min(h * 0.65, slot * 0.62)
+              ? math.min(h * 0.62, slot * 0.72)
               : h * 0.60;
           return Container(
             decoration: BoxDecoration(

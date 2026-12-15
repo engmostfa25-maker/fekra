@@ -29,6 +29,9 @@ class CapsuleGeometry {
     required this.density,
     required this.fromCutout,
     this.cameraWidth = 0,
+    this.widthDp = 0,
+    this.heightDp = 0,
+    this.cameraDp = 0,
   });
 
   final int width;
@@ -43,6 +46,11 @@ class CapsuleGeometry {
   /// عرض النوتش بالبكسل: الجزء اللي في نص الكبسولة اللي بيفضل فاضي
   /// للكاميرا. الكبسولة بتتقسم [جنب | كاميرا | جنب] على المقاس ده.
   final int cameraWidth;
+
+  /// نفس المقاسات بالـdp: دي اللي الويدجت جوه النافذة بيشتغل بيها.
+  final double widthDp;
+  final double heightDp;
+  final double cameraDp;
 }
 
 enum FloatingEnableResult { enabled, permissionDenied, unsupported, failed }
@@ -113,52 +121,42 @@ class FloatingAvatarService {
   static CapsuleGeometry computeCapsuleGeometry(CutoutInfo? cutout) {
     final density = ((cutout?.density ?? 3)).clamp(1.0, 6.0);
     final screenW = cutout?.screenWidth ?? 1080;
-    // أقل ارتفاع مقبول: ٢٤dp. النوتش نفسه ٣٤ بكسل على أجهزة كتير، والكبسولة
-    // اللي بارتفاعه بالظبط بتبقى شرطة رفيعة مش كبسولة، فبناخد الأكبر.
-    final minHeight = 24 * density;
-    // جنب الكبسولة لازم يشيل الأفاتار كامل، فبقى ٣٠dp بدل ٢٦dp.
-    final sidePx = 30 * density;
 
+    // المقاسات كلها بالـdp: النافذة بتتقاس بالبكسل، لكن الويدجت جواها
+    // بيتحسب بالـdp، فأي رقم بالبكسل كان بيطلع مصغّر تلات مرات.
     double cutoutW = cutout?.cutoutWidth ?? 0;
     double cutoutH = cutout?.cutoutHeight ?? 0;
     final safeTop = cutout?.safeInsetTop ?? 0;
     if (cutoutH <= 0 && safeTop > 0) cutoutH = safeTop;
-
     final bool hasCutout = cutoutW > 0 && cutoutH > 0;
-    final int width;
-    final int height;
-    final double centerX;
-    if (hasCutout) {
-      // جنبين، واحد للأفاتار وواحد للنشاط، وعرض النوتش بينهم.
-      width = (cutoutW + 2 * sidePx).round();
-      height = (cutoutH < minHeight ? minHeight : cutoutH).round();
-      centerX = (cutout!.left + cutout.right) / 2;
-    } else {
-      // مفيش نوتش مقروء: منتصف الشاشة، وعرض وارتفاع معقولين، والارتفاع
-      // بياخد safeInsetTop لو موجود عشان يغطي شريط الحالة.
-      width = (cutoutW > 0 ? cutoutW + 2 * sidePx : 112 * density).round();
-      height = (cutoutH > minHeight ? cutoutH : minHeight).round();
-      centerX = screenW / 2;
-    }
-    // x هنا مش إحداثي من الشمال، ده إزاحة مركز النافذة عن مركز الشاشة.
-    // الـgravity اللي بنستخدمه (topCenter) بيخلي النافذة في نص الشاشة
-    // أفقيًا، وparams.x بيتقرا كإزاحة من النص، فلو بعتنا إحداثي مطلق
-    // الكبسولة بتتزح برّه الشاشة على اليمين.
+
+    final notchDp = cutoutW / density;
+    // كبسولة حقيقية: ٤٤dp ارتفاع ثابت. ارتفاع النوتش مش هو اللي بيحدد
+    // الحجم، هو بس مرجع للمركز.
+    const heightDp = 44.0;
+    // جنب للأفاتار وجنب للنشاط، كل واحد ٣٢dp.
+    const sideDp = 32.0;
+    final widthDp = hasCutout ? notchDp + 2 * sideDp : 120.0;
+    final centerX = hasCutout ? (cutout!.left + cutout.right) / 2 : screenW / 2;
+
     return CapsuleGeometry(
-      width: width,
-      height: height,
+      width: (widthDp * density).round(),
+      height: (heightDp * density).round(),
       x: (centerX - screenW / 2).round(),
       y: 0,
-      cameraWidth: hasCutout ? cutoutW.round() : 0,
+      cameraWidth: (notchDp * density).round(),
       density: density,
       fromCutout: hasCutout,
+      widthDp: widthDp,
+      heightDp: heightDp,
+      cameraDp: hasCutout ? notchDp : 0,
     );
   }
 
   /// بيقرا النوتش من النظام، وبيحفظ الحساب أول مرة عشان الموضع مايتغيّرش بين
   /// مرة ومرة. بيرجّع نفس القيمة المحفوظة طول ما مقاس الشاشة زي ما هو.
   static Future<CapsuleGeometry> capsuleGeometry({bool recompute = false}) async {
-    const key = 'fekra_capsule_geometry_v3';
+    const key = 'fekra_capsule_geometry_v4';
     CutoutInfo? cutout;
     try {
       cutout = await FlutterOverlayWindow.getCutout();
@@ -173,13 +171,20 @@ class FloatingAvatarService {
         if (raw != null) {
           final m = Map<String, dynamic>.from(jsonDecode(raw) as Map);
           if ((m['screenWidth'] as num?)?.toDouble() == screenW) {
+            final d = (m['density'] as num?)?.toDouble() ?? 3.0;
+            final w = (m['width'] as num).toInt();
+            final h = (m['height'] as num).toInt();
             return CapsuleGeometry(
-              width: (m['width'] as num).toInt(),
-              height: (m['height'] as num).toInt(),
+              width: w,
+              height: h,
               x: (m['x'] as num).toInt(),
               y: (m['y'] as num).toInt(),
-              density: (m['density'] as num).toDouble(),
+              cameraWidth: (m['cameraWidth'] as num?)?.toInt() ?? 0,
+              density: d,
               fromCutout: m['fromCutout'] == true,
+              widthDp: (m['widthDp'] as num?)?.toDouble() ?? w / d,
+              heightDp: (m['heightDp'] as num?)?.toDouble() ?? h / d,
+              cameraDp: (m['cameraDp'] as num?)?.toDouble() ?? 0,
             );
           }
         }
@@ -207,7 +212,9 @@ class FloatingAvatarService {
           'width': g.width,
           'height': g.height,
           'x': g.x,
-          'y': g.y,
+          'widthDp': g.widthDp,
+          'heightDp': g.heightDp,
+          'cameraDp': g.cameraDp,
           'density': g.density,
           'fromCutout': g.fromCutout,
         }),

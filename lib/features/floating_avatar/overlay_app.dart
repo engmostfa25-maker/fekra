@@ -442,8 +442,9 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
     return Center(
       child: MiraCapsule(
         active: active,
-        onTap: _ready ? _expand : null,
-        cameraWidth: (_capsule?.cameraWidth ?? 0).toDouble(),
+        // الدوسة بتفتح الشات مهما كانت حالة الجلسة: الفتح مش محتاج شبكة.
+        onTap: _expand,
+        cameraWidth: _capsule?.cameraDp ?? 0,
       ),
     );
   }
