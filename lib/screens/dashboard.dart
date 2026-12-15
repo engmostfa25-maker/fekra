@@ -202,6 +202,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     lockedText: fmt(state.totalLockedInGoals),
                     moneyText: fmt(state.totalMoney),
                     overText: fmt(state.goalOverReserve),
+                    fromGoalReserve: state.totalLockedInGoals > 0,
                   ),
                 ],
                 const SizedBox(height: 14),

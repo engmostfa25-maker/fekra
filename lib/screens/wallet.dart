@@ -108,6 +108,7 @@ class WalletScreen extends ConsumerWidget {
                           lockedText: fmt(state.totalLockedInGoals),
                           moneyText: fmt(state.totalMoney),
                           overText: fmt(state.goalOverReserve),
+                          fromGoalReserve: state.totalLockedInGoals > 0,
                         ),
                         // سؤال ميرا الواحد عن آخر حركة خصم: إزاي ده حصل.
                         if (state.transactions

@@ -2167,7 +2167,12 @@ class FekraNotifier extends StateNotifier<FekraState> {
           personId: personId,
           debtDirection: debtDirection,
         );
-    if (!external && newTx.type == TransactionType.expense) {
+    // الحارس بيشتغل بس لما يبقى فيه أساس فلوس في الحساب (راتب متسجل أو دخل):
+    // حساب جديد مفيهوش أي رقم مفيش فيه «متاح» يتقاس عليه، ورفض أي مصروف فيه
+    // معناه إن المستخدم الجديد مايقدرش يسجل أي حاجة.
+    if (!external &&
+        newTx.type == TransactionType.expense &&
+        (state.profile.monthlySalary > 0 || state.totalIncome > 0)) {
       final err = moneyOutError(
         amount: newTx.amount,
         available: state.availableBalance,

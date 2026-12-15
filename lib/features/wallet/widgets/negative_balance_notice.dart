@@ -12,7 +12,11 @@ class NegativeBalanceNotice extends StatelessWidget {
     required this.lockedText,
     required this.moneyText,
     required this.overText,
+    this.fromGoalReserve = true,
   });
+
+  /// السالب جاي من حجز أكبر من الفلوس، ولا من صرف أكبر من الدخل؟
+  final bool fromGoalReserve;
 
   /// قد إيه الحجز زايد. لو صفر، الويدجت مابترسمش حاجة.
   final double over;
@@ -35,11 +39,11 @@ class NegativeBalanceNotice extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.error_outline_rounded, size: 18, color: red),
+              const Icon(Icons.error_outline_rounded, size: 18, color: red),
               SizedBox(width: 6),
-              Text('حجز أكبر من فلوسك',
+              Text(fromGoalReserve ? 'حجز أكبر من فلوسك' : 'صرفت أكتر من اللي دخل',
                   style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -48,13 +52,17 @@ class NegativeBalanceNotice extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'محجوز في الحصالة $lockedText، واللي معاك $moneyText، فيه $overText محجوزين أكتر من اللي معاك.',
+            fromGoalReserve
+                ? 'محجوز في الحصالة $lockedText، واللي معاك $moneyText، فيه $overText محجوزين أكتر من اللي معاك.'
+                : 'اللي معاك $moneyText، والمصروف زاد عنهم بـ$overText.',
             style: const TextStyle(fontSize: 12.5, height: 1.5),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'قلّل حجز الهدف، أو سجّل دخل.',
-            style: TextStyle(fontSize: 12.5, height: 1.5),
+          Text(
+            fromGoalReserve
+                ? 'قلّل حجز الهدف، أو سجّل دخل.'
+                : 'سجّل دخل، أو عدّل الحركة اللي اتسجلت غلط.',
+            style: const TextStyle(fontSize: 12.5, height: 1.5),
           ),
         ],
       ),
