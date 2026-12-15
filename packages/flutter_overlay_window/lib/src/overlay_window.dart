@@ -243,6 +243,7 @@ class FlutterOverlayWindow {
       bottom: (res?['bottom'] as num?)?.toDouble() ?? 0,
       cutoutWidth: (res?['cutoutWidth'] as num?)?.toDouble() ?? 0,
       cutoutHeight: (res?['cutoutHeight'] as num?)?.toDouble() ?? 0,
+      safeInsetTop: (res?['safeInsetTop'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -281,6 +282,7 @@ class CutoutInfo {
     required this.bottom,
     required this.cutoutWidth,
     required this.cutoutHeight,
+    this.safeInsetTop = 0,
   });
 
   final double screenWidth;
@@ -293,6 +295,10 @@ class CutoutInfo {
   final double bottom;
   final double cutoutWidth;
   final double cutoutHeight;
+
+  /// المسافة الآمنة من أعلى الشاشة (بتساوي ارتفاع النوتش غالبًا، وبتفضل
+  /// موجودة على أجهزة بترجّع boundingRects فاضي).
+  final double safeInsetTop;
 
   /// فيه نوتش فعلي على الجهاز؟
   bool get hasCutout => cutoutWidth > 0 && cutoutHeight > 0;

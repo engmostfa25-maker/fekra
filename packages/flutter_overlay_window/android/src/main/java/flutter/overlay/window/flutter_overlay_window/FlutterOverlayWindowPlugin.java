@@ -289,6 +289,7 @@ public class FlutterOverlayWindowPlugin implements
                         cutoutWidth = r.width();
                         cutoutHeight = r.height();
                     }
+                    map.put("safeInsetTop", cutout.getSafeInsetTop());
                     if (cutout.getSafeInsetTop() > 0 && cutoutHeight == 0) {
                         cutoutHeight = cutout.getSafeInsetTop();
                     }
@@ -302,6 +303,7 @@ public class FlutterOverlayWindowPlugin implements
         map.put("bottom", bottom);
         map.put("cutoutWidth", cutoutWidth);
         map.put("cutoutHeight", cutoutHeight);
+        if (!map.containsKey("safeInsetTop")) map.put("safeInsetTop", 0);
         return map;
     }
 }

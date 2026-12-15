@@ -96,47 +96,113 @@ class FloatingAvatarService {
     }
   }
 
-  /// بتقرا النوتش الحقيقي من النظام وترجّع مقاس الكبسولة وموضعها بالبكسل.
+  /// حساب مقاس الكبسولة وموضعها من بيانات النوتش. دالة نقية عشان تتختبر على
+  /// مقاسات شاشات مختلفة من غير جهاز.
   ///
-  /// لو الجهاز فيه نوتش: العرض = عرض النوتش + جناب، والارتفاع = ارتفاع النوتش
-  /// (بحد أدنى)، والموضع الأفقي في نص النوتش بالظبط، والرأسي من أول الشاشة.
-  /// لو مفيش نوتش: كبسولة في منتصف أعلى الشاشة بمقاس معقول.
-  static Future<CapsuleGeometry> capsuleGeometry() async {
+  /// القواعد:
+  /// * العرض = عرض النوتش + جناب، والمركز الأفقي = مركز النوتش بالظبط.
+  /// * الارتفاع = ارتفاع النوتش (أو المسافة الآمنة من فوق)، وبحد أدنى.
+  /// * الأعلى = 0: الكبسولة بتلزق في حد الشاشة العلوي وتغطي منطقة النوتش.
+  /// * لو الجهاز مارجّعش نوتش (Infinix وبعض الأجهزة بترجّع rect فاضي):
+  ///   منتصف الشاشة + ارتفاع من safeInsetTop.
+  static CapsuleGeometry computeCapsuleGeometry(CutoutInfo? cutout) {
+    final density = ((cutout?.density ?? 3)).clamp(1.0, 6.0);
+    final screenW = cutout?.screenWidth ?? 1080;
+    // أقل ارتفاع مقبول: ٢٤dp. النوتش نفسه ٣٤ بكسل على أجهزة كتير، والكبسولة
+    // اللي بارتفاعه بالظبط بتبقى شرطة رفيعة مش كبسولة، فبناخد الأكبر.
+    final minHeight = 24 * density;
+    final sidePx = 26 * density;
+
+    double cutoutW = cutout?.cutoutWidth ?? 0;
+    double cutoutH = cutout?.cutoutHeight ?? 0;
+    final safeTop = cutout?.safeInsetTop ?? 0;
+    if (cutoutH <= 0 && safeTop > 0) cutoutH = safeTop;
+
+    final bool hasCutout = cutoutW > 0 && cutoutH > 0;
+    final int width;
+    final int height;
+    final double centerX;
+    if (hasCutout) {
+      width = (cutoutW + sidePx).round();
+      height = (cutoutH < minHeight ? minHeight : cutoutH).round();
+      centerX = (cutout!.left + cutout.right) / 2;
+    } else {
+      // مفيش نوتش مقروء: منتصف الشاشة، وعرض وارتفاع معقولين، والارتفاع
+      // بياخد safeInsetTop لو موجود عشان يغطي شريط الحالة.
+      width = (cutoutW > 0 ? cutoutW + sidePx : 112 * density).round();
+      height = (cutoutH > minHeight ? cutoutH : minHeight).round();
+      centerX = screenW / 2;
+    }
+    return CapsuleGeometry(
+      width: width,
+      height: height,
+      x: (centerX - width / 2).round(),
+      y: 0,
+      density: density,
+      fromCutout: hasCutout,
+    );
+  }
+
+  /// بيقرا النوتش من النظام، وبيحفظ الحساب أول مرة عشان الموضع مايتغيّرش بين
+  /// مرة ومرة. بيرجّع نفس القيمة المحفوظة طول ما مقاس الشاشة زي ما هو.
+  static Future<CapsuleGeometry> capsuleGeometry({bool recompute = false}) async {
+    const key = 'fekra_capsule_geometry_v2';
     CutoutInfo? cutout;
     try {
       cutout = await FlutterOverlayWindow.getCutout();
     } catch (e) {
-      debugPrint('Cutout read failed: $e');
+      debugPrint('Capsule: cutout read failed: $e');
     }
-    final density = ((cutout?.density ?? 3)).clamp(1.0, 6.0);
-    final minHeight = 26 * density;
-    if (cutout != null && cutout.hasCutout) {
-      final width = (cutout.cutoutWidth + 26 * density).round();
-      final height =
-          (cutout.cutoutHeight < minHeight ? minHeight : cutout.cutoutHeight)
-              .round();
-      final x = (cutout.cutoutCenterX - width / 2).round();
-      final y = cutout.top <= 0 ? 0 : cutout.top.round();
-      return CapsuleGeometry(
-        width: width,
-        height: height,
-        x: x,
-        y: y,
-        density: density,
-        fromCutout: true,
-      );
+    final screenW = cutout?.screenWidth ?? 0;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!recompute) {
+        final raw = prefs.getString(key);
+        if (raw != null) {
+          final m = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+          if ((m['screenWidth'] as num?)?.toDouble() == screenW) {
+            return CapsuleGeometry(
+              width: (m['width'] as num).toInt(),
+              height: (m['height'] as num).toInt(),
+              x: (m['x'] as num).toInt(),
+              y: (m['y'] as num).toInt(),
+              density: (m['density'] as num).toDouble(),
+              fromCutout: m['fromCutout'] == true,
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Capsule: cached geometry read failed: $e');
     }
-    final screenW = cutout?.screenWidth ?? 1080;
-    final width = (112 * density).round();
-    final height = minHeight.round();
-    return CapsuleGeometry(
-      width: width,
-      height: height,
-      x: ((screenW - width) / 2).round(),
-      y: 0,
-      density: density,
-      fromCutout: false,
+
+    final g = computeCapsuleGeometry(cutout);
+    debugPrint(
+      'Capsule geometry: screen=${cutout?.screenWidth?.round()}x${cutout?.screenHeight?.round()} '
+      'density=${g.density.toStringAsFixed(2)} '
+      'cutoutRect=(${cutout?.left.round()},${cutout?.top.round()})-(${cutout?.right.round()},${cutout?.bottom.round()}) '
+      'cutout=${cutout?.cutoutWidth.round()}x${cutout?.cutoutHeight.round()} '
+      'safeInsetTop=${cutout?.safeInsetTop.round()} fromCutout=${g.fromCutout} '
+      '-> size=${g.width}x${g.height} at (${g.x},${g.y})',
     );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        key,
+        jsonEncode({
+          'screenWidth': screenW,
+          'width': g.width,
+          'height': g.height,
+          'x': g.x,
+          'y': g.y,
+          'density': g.density,
+          'fromCutout': g.fromCutout,
+        }),
+      );
+    } catch (e) {
+      debugPrint('Capsule: geometry cache write failed: $e');
+    }
+    return g;
   }
 
   static Future<void> _show() async {
