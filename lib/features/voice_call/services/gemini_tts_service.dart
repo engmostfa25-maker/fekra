@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -295,12 +296,28 @@ class GeminiTtsService {
     return out.isEmpty ? [text] : out;
   }
 
+  static String? _buildCache;
+  static Future<String?> _appBuild() async {
+    if (_buildCache != null) return _buildCache;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _buildCache = info.buildNumber.isEmpty ? info.version : info.buildNumber;
+      return _buildCache;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// صوت جملة واحدة: من الكاش لو موجودة، وإلا من السيرفر.
   static Future<Uint8List?> _audioFor(String sentence) async {
     final cached = _cache[sentence];
     if (cached != null) return cached;
     final res = await Supabase.instance.client.functions
-        .invoke('companion-tts', body: {'text': sentence})
+        .invoke('companion-tts', body: {
+          'text': sentence,
+          // رقم النسخة مع كل طلب عشان القياسات تتربط ببيلد معين.
+          'app_build': await _appBuild(),
+        })
         .timeout(const Duration(seconds: 14));
     dynamic data = res.data;
     if (data is String) data = jsonDecode(data);

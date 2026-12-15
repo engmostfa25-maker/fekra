@@ -21,7 +21,7 @@ class DashboardScreen extends ConsumerStatefulWidget {
   /// مدخل شاشة الأفكار: مفيش، كارت، أو زرار في الشريط (للمعاينة والاختيار).
   final IdeasEntry ideasEntry;
 
-  const DashboardScreen({Key? key, this.ideasEntry = IdeasEntry.none})
+  const DashboardScreen({Key? key, this.ideasEntry = IdeasEntry.card})
       : super(key: key);
 
   @override
@@ -89,7 +89,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
-                FekraTopHeader(showIdeas: widget.ideasEntry == IdeasEntry.toolbar),
+                const FekraTopHeader(),
                 const SizedBox(height: 14),
                 // قبل ما نسخة الحساب توصل مفيش نسبة نعرضها: بنعرض حالة تحميل
                 // بدل ما نقول 0% وهي مش 0%.

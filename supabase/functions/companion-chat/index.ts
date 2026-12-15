@@ -481,6 +481,10 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
       : null;
     let lastUsageId: string | null = null;
     const logUsage = async (route: string, model: string, inTok: number, outTok: number, cachedTok: number, isVoice: boolean, modelMs?: number | null, provider = "gemini") => {
+      // رقم النسخة اللي بعتت الطلب، من نفس الجسم.
+      const appBuild = typeof (body as Record<string, unknown>).app_build === "string"
+        ? String((body as Record<string, unknown>).app_build).slice(0, 20)
+        : null;
       const RATES: Record<string, { i: number; o: number; ci: number }> = {
         "gemini-3.5-flash-lite": { i: 0.30, o: 2.50, ci: 0.03 },
         "gemini-3.8-flash": { i: 0.75, o: 3.75, ci: 0.075 },
@@ -538,6 +542,8 @@ ${toolsCatalogue.map((t) => `  * ${t.name}(${t.args ?? ""}) -> ${t.returns ?? ""
                 server_ms: serverMs,
                 model_ms: resolvedModelMs,
                 ...(clientTiming ? { client_timing: clientTiming } : {}),
+                // رقم النسخة اللي بعتت الطلب، عشان القياس يتربط ببيلد.
+                ...(appBuild ? { app_build: appBuild } : {}),
               },
             }),
           });

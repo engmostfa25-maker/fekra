@@ -185,6 +185,9 @@ async function logTtsUsage(
         cost_usd: cost,
         usage_raw: {
           chars,
+          ...(typeof (body as Record<string, unknown>).app_build === "string"
+            ? { app_build: String((body as Record<string, unknown>).app_build).slice(0, 20) }
+            : {}),
           audio_bytes: audioBytes,
           est_seconds: Number(seconds.toFixed(2)),
           model_ms: modelMs,

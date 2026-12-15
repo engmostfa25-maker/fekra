@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 /// مدخل شاشة «أفكار» من الرئيسية. الاختيار بين كارت صغير أو زرار في الشريط.
-enum IdeasEntry { none, card, toolbar }
+enum IdeasEntry { none, card }
 
 /// كارت صغير في الرئيسية: سطر واحد بأيقونة وعنوان وسهم.
 class IdeasEntryCard extends StatelessWidget {
@@ -57,36 +57,6 @@ class IdeasEntryCard extends StatelessWidget {
                 size: 16, color: theme.colorScheme.onSurfaceVariant),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// زرار دايرة في شريط الأدوات، بنفس شكل أزرار الجرس والأدوات والإعدادات.
-class IdeasToolbarButton extends StatelessWidget {
-  const IdeasToolbarButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: () => context.push('/ideas'),
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 8,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: const Icon(CupertinoIcons.lightbulb,
-            size: 18, color: Color(0xFFAF52DE)),
       ),
     );
   }

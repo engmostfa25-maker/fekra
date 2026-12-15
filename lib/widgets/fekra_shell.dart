@@ -12,12 +12,7 @@ import '../features/notifications/providers/real_notifications_provider.dart';
 /// Top Header matching the reference: Avatar on start, Support/Mic & Bell(badge) on end
 class FekraTopHeader extends ConsumerWidget {
   final int? notificationCount;
-
-  /// زرار «أفكار» في الشريط (اختياري، للمعاينة والاختيار).
-  final bool showIdeas;
-  const FekraTopHeader(
-      {Key? key, this.notificationCount, this.showIdeas = false})
-      : super(key: key);
+  const FekraTopHeader({Key? key, this.notificationCount}) : super(key: key);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,10 +69,6 @@ class FekraTopHeader extends ConsumerWidget {
             ),
           ),
         ),
-        if (showIdeas) ...[
-          const IdeasToolbarButton(),
-          const SizedBox(width: 8),
-        ],
         // Notifications circle button with red badge (SWAPPED: now comes FIRST)
         Stack(
           clipBehavior: Clip.none,
