@@ -1,4 +1,5 @@
 import 'core/services/device_timezone.dart';
+import 'features/notifications/background_rearm.dart';
 import 'core/content/stage_vocabulary.dart';
 import 'features/daily_brief/services/daily_brief_service.dart';
 import 'features/daily_brief/widgets/daily_brief_card.dart';
@@ -104,6 +105,9 @@ void main() async {
 
   try {
     await SmartReminderService.initialize();
+    // تسليح مستمر في الخلفية: من غير كده التنبيهات بتقف لو التطبيق مقفل
+    // أكتر من أسبوع. التسجيل آمن إنه يتنادى كل تشغيل (keep).
+    unawaited(registerBackgroundRearm());
   } catch (e) {
     debugPrint('SmartReminderService init warning: $e');
   }
