@@ -47,7 +47,8 @@ void main() {
     expect(g.fromCutout, isTrue);
     expect(g.y, 0, reason: 'ملزوقة في حد الشاشة العلوي');
     expect(g.height, 72, reason: 'أقل حاجة 24dp = 72 بكسل (النوتش 34)');
-    expect(g.width, (118 + 78), reason: 'عرض النوتش + جناب 26dp');
+    expect(g.width, (118 + 180), reason: 'عرض النوتش + جناب 30dp لكل ناحية');
+    expect(g.cameraWidth, 118, reason: 'عرض الكاميرا في النص = عرض النوتش');
     // x = إزاحة المركز عن مركز الشاشة، والنوتش هنا في النص فالإزاحة صفر
     expect(g.x, 0);
     expect(540 + g.x, closeTo(540, 0.6), reason: 'مركز الكبسولة = مركز الشاشة + x');
@@ -69,7 +70,8 @@ void main() {
     expect(g.fromCutout, isTrue);
     expect(g.y, 0);
     expect(g.height, 84, reason: 'أقل حاجة 24dp = 84 بكسل');
-    expect(g.width, (150 + (26 * 3.5)).round());
+    expect(g.width, (150 + (60 * 3.5)).round());
+    expect(g.cameraWidth, 150);
     expect(g.x, 0, reason: 'نوتش في النص = إزاحة صفر عن مركز الشاشة');
   });
 

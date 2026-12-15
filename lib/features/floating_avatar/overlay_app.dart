@@ -62,9 +62,24 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
   Timer? _calmTimer;
 
   @override
+  /// مقاس الكبسولة المحسوب من النوتش، بنستخدم منه عرض الكاميرا عشان
+  /// الكبسولة تتقسم [جنب | كاميرا | جنب] صح.
+  CapsuleGeometry? _capsule;
+
   void initState() {
     super.initState();
     _init();
+    _loadCapsule();
+  }
+
+  Future<void> _loadCapsule() async {
+    try {
+      final g = await FloatingAvatarService.capsuleGeometry();
+      if (!mounted) return;
+      setState(() => _capsule = g);
+    } catch (e) {
+      debugPrint('Capsule: geometry load failed: $e');
+    }
   }
 
   Future<void> _init() async {
@@ -428,6 +443,7 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
       child: MiraCapsule(
         active: active,
         onTap: _ready ? _expand : null,
+        cameraWidth: (_capsule?.cameraWidth ?? 0).toDouble(),
       ),
     );
   }

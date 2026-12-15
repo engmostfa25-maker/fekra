@@ -28,6 +28,7 @@ class CapsuleGeometry {
     required this.y,
     required this.density,
     required this.fromCutout,
+    this.cameraWidth = 0,
   });
 
   final int width;
@@ -38,6 +39,10 @@ class CapsuleGeometry {
 
   /// اتحسبت من نوتش حقيقي، ولا من الحالة الافتراضية؟
   final bool fromCutout;
+
+  /// عرض النوتش بالبكسل: الجزء اللي في نص الكبسولة اللي بيفضل فاضي
+  /// للكاميرا. الكبسولة بتتقسم [جنب | كاميرا | جنب] على المقاس ده.
+  final int cameraWidth;
 }
 
 enum FloatingEnableResult { enabled, permissionDenied, unsupported, failed }
@@ -111,7 +116,8 @@ class FloatingAvatarService {
     // أقل ارتفاع مقبول: ٢٤dp. النوتش نفسه ٣٤ بكسل على أجهزة كتير، والكبسولة
     // اللي بارتفاعه بالظبط بتبقى شرطة رفيعة مش كبسولة، فبناخد الأكبر.
     final minHeight = 24 * density;
-    final sidePx = 26 * density;
+    // جنب الكبسولة لازم يشيل الأفاتار كامل، فبقى ٣٠dp بدل ٢٦dp.
+    final sidePx = 30 * density;
 
     double cutoutW = cutout?.cutoutWidth ?? 0;
     double cutoutH = cutout?.cutoutHeight ?? 0;
@@ -123,13 +129,14 @@ class FloatingAvatarService {
     final int height;
     final double centerX;
     if (hasCutout) {
-      width = (cutoutW + sidePx).round();
+      // جنبين، واحد للأفاتار وواحد للنشاط، وعرض النوتش بينهم.
+      width = (cutoutW + 2 * sidePx).round();
       height = (cutoutH < minHeight ? minHeight : cutoutH).round();
       centerX = (cutout!.left + cutout.right) / 2;
     } else {
       // مفيش نوتش مقروء: منتصف الشاشة، وعرض وارتفاع معقولين، والارتفاع
       // بياخد safeInsetTop لو موجود عشان يغطي شريط الحالة.
-      width = (cutoutW > 0 ? cutoutW + sidePx : 112 * density).round();
+      width = (cutoutW > 0 ? cutoutW + 2 * sidePx : 112 * density).round();
       height = (cutoutH > minHeight ? cutoutH : minHeight).round();
       centerX = screenW / 2;
     }
@@ -142,6 +149,7 @@ class FloatingAvatarService {
       height: height,
       x: (centerX - screenW / 2).round(),
       y: 0,
+      cameraWidth: hasCutout ? cutoutW.round() : 0,
       density: density,
       fromCutout: hasCutout,
     );
