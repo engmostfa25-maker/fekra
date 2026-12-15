@@ -518,6 +518,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => _manageLinkedAccountsDialog(context, ref),
                   ),
                   _SettingsTile(
+                    icon: CupertinoIcons.lightbulb,
+                    iconBg: const Color(0xFFAF52DE),
+                    title: 'أفكار',
+                    subtitle: 'العادات، توقع آخر الشهر، مراجعة الأسبوع، والوقت الفاضي',
+                    onTap: () => context.push('/ideas'),
+                  ),
+                  _SettingsTile(
                     icon: CupertinoIcons.device_phone_portrait,
                     iconBg: const Color(0xFF30B0C7),
                     title: 'وقت استخدام الموبايل',
