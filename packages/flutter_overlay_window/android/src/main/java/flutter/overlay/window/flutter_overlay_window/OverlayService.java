@@ -512,9 +512,10 @@ public class OverlayService extends Service implements View.OnTouchListener {
     private void resizeOverlay(int width, int height, boolean enableDrag, MethodChannel.Result result) {
         if (windowManager != null) {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) flutterView.getLayoutParams();
-            params.width = (width == -1999 || width == -1) ? -1 : dpToPx(width);
+            // العرض والارتفاع بكسل زي ما هما (نفس سبب الإحداثيات فوق).
+            params.width = (width == -1999 || width == -1) ? -1 : width;
             fullCoverHeight = height == -1999;
-            params.height = (height == -1999 || height == -1) ? -1 : dpToPx(height);
+            params.height = (height == -1999 || height == -1) ? -1 : height;
             windowSetup.setEnableDrag(enableDrag);
             rememberVisibleDimensions(params);
             if (!isOverlayWindowVisible) {
@@ -533,8 +534,11 @@ public class OverlayService extends Service implements View.OnTouchListener {
     private void moveOverlay(int x, int y, MethodChannel.Result result) {
         if (windowManager != null) {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) flutterView.getLayoutParams();
-            params.x = (x == -1999 || x == -1) ? -1 : dpToPx(x);
-            params.y = dpToPx(y);
+            // إحداثيات بكسل زي ما هي: قبل كده كانت بتتحول من dp لبكسل هنا،
+            // واللي بيبعت القيمة كان بيبعتها بكسل أصلًا، فكانت بتتضرب في
+            // الـdensity مرتين وتروح بعيد.
+            params.x = (x == -1999 || x == -1) ? -1 : x;
+            params.y = y;
             if (isOverlayWindowVisible) clampParamsToScreen(params);
             windowManager.updateViewLayout(flutterView, params);
             if (result != null)
@@ -568,11 +572,11 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 instance.mTrayTimerTask = null;
             }
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) instance.flutterView.getLayoutParams();
-            params.x = instance.dpToPx(x);
-            params.y = instance.dpToPx(y);
-            params.width = (width == -1999 || width == -1) ? -1 : instance.dpToPx(width);
+            params.x = x;
+            params.y = y;
+            params.width = (width == -1999 || width == -1) ? -1 : width;
             instance.fullCoverHeight = height == -1999;
-            params.height = (height == -1999 || height == -1) ? -1 : instance.dpToPx(height);
+            params.height = (height == -1999 || height == -1) ? -1 : height;
             instance.windowSetup.setEnableDrag(enableDrag);
             instance.rememberVisibleDimensions(params);
             if (instance.isOverlayWindowVisible) {
@@ -601,8 +605,8 @@ public class OverlayService extends Service implements View.OnTouchListener {
         if (instance != null && instance.flutterView != null) {
             if (instance.windowManager != null) {
                 WindowManager.LayoutParams params = (WindowManager.LayoutParams) instance.flutterView.getLayoutParams();
-                params.x = (x == -1999 || x == -1) ? -1 : instance.dpToPx(x);
-                params.y = instance.dpToPx(y);
+                params.x = (x == -1999 || x == -1) ? -1 : x;
+                params.y = y;
                 if (instance.isOverlayWindowVisible) instance.clampParamsToScreen(params);
                 instance.windowManager.updateViewLayout(instance.flutterView, params);
                 return true;

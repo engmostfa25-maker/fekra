@@ -133,10 +133,14 @@ class FloatingAvatarService {
       height = (cutoutH > minHeight ? cutoutH : minHeight).round();
       centerX = screenW / 2;
     }
+    // x هنا مش إحداثي من الشمال، ده إزاحة مركز النافذة عن مركز الشاشة.
+    // الـgravity اللي بنستخدمه (topCenter) بيخلي النافذة في نص الشاشة
+    // أفقيًا، وparams.x بيتقرا كإزاحة من النص، فلو بعتنا إحداثي مطلق
+    // الكبسولة بتتزح برّه الشاشة على اليمين.
     return CapsuleGeometry(
       width: width,
       height: height,
-      x: (centerX - width / 2).round(),
+      x: (centerX - screenW / 2).round(),
       y: 0,
       density: density,
       fromCutout: hasCutout,
@@ -146,7 +150,7 @@ class FloatingAvatarService {
   /// بيقرا النوتش من النظام، وبيحفظ الحساب أول مرة عشان الموضع مايتغيّرش بين
   /// مرة ومرة. بيرجّع نفس القيمة المحفوظة طول ما مقاس الشاشة زي ما هو.
   static Future<CapsuleGeometry> capsuleGeometry({bool recompute = false}) async {
-    const key = 'fekra_capsule_geometry_v2';
+    const key = 'fekra_capsule_geometry_v3';
     CutoutInfo? cutout;
     try {
       cutout = await FlutterOverlayWindow.getCutout();
@@ -183,7 +187,8 @@ class FloatingAvatarService {
       'cutoutRect=(${cutout?.left.round()},${cutout?.top.round()})-(${cutout?.right.round()},${cutout?.bottom.round()}) '
       'cutout=${cutout?.cutoutWidth.round()}x${cutout?.cutoutHeight.round()} '
       'safeInsetTop=${cutout?.safeInsetTop.round()} fromCutout=${g.fromCutout} '
-      '-> size=${g.width}x${g.height} at (${g.x},${g.y})',
+      'gravity=topCenter(dx from screen center) '
+      '-> size=${g.width}x${g.height} dx=${g.x} dy=${g.y}',
     );
     try {
       final prefs = await SharedPreferences.getInstance();

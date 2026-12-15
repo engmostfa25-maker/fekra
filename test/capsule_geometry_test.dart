@@ -48,8 +48,9 @@ void main() {
     expect(g.y, 0, reason: 'ملزوقة في حد الشاشة العلوي');
     expect(g.height, 72, reason: 'أقل حاجة 24dp = 72 بكسل (النوتش 34)');
     expect(g.width, (118 + 78), reason: 'عرض النوتش + جناب 26dp');
-    // المركز الأفقي = مركز النوتش (540) بالظبط
-    expect(g.x + g.width / 2, closeTo(540, 0.6));
+    // x = إزاحة المركز عن مركز الشاشة، والنوتش هنا في النص فالإزاحة صفر
+    expect(g.x, 0);
+    expect(540 + g.x, closeTo(540, 0.6), reason: 'مركز الكبسولة = مركز الشاشة + x');
   });
 
   test('شاشة 1440×3200 بنوتش أعرض: نفس القواعد بمقاس تاني', () {
@@ -69,7 +70,7 @@ void main() {
     expect(g.y, 0);
     expect(g.height, 84, reason: 'أقل حاجة 24dp = 84 بكسل');
     expect(g.width, (150 + (26 * 3.5)).round());
-    expect(g.x + g.width / 2, closeTo(720, 0.6));
+    expect(g.x, 0, reason: 'نوتش في النص = إزاحة صفر عن مركز الشاشة');
   });
 
   test('جهاز مارجّعش نوتش: منتصف الشاشة وارتفاع من safeInsetTop', () {
@@ -82,13 +83,34 @@ void main() {
     expect(g.fromCutout, isFalse);
     expect(g.y, 0);
     expect(g.height, 72, reason: 'safeInsetTop 72 = 24dp على dpr 3');
-    expect(g.x + g.width / 2, closeTo(540, 0.6), reason: 'منتصف الشاشة');
+    expect(g.x, 0, reason: 'منتصف الشاشة');
   });
 
   test('مفيش أي بيانات: fallback معقول ومش في اليمين', () {
     final g = FloatingAvatarService.computeCapsuleGeometry(null);
     expect(g.y, 0);
     expect(g.fromCutout, isFalse);
-    expect(g.x + g.width / 2, closeTo(540, 0.6));
+    expect(g.x, 0);
+  });
+
+  test('نوتش مش في النص: x إزاحة عن المركز مش إحداثي من الشمال', () {
+    // نوتش 118 عرضه من 300 لـ 418، مركزه 359، والشاشة 1080.
+    final g = FloatingAvatarService.computeCapsuleGeometry(_device(
+      w: 1080,
+      h: 2400,
+      density: 3,
+      cutoutW: 118,
+      cutoutH: 34,
+      left: 300,
+      top: 0,
+      right: 418,
+      bottom: 34,
+      safeTop: 34,
+    ));
+    expect(g.x, -181, reason: '359 - 540');
+    // اللي بيتحسب على الشاشة: مركز الشاشة + الإزاحة = مركز النوتش
+    expect(540 + g.x, closeTo(359, 0.6));
+    // لو النظام قرا x كإحداثي من الشمال (الغلط القديم) كان المركز طلع 359+488
+    expect(540 + g.x, isNot(closeTo(359 + g.width, 1)));
   });
 }

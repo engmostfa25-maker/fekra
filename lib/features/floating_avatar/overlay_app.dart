@@ -167,12 +167,17 @@ class _FloatingAvatarOverlayState extends State<FloatingAvatarOverlay> {
 
   Future<void> _expand() async {
     try {
-      final screen = await FlutterOverlayWindow.getScreenSize();
-      final w = math.min(screen.x - 16, 360.0);
-      final h = math.min(screen.y * 0.6, 480.0);
+      // المكتبة بقت بتاخد كل المقاسات بكسل، وx إزاحة عن مركز الشاشة،
+      // فبنحسب من مقاسات النوتش الحقيقية بدل الـdp.
+      final c = await FlutterOverlayWindow.getCutout();
+      final density = c.density <= 0 ? 3.0 : c.density;
+      final screenW = c.screenWidth > 0 ? c.screenWidth : 1080.0;
+      final screenH = c.screenHeight > 0 ? c.screenHeight : 2400.0;
+      final w = math.min(screenW - 16 * density, 360 * density);
+      final h = math.min(screenH * 0.6, 480 * density);
       await FlutterOverlayWindow.updateOverlay(
-        x: ((screen.x - w) / 2).round(),
-        y: 48,
+        x: 0,
+        y: (48 * density).round(),
         width: w.round(),
         height: h.round(),
         enableDrag: false,
