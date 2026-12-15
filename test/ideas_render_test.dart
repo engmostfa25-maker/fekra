@@ -5,7 +5,9 @@ import 'dart:ui' as ui;
 
 import 'package:fekra/core/theme/app_theme.dart';
 import 'package:fekra/features/ideas/ideas_logic.dart';
+import 'package:fekra/features/ideas/habit_models.dart';
 import 'package:fekra/features/ideas/ideas_screen.dart';
+import 'package:fekra/features/sync/state_merge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -140,6 +142,38 @@ void main() {
     final view = TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;
     view.resetPhysicalSize();
     view.resetDevicePixelRatio();
+  });
+
+  testWidgets('رِندَر العادات بعد المزامنة بين جهازين', (tester) async {
+    Map<String, dynamic> snap(List<String> days) => {
+          'profile': {'name': 'مصطفى'},
+          'habits': [
+            {'id': 'h1', 'title': 'مشي نص ساعة'},
+            {'id': 'h2', 'title': 'قراية ١٠ صفحات'},
+          ],
+          'habitDays': [
+            for (final d in days)
+              {'id': 'h1|$d', 'habitId': 'h1', 'day': d}
+          ],
+        };
+    // الجهاز أ: ١٢ و١٣ و١٤. الجهاز ب: نفسه + ١٥ (يعني عمل النهاردة).
+    final a = snap(['2026-12-12', '2026-12-13', '2026-12-14']);
+    final b = snap(['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
+    final merged = mergeSnapshots(
+      local: b,
+      remote: a,
+      base: a,
+      localAt: DateTime(2026, 12, 15, 20),
+      remoteAt: DateTime(2026, 12, 15, 9),
+    );
+    final habits = habitsFrom(
+      HabitDef.listFromJson(merged['habits']),
+      HabitDay.listFromJson(merged['habitDays']),
+    );
+    expect(habits.first.streakOn(_today), 4);
+    await _render(tester, '$_outDir/ideas_5_habits_after_sync.png',
+        _frame(HabitsCard(habits: habits, today: _today)));
+    expect(File('$_outDir/ideas_5_habits_after_sync.png').existsSync(), isTrue);
   });
 
   testWidgets('رِندَر كروت أفكار', (tester) async {
