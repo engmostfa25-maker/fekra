@@ -514,7 +514,8 @@ List<dynamic> _mergeList(
       // ما نحط tombstone على كل عنصر ونمسح الحساب.
       // الحكم على الجهاز كله مش على القايمة: جهاز فاضي خالص مش مسح، وجهاز
       // فيه داتا وقايمة فاضية يبقى المستخدم مسح آخر عناصرها.
-      if (base != null && bi != null && localHasData) {
+      final remoteListEmpty = remoteById.isEmpty;
+      if (base != null && bi != null && !remoteListEmpty) {
         // نفس السجل رجع بمفتاح جديد؟ يبقى المفتاح القديم اتغيّر، مش اتمسح.
         if (_twinOf(li, remoteById.values) != null) {
           continue;
@@ -538,7 +539,7 @@ List<dynamic> _mergeList(
       }
       // Gone from this device: a local deletion when the baseline had it.
       // ونفس الحكاية في الاتجاه التاني: جهاز فاضي مش معناه إنه مسح كل حاجة.
-      if (base != null && bi != null && remoteHasData) {
+      if (base != null && bi != null && localHasData) {
         tombstones[id] = DateTime.now().toUtc().toIso8601String();
         continue;
       }

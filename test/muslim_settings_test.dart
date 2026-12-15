@@ -48,13 +48,20 @@ void main() {
       );
 
       expect(find.byType(MuslimSettingsCard), findsOneWidget);
-      expect(find.text('المسلم (Muslim Mode)'), findsOneWidget);
+      // العنوان بقى «المسلم» بس بعد ما القسم بقى مطوي افتراضيًا.
+      expect(find.text('المسلم'), findsOneWidget);
 
       // Tap the switch to enable Muslim mode
       final switchFinder = find.byType(CupertinoSwitch);
       expect(switchFinder, findsOneWidget);
 
       await tester.tap(switchFinder);
+      await tester.pumpAndSettle();
+
+      // القسم مطوي افتراضيًا، فبنتأكد إن المواقيت مش معروضة قبل الفتح،
+      // وبعدين بنفتح القسم بالسهم/العنوان.
+      expect(find.text('مواقيت صلوات اليوم'), findsNothing);
+      await tester.tap(find.text('المسلم'));
       await tester.pumpAndSettle();
 
       // Verify the expanded card and prayer times are rendered without any exception

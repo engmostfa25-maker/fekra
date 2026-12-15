@@ -101,13 +101,13 @@ class WalletScreen extends ConsumerWidget {
                                 : 'كله متاح للصرف'),
                         style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant),
                       ),
-                      if (state.availableBalance < 0) ...[
+                      if (state.overReserveForDisplay > 0) ...[
                         const SizedBox(height: 10),
                         NegativeBalanceNotice(
-                          over: state.goalOverReserve,
+                          over: state.overReserveForDisplay,
                           lockedText: fmt(state.totalLockedInGoals),
                           moneyText: fmt(state.totalMoney),
-                          overText: fmt(state.goalOverReserve),
+                          overText: fmt(state.overReserveForDisplay),
                           fromGoalReserve: state.totalLockedInGoals > 0,
                         ),
                         // سؤال ميرا الواحد عن آخر حركة خصم: إزاي ده حصل.

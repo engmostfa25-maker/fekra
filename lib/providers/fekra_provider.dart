@@ -267,6 +267,16 @@ class FekraState {
   double get goalOverReserve =>
       availableBalance < 0 ? -availableBalance : 0.0;
 
+  /// فيه أساس فلوس في الحساب؟ (راتب متسجل أو دخل).
+  ///
+  /// من غيره مفيش «متاح» يتقاس عليه: حساب جديد لسه مسجلش دخله لازم يقدر يسجل
+  /// مصروفه من غير ما حارس الرصيد يمنعه ومن غير تنبيه أحمر.
+  bool get hasMoneyBaseline => profile.monthlySalary > 0 || totalIncome > 0;
+
+  /// قد إيه اللي بيتعرض كزيادة في التنبيه. صفر لو مفيش أساس فلوس.
+  double get overReserveForDisplay =>
+      hasMoneyBaseline && availableBalance < 0 ? -availableBalance : 0.0;
+
   /// إجمالي الفلوس زي ما بيتعرض: صفر بدل سالب.
   double get moneyForDisplay => totalMoney < 0 ? 0.0 : totalMoney;
 
@@ -2172,7 +2182,7 @@ class FekraNotifier extends StateNotifier<FekraState> {
     // معناه إن المستخدم الجديد مايقدرش يسجل أي حاجة.
     if (!external &&
         newTx.type == TransactionType.expense &&
-        (state.profile.monthlySalary > 0 || state.totalIncome > 0)) {
+        state.hasMoneyBaseline) {
       final err = moneyOutError(
         amount: newTx.amount,
         available: state.availableBalance,
