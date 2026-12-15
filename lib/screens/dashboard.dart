@@ -13,11 +13,16 @@ import '../features/profile/widgets/profile_intro_sheet.dart';
 import '../features/templates/template_models.dart';
 import '../features/templates/widgets/templates_row.dart';
 import '../features/templates/widgets/save_template_sheet.dart';
+import '../features/ideas/ideas_entry.dart';
 import '../widgets/fekra_shell.dart';
 import '../core/format/signed_money.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
-  const DashboardScreen({Key? key}) : super(key: key);
+  /// مدخل شاشة الأفكار: مفيش، كارت، أو زرار في الشريط (للمعاينة والاختيار).
+  final IdeasEntry ideasEntry;
+
+  const DashboardScreen({Key? key, this.ideasEntry = IdeasEntry.none})
+      : super(key: key);
 
   @override
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
@@ -84,7 +89,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
               children: [
-                const FekraTopHeader(),
+                FekraTopHeader(showIdeas: widget.ideasEntry == IdeasEntry.toolbar),
                 const SizedBox(height: 14),
                 // قبل ما نسخة الحساب توصل مفيش نسبة نعرضها: بنعرض حالة تحميل
                 // بدل ما نقول 0% وهي مش 0%.
@@ -96,6 +101,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     completion: completion,
                     onDismiss: () => setState(() => _completionDismissed = true),
                   ),
+                  const SizedBox(height: 14),
+                ],
+
+                if (widget.ideasEntry == IdeasEntry.card) ...[
+                  const IdeasEntryCard(),
                   const SizedBox(height: 14),
                 ],
 
