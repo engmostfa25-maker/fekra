@@ -54,6 +54,7 @@ import 'features/ai_companion/screens/voice_companion_screen.dart';
 import 'features/voice_call/services/voice_call_reminder_service.dart';
 import 'providers/fekra_provider.dart';
 import 'screens/dashboard.dart';
+import 'features/ideas/ideas_page.dart';
 import 'screens/calendar.dart';
 import 'screens/wallet.dart';
 import 'screens/people_ledger.dart';
@@ -291,6 +292,10 @@ final _router = GoRouter(
     GoRoute(
       path: '/login',
       pageBuilder: (context, state) => const CupertinoPage(child: AuthScreen()),
+    ),
+    GoRoute(
+      path: '/ideas',
+      pageBuilder: (context, state) => const CupertinoPage(child: IdeasPage()),
     ),
     GoRoute(
       path: '/dashboard',

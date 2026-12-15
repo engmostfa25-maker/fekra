@@ -37,6 +37,7 @@ import '../features/fasting/fasting_models.dart';
 import '../features/health/health_models.dart';
 import '../features/health/health_vault_service.dart';
 import '../features/study_planner/exam_models.dart';
+import '../features/ideas/habit_models.dart';
 import '../features/medications/models/medication_models.dart';
 import '../features/muslim/models/quran_wird_model.dart';
 import '../features/templates/template_models.dart';
@@ -88,6 +89,10 @@ class FekraState {
 
   /// الامتحانات المسجلة: المادة ويوم الامتحان، عشان العد التنازلي.
   final List<ExamEntry> exams;
+
+  /// العادات: تعريفات + أيام اتعملت، الاتنين بيتزامنوا مع الحساب.
+  final List<HabitDef> habits;
+  final List<HabitDay> habitDays;
 
   /// متابعة الدورة الشهرية: آخر بداية وطول الدورة. بيانات خاصة، محلية ومتزامنة
   /// مع الحساب بس.
@@ -160,6 +165,8 @@ class FekraState {
     this.medications = const MedicationBook(),
     this.dailyMoney = const {'enabled': true, 'hour': 8, 'minute': 0},
     this.exams = const [],
+    this.habits = const [],
+    this.habitDays = const [],
     this.cycle,
     this.azkar = const AzkarProgress(),
     this.water = const WaterLog(),
@@ -359,6 +366,8 @@ class FekraState {
     MedicationBook? medications,
     Map<String, dynamic>? dailyMoney,
     List<ExamEntry>? exams,
+    List<HabitDef>? habits,
+    List<HabitDay>? habitDays,
     CycleLog? cycle,
     AzkarProgress? azkar,
     WaterLog? water,
@@ -391,6 +400,8 @@ class FekraState {
       medications: medications ?? this.medications,
       dailyMoney: dailyMoney ?? this.dailyMoney,
       exams: exams ?? this.exams,
+      habits: habits ?? this.habits,
+      habitDays: habitDays ?? this.habitDays,
       cycle: cycle ?? this.cycle,
       azkar: azkar ?? this.azkar,
       water: water ?? this.water,
@@ -830,6 +841,36 @@ class FekraNotifier extends StateNotifier<FekraState> {
     _setStateAndPersist(state.copyWith(exams: exams));
   }
 
+  /// العادات بتتزامن مع الحساب زي باقي الداتا: تعريفات + أيام.
+  void setHabits(List<HabitDef> habits, List<HabitDay> days) {
+    _setStateAndPersist(state.copyWith(habits: habits, habitDays: days));
+  }
+
+  void addHabit(String title) {
+    final t = title.trim();
+    if (t.isEmpty) return;
+    final id = 'hb${DateTime.now().microsecondsSinceEpoch}';
+    setHabits([...state.habits, HabitDef(id: id, title: t)], state.habitDays);
+  }
+
+  /// تعلّم/تشيل اليوم. اليوم بيتحفظ كسجل بمفتاح habitId|day.
+  void toggleHabitDay(String habitId, DateTime day) {
+    final d = DateTime(day.year, day.month, day.day);
+    final key = HabitDay.idFor(habitId, d);
+    final exists = state.habitDays.any((h) => h.id == key);
+    final next = exists
+        ? state.habitDays.where((h) => h.id != key).toList()
+        : [...state.habitDays, HabitDay(habitId: habitId, day: d)];
+    _setStateAndPersist(state.copyWith(habitDays: next));
+  }
+
+  void removeHabit(String habitId) {
+    setHabits(
+      state.habits.where((h) => h.id != habitId).toList(),
+      state.habitDays.where((h) => h.habitId != habitId).toList(),
+    );
+  }
+
   /// بيحفظ متابعة الدورة في الحالة المتزامنة.
   void setCycle(CycleLog log) {
     _setStateAndPersist(state.copyWith(cycle: log));
@@ -1117,6 +1158,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
         'medications': s.medications.toJson(),
         'dailyMoney': s.dailyMoney,
         'exams': s.exams.map((e) => e.toJson()).toList(),
+        'habits': s.habits.map((h) => h.toJson()).toList(),
+        'habitDays': s.habitDays.map((d) => d.toJson()).toList(),
         'cycle': s.cycle?.toJson(),
         'azkar': s.azkar.toJson(),
         'water': s.water.toJson(),
@@ -1310,6 +1353,8 @@ class FekraNotifier extends StateNotifier<FekraState> {
           ? Map<String, dynamic>.from(map['dailyMoney'] as Map)
           : const {'enabled': true, 'hour': 8, 'minute': 0},
       exams: ExamEntry.listFromJson(map['exams']),
+      habits: HabitDef.listFromJson(map['habits']),
+      habitDays: HabitDay.listFromJson(map['habitDays']),
       cycle: CycleLog.fromJson(map['cycle']),
       azkar: AzkarProgress.fromJson(map['azkar']),
       water: WaterLog.fromJson(map['water']),
