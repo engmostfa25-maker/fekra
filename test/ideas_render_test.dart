@@ -19,6 +19,14 @@ const double _w = 390;
 const double _h = 844;
 
 Future<void> _loadFonts() async {
+  // خط أيقونات ماتيريال من الـSDK، عشان أيقونات العادات تطلع أيقونات مش مربعات.
+  final icons = File(
+      '${Platform.environment['HOME']}/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (icons.existsSync()) {
+    final l = FontLoader('MaterialIcons')
+      ..addFont(Future.value(icons.readAsBytesSync().buffer.asByteData()));
+    await l.load();
+  }
   final loader = FontLoader('Cairo');
   for (final p in [
     'assets/fonts/NotoNaskhArabic-Regular.ttf',
@@ -80,12 +88,14 @@ List<IdleSlot> _slots() => [
     ];
 
 Widget _frame(Widget card) {
-  return Directionality(
-    textDirection: TextDirection.rtl,
-    child: MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      home: Scaffold(
+  // الاتجاه بيتحط جوه الـMaterialApp، لأن MaterialApp بيفرض اتجاه من الـlocale.
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: AppTheme.lightTheme,
+    locale: const Locale('ar'),
+    home: Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),

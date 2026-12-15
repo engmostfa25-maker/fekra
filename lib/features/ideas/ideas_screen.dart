@@ -82,6 +82,12 @@ class _Card extends StatelessWidget {
 
 String _money(double v) => NumberFormat.decimalPattern('ar').format(v.round());
 
+/// ساعة بنظام ٢٤ ساعة، من غير أي علامات لغة عشان ما تطلعش مربعات.
+String _hhmm(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+String _duration(int minutes) => '$minutes دقيقة';
+
 // ------------------------------------------------------------------ العادات
 
 class HabitsCard extends StatelessWidget {
@@ -246,7 +252,7 @@ class ReviewCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             '${r.completedEvents} مواعيد خلصت'
-            '${r.missedEvents > 0 ? '، و${r.missedEvents} فاتوا من غير ما تتعلّم' : ''}',
+            '${r.missedEvents == 0 ? '' : r.missedEvents == 1 ? '، وميعاد واحد فات من غير ما تتعلّم' : '، و${r.missedEvents} مواعيد فاتت من غير ما تتعلّم'}',
             style: TextStyle(
                 fontSize: 12,
                 color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)),
@@ -289,10 +295,13 @@ class IdleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = DateFormat('h:mm', 'ar');
     return _Card(
       title: 'وقت فاضي',
-      hint: slots.isEmpty ? 'مفيش فراغ محترم في يومك' : '${slots.length} فراغ في يومك',
+      hint: slots.isEmpty
+          ? 'مفيش فراغ محترم في يومك'
+          : slots.length == 1
+              ? 'فراغ واحد في يومك'
+              : '${slots.length} فراغات في يومك',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -310,10 +319,21 @@ class IdleCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text('${fmt.format(s.start)} - ${fmt.format(s.end)}',
+                  Text(_hhmm(s.start),
+                      style: const TextStyle(fontSize: 15)),
+                  Container(
+                    width: 12,
+                    height: 2,
+                    margin: const EdgeInsets.symmetric(horizontal: 8),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.35),
+                  ),
+                  Text(_hhmm(s.end),
                       style: const TextStyle(fontSize: 15)),
                   const Spacer(),
-                  Text('${s.minutes} دقيقة',
+                  Text(_duration(s.minutes),
                       style: TextStyle(
                           fontSize: 12,
                           color:
