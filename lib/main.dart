@@ -45,6 +45,7 @@ import 'features/floating_avatar/overlay_app.dart';
 import 'database/app_database.dart';
 
 import 'features/ai_router/services/smart_reminder_service.dart';
+import 'features/notifications/notification_permissions.dart';
 import 'features/widget/home_widget_service.dart';
 import 'features/ai_router/widgets/voice_text_capture_sheet.dart';
 import 'features/auth/presentation/auth_screen.dart';
@@ -106,6 +107,9 @@ void main() async {
 
   try {
     await SmartReminderService.initialize();
+    // لو التطبيق فيه تنبيهات والصلاحيات ناقصة، بنطلبها من النظام مرة واحدة
+    // عند الفتح. مفيش أي شاشة من عندنا.
+    unawaited(NotificationPermissions.ensure(isNewReminder: false));
     // تسليح مستمر في الخلفية: من غير كده التنبيهات بتقف لو التطبيق مقفل
     // أكتر من أسبوع. التسجيل آمن إنه يتنادى كل تشغيل (keep).
     unawaited(registerBackgroundRearm());

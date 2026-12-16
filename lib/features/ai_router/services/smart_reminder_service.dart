@@ -2,11 +2,14 @@ import 'dart:convert';
 import '../../dated/dated_models.dart';
 import '../../medications/models/medication_models.dart';
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../../core/services/device_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../models/parsed_command_models.dart';
+import '../../notifications/notification_permissions.dart';
 import '../../../models/kids_models.dart';
 import '../../../core/services/alert_sound_service.dart';
 import '../../notifications/services/notification_ledger.dart';
@@ -436,6 +439,9 @@ class SmartReminderService {
   }
 
   static Future<void> scheduleEventNotifications(ParsedEventItem event) async {
+    // المستخدم بيعمل تنبيه دلوقتي: ده الوقت الطبيعي لطلب الصلاحيات
+    // من النظام لو لسه ناقصة، مرة واحدة.
+    unawaited(NotificationPermissions.ensure(isNewReminder: true));
     if (kIsWeb) return;
     if (!_isInitialized) await initialize();
 
@@ -1175,6 +1181,32 @@ class SmartReminderService {
 
   /// Whether reminders may use exact alarms. Without it they still fire, but
   /// the system is free to delay them.
+  /// هل إشعارات التطبيق مفعّلة على مستوى النظام؟
+  static Future<bool> notificationsEnabled() async {
+    try {
+      if (!_isInitialized) await initialize();
+      final android = _notifications
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      if (android == null) return true;
+      return await android.areNotificationsEnabled() ?? false;
+    } catch (e) {
+      debugPrint('notificationsEnabled check failed: $e');
+      return false;
+    }
+  }
+
+  /// نافذة النظام لإذن الإشعارات.
+  static Future<void> requestNotificationPermission() async {
+    try {
+      if (!_isInitialized) await initialize();
+      final android = _notifications
+          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestNotificationsPermission();
+    } catch (e) {
+      debugPrint('requestNotificationPermission failed: $e');
+    }
+  }
+
   static Future<bool> exactAlarmsAllowed() async {
     if (!_isInitialized) await initialize();
     final p = _android();
