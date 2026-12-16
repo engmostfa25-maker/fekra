@@ -3,6 +3,8 @@ import '../../../core/utils/time_format.dart';
 import '../../sync/chat_sync.dart';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
+import 'package:image_picker/image_picker.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:flutter/cupertino.dart';
@@ -37,6 +39,7 @@ import '../services/companion_gates.dart';
 import '../services/companion_tools.dart';
 import '../models/companion_message.dart';
 import '../services/companion_chat_service.dart';
+import '../services/image_prep.dart';
 import '../../ai_router/widgets/confirm_chips.dart';
 import '../../ai_router/widgets/confirm_actions.dart';
 import '../widgets/brand_avatar.dart';
@@ -517,6 +520,13 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     // بيتولد، والتيرن القديم بيرجع من غير ما يلمس الشاشة.
     final turn = ++_turn;
     _isSending = true;
+    // الصورة بتتحسب مع التيرن ده، فبتتشال بعد ما التيرن يبدأ.
+    final sentImage = _pendingImage;
+    final sentPreview = _pendingPreview;
+    if (sentImage != null) {
+      _pendingImage = null;
+      _pendingPreview = null;
+    }
     // حارس: لو الرد ما وصلش في ٣٠ ثانية، المؤشر يقفل ويظهر خطأ بدل ما يفضل
     // بيلف للأبد.
     _replyWatchdog?.cancel();
@@ -772,6 +782,7 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
             dialect: ref.read(fekraProvider).settings.voiceDialect,
             tools: companionToolCatalogue,
             toolResults: results,
+            image: sentImage?.toPayload(),
           );
       CompanionReply response;
       try {
@@ -854,6 +865,9 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
         setState(() {
           _failedText = text;
           _failedOffline = e is _OfflineException;
+          // الصورة ترجع مكانها عشان إعادة المحاولة تبعتها معاها.
+          _pendingImage ??= sentImage;
+          _pendingPreview ??= sentPreview;
           _status = 'تعذر الاتصال. رسالتك لسه محفوظة على الجهاز.';
         });
         _scrollToBottom();
@@ -957,6 +971,32 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
   static const _brandBlue = Color(0xFF007AFF);
   static const _brandIndigo = Color(0xFF5856D6);
 
+  /// صورة مرفقة في الرد الجاي. بتتبعت مع نفس تيرن الشات، وبتتشال بعده.
+  PreparedImage? _pendingImage;
+  File? _pendingPreview;
+
+  /// بياخد صورة من المعرض، بيصغّرها، وبيوريها فوق شريط الكتابة لحد ما تتبعت.
+  Future<void> _pickImage() async {
+    if (_isSending) return;
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 100,
+    );
+    if (picked == null) return;
+    final raw = await picked.readAsBytes();
+    final prepared = ImagePrep.prepare(raw);
+    if (!mounted) return;
+    if (prepared == null) {
+      setState(() => _status = 'الصورة دي مش مقروءة. جرّب صورة تانية.');
+      return;
+    }
+    setState(() {
+      _pendingImage = prepared;
+      _pendingPreview = File(picked.path);
+      _status = 'الصورة جاهزة، اكتب أو قول اللي عايزه منها.';
+    });
+  }
+
   String _hhmm(DateTime t) => fmtTime12(t);
 
   void _showPrivacy() {
@@ -1035,6 +1075,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'ارفع صورة',
+            onPressed: _isSending ? null : _pickImage,
+            icon: const Icon(CupertinoIcons.camera),
+          ),
           IconButton(
             tooltip: _liveMode ? 'خروج من الوضع الحي' : 'الوضع الحي',
             onPressed: _toggleLiveMode,
@@ -1196,7 +1241,11 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
     final caption = _isSending
         ? 'ميرا بترد عليك...'
         : (_failedText != null || _liveMode || _status.isEmpty ? null : _status);
-    return CompanionComposer(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_pendingPreview != null) _imageChip(),
+        CompanionComposer(
       controller: _textController,
       busy: _isSending,
       ready: _isLoaded,
@@ -1211,6 +1260,47 @@ class _VoiceCompanionScreenState extends ConsumerState<VoiceCompanionScreen> {
       },
       onStopAndSend: _stopListeningAndSend,
       onDiscard: _discardRecording,
+        ),
+      ],
+    );
+  }
+
+  /// الصورة المرفقة: مصغّرة + الحجم + زر شيلها.
+  Widget _imageChip() {
+    final kb = ((_pendingImage?.bytes ?? 0) / 1024).round();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.file(
+              _pendingPreview!,
+              width: 44,
+              height: 44,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox(width: 44, height: 44),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'صورة مرفقة · ${kb} كيلوبايت',
+              style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ),
+          IconButton(
+            tooltip: 'شيل الصورة',
+            onPressed: () => setState(() {
+              _pendingImage = null;
+              _pendingPreview = null;
+            }),
+            icon: const Icon(CupertinoIcons.xmark_circle_fill, size: 20),
+          ),
+        ],
+      ),
     );
   }
 
