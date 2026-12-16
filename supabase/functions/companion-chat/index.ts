@@ -234,6 +234,7 @@ Deno.serve(async (req: Request) => {
                   // (زي timing_lost) لازم تفضل، والباقي بيتضاف عليها.
                   usage_raw: {
                     ...raw,
+                    ...(appBuild ? { app_build: appBuild } : {}),
                     client_timing: {
                       ...((raw as Record<string, unknown>).client_timing as Record<string, unknown> | undefined ?? {}),
                       ...(timing as Record<string, unknown>),
@@ -254,7 +255,7 @@ Deno.serve(async (req: Request) => {
               await fetch(`${supaUrl}/rest/v1/companion_usage?id=eq.${encodeURIComponent(String(rrow.id))}`, {
                 method: "PATCH",
                 headers: hdr,
-                body: JSON.stringify({ usage_raw: { ...raw, client_timing: timing } }),
+                body: JSON.stringify({ usage_raw: { ...raw, ...(appBuild ? { app_build: appBuild } : {}), client_timing: timing } }),
               });
             } else {
               const route = typeof tp.route === "string" && /^[a-z0-9_]{2,32}$/.test(tp.route) ? tp.route : "local_device";

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// قياس الإقلاع الحقيقي على جهازه: من أول سطر في main لحد أول فريم مرسوم،
@@ -48,6 +49,18 @@ class StartupProbe {
         'intro_ms': _introMs ?? -1,
       };
 
+  static String? _buildCache;
+  static Future<String?> _appBuild() async {
+    if (_buildCache != null) return _buildCache;
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _buildCache = info.buildNumber.isEmpty ? info.version : info.buildNumber;
+      return _buildCache;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> ship() async {
     if (_shipped) return;
     final ff = _firstFrameMs;
@@ -60,6 +73,7 @@ class StartupProbe {
         return;
       }
       await Supabase.instance.client.functions.invoke('companion-chat', body: {
+        'app_build': await _appBuild(),
         'timing_patch': {
           'route': 'startup',
           'is_voice': false,
