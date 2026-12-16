@@ -29,6 +29,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val BANK_CHANNEL = "com.fekra.app/bank_listener"
         private const val BANK_EVENTS = "com.fekra.app/bank_notif_events"
         private const val ADHAN_CHANNEL = "com.fekra.app/adhan"
+        private const val POWER_CHANNEL = "fekra/power"
     }
 
     private var pendingMicResult: MethodChannel.Result? = null
@@ -213,6 +214,16 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // حالة استثناء البطارية: قراءة حقيقية من النظام عشان شاشة التنبيهات
+        // تقول للمستخدم ناقص إيه بدل التخمين.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, POWER_CHANNEL).setMethodCallHandler { call, result ->
+            if (call.method == "isIgnoringBatteryOptimizations") {
+                val pm = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+                result.success(pm.isIgnoringBatteryOptimizations(packageName))
+            } else {
+                result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MIC_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

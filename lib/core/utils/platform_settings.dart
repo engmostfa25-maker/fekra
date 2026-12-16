@@ -1,5 +1,6 @@
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Opens the closest system settings screen on each platform.
@@ -22,6 +23,19 @@ class PlatformSettings {
       }
     } catch (e) {
       debugPrint('openSecuritySettings failed: $e');
+    }
+  }
+
+  /// هل التطبيق مستثنى من تحسين البطارية فعلًا؟ (قراءة مش فتح إعدادات)
+  static Future<bool> isIgnoringBatteryOptimizations() async {
+    if (!_isAndroid) return true;
+    try {
+      const MethodChannel _ch = MethodChannel('fekra/power');
+      final v = await _ch.invokeMethod<bool>('isIgnoringBatteryOptimizations');
+      return v ?? false;
+    } catch (e) {
+      debugPrint('isIgnoringBatteryOptimizations failed: $e');
+      return false;
     }
   }
 

@@ -14,6 +14,7 @@ import '../features/templates/template_models.dart';
 import '../features/templates/widgets/templates_row.dart';
 import '../features/templates/widgets/save_template_sheet.dart';
 import '../features/ideas/ideas_entry.dart';
+import '../features/notifications/notification_gate.dart';
 import '../widgets/fekra_shell.dart';
 import '../core/format/signed_money.dart';
 
@@ -35,6 +36,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    // التنبيهات اللي مش هتوصل والتطبيق مقفول: بنوري المستخدم ناقص إيه
+    // وبنوديه على إعدادات النظام بنفسه، مش نسيبها عليه.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      maybeShowNotificationGate(context);
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowIntro());
   }
 
